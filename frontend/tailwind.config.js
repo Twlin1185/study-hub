@@ -24,6 +24,7 @@ export default {
       },
       colors: {
         bg: 'var(--bg)',
+        scrim: 'var(--scrim)',
         surface: 'var(--surface)',
         'surface-raised': 'var(--surface-raised)',
         'surface-overlay': 'var(--surface-overlay)',

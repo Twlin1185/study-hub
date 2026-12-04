@@ -195,11 +195,11 @@ export default function ImageCropDialog({ url, onCancel, onApply }: ImageCropDia
               style={{ left: selection.x, top: selection.y, width: selection.w, height: selection.h }}
             />
             <div
-              className="pointer-events-none absolute bg-black/40"
+              className="pointer-events-none absolute bg-scrim"
               style={{ left: 0, top: 0, width: display.w, height: selection.y }}
             />
             <div
-              className="pointer-events-none absolute bg-black/40"
+              className="pointer-events-none absolute bg-scrim"
               style={{
                 left: 0,
                 top: selection.y + selection.h,
@@ -208,11 +208,11 @@ export default function ImageCropDialog({ url, onCancel, onApply }: ImageCropDia
               }}
             />
             <div
-              className="pointer-events-none absolute bg-black/40"
+              className="pointer-events-none absolute bg-scrim"
               style={{ left: 0, top: selection.y, width: selection.x, height: selection.h }}
             />
             <div
-              className="pointer-events-none absolute bg-black/40"
+              className="pointer-events-none absolute bg-scrim"
               style={{
                 left: selection.x + selection.w,
                 top: selection.y,

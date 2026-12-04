@@ -35,10 +35,16 @@ export default function ConfirmDialog({
         {footer && <div>{footer}</div>}
         {errorMessage && <p className="text-sm text-wrong">{errorMessage}</p>}
         <div className="mt-2 flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
+          {/* 첫 포커스: danger면 [취소](Enter 한 번으로 지워지지 않게) · 아니면 [확인] */}
+          <Button variant="secondary" onClick={onClose} data-autofocus={danger ? '' : undefined}>
             취소
           </Button>
-          <Button variant={danger ? 'danger' : 'primary'} disabled={submitting} onClick={onConfirm}>
+          <Button
+            variant={danger ? 'danger' : 'primary'}
+            disabled={submitting}
+            onClick={onConfirm}
+            data-autofocus={danger ? undefined : ''}
+          >
             {confirmLabel}
           </Button>
         </div>

@@ -23,6 +23,8 @@
   --cta: var(--accent);
   --on-cta: var(--on-accent);
   --cta-border: var(--accent);
+  /* 오버레이 뒤 가림막(stage-61) — 독서실은 선언 없이 이 값을 쓴다 */
+  --scrim: rgb(0 0 0 / 0.4);
 
   /* 학습 히트맵 5단계 (약함 -> 강함) */
   --heat-1: #e3e6df;
@@ -119,6 +121,7 @@
   --cta: var(--accent);
   --on-cta: var(--on-accent);
   --cta-border: var(--accent);
+  --scrim: rgb(0 0 0 / 0.6);
   --correct: #6fcf97;
   --wrong: #f28b82;
   --warning: #e8b563;
@@ -212,6 +215,7 @@
     --cta: var(--accent);
     --on-cta: var(--on-accent);
     --cta-border: var(--accent);
+    --scrim: transparent;
     --correct: #16a34a;
     --wrong: #dc2626;
     --warning: #d97706;
