@@ -18,13 +18,34 @@ import ReportErrorButton from '../components/ReportErrorButton'
 import { pickManualRelations } from '../utils/relations'
 import { CIRCLED_DIGITS, formatAnswer } from '../utils/answerFormat'
 import type { QuizQuestion, WrongReason } from '../api/types'
-import { Icon } from '../components/ui'
+import { Button, PageContainer } from '../components/ui'
 
 // 틀린이유 원탭 4버튼 (설계 §5.6, F36-⑤)
 const WRONG_REASONS: WrongReason[] = ['개념부족', '실수', '함정', '시간부족']
 
 // 정답 자동 다음 카운트다운 (설계 §5.6, F36-⑥) — 오답은 항상 정지.
 const AUTO_ADVANCE_MS = 1500
+
+// stage-62 §2 A — Button이 아닌 작은 컨트롤(칩)의 터치 히트 영역 44px(시각·PC 배치 무변).
+const COARSE_HIT =
+  'relative [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:left-1/2 [@media(pointer:coarse)]:after:top-1/2 [@media(pointer:coarse)]:after:h-11 [@media(pointer:coarse)]:after:w-[max(100%,2.75rem)] [@media(pointer:coarse)]:after:-translate-x-1/2 [@media(pointer:coarse)]:after:-translate-y-1/2'
+
+// stage-62 §2 C — 판정 줄 스크롤 여백: 모바일 = 하단 탭바(56px + 테두리 1px + safe-area) + 8px · PC = 16px.
+const VERDICT_SCROLL_MARGIN = 'scroll-mb-[calc(4rem+1px+env(safe-area-inset-bottom))] md:scroll-mb-4'
+
+// stage-62 §2 C — 판정 줄이 그려진 직후 보이게 한다(block: nearest — 이미 보이면 무이동,
+// 아래로 잘렸을 때만 최소 이동). 모션 축소 설정이면 즉시 이동. key = 답한 문항(없으면 null).
+function useRevealOnAnswer(key: number | null) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (key == null) return
+    const el = ref.current
+    if (!el) return
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    el.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+  }, [key])
+  return ref
+}
 
 function isTypingTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null
@@ -56,7 +77,7 @@ function RelatedConceptLinks({ documentId }: { documentId: number }) {
             key={`${rel.document_id}-${rel.relation}-${rel.direction}`}
             type="button"
             onClick={() => navigate(`/docs/${rel.document_id}`)}
-            className="rounded-full bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent hover:opacity-80"
+            className={`rounded-full bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent hover:opacity-80 ${COARSE_HIT}`}
             title={rel.title}
           >
             {RELATION_LABEL[rel.relation] ?? rel.relation} · {rel.title}
@@ -233,6 +254,10 @@ export default function QuizRunPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, currentIndex, answers, autoAdvanceOn, autoCancelledIndex])
 
+  // stage-62 §2 C — 답한 직후 판정 줄([다음])이 화면 안에 들어오게(배치·스크롤만 — 제출·채점 무변).
+  const currentQ = status === 'active' ? questions[currentIndex] : undefined
+  const verdictRef = useRevealOnAnswer(currentQ && answers[currentQ.document_id] ? currentIndex : null)
+
   if (status === 'idle') return null
 
   if (status === 'finished') {
@@ -278,17 +303,16 @@ export default function QuizRunPage() {
     )
   }
 
+  const isLastQuestion = currentIndex + 1 >= questions.length
+  const nextLabel = isLastQuestion ? '결과 보기' : '다음'
+
   return (
-    <div className="mx-auto max-w-xl p-4 pb-24">
+    <PageContainer width="narrow" className="pb-24 md:pb-24">
+      <h1 className="ui-sr-only">퀴즈 풀이</h1>
       <div className="mb-3 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setExitConfirm(true)}
-          className="inline-flex items-center gap-1 text-sm text-muted hover:text-primary"
-        >
-          <Icon name="close" size={16} />
+        <Button variant="ghost" size="sm" iconLeft="close" onClick={() => setExitConfirm(true)}>
           종료
-        </button>
+        </Button>
         <span className="text-sm text-muted">{elapsed}</span>
       </div>
 
@@ -337,12 +361,21 @@ export default function QuizRunPage() {
         })}
       </div>
 
+      {/* stage-62 §2 C — 판정 줄(판정 글자 + 위 [다음]). 카운트다운 글자는 이 버튼에만. */}
       {answered && (
-        <div className="mt-4 rounded-lg border border-border bg-surface p-4">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <p className={`text-sm font-semibold ${answered.result.is_correct ? 'text-correct' : 'text-wrong'}`}>
-              {answered.result.is_correct ? '정답입니다' : '오답입니다'}
-            </p>
+        <div ref={verdictRef} className={`mt-4 flex items-center justify-between gap-3 ${VERDICT_SCROLL_MARGIN}`}>
+          <p className={`text-sm font-semibold ${answered.result.is_correct ? 'text-correct' : 'text-wrong'}`}>
+            {answered.result.is_correct ? '정답입니다' : '오답입니다'}
+          </p>
+          <Button variant="primary" onClick={advanceNow}>
+            {autoRemain != null ? `다음 (${(autoRemain / 1000).toFixed(1)}초 · 탭하면 즉시)` : nextLabel}
+          </Button>
+        </div>
+      )}
+
+      {answered && (
+        <div className="mt-3 rounded-lg border border-border bg-surface p-4">
+          <div className="mb-2 flex items-center justify-end gap-2">
             <ReportErrorButton documentId={question.document_id} variant="inline" />
           </div>
 
@@ -363,21 +396,11 @@ export default function QuizRunPage() {
           </div>
           <RelatedConceptLinks documentId={question.document_id} />
           <p className="mt-3 text-xs text-muted">단축키: 1~4 보기 · Enter 다음 · B 북마크</p>
+          {/* stage-62 §2 C — 긴 해설을 읽고 내려온 자리의 [다음](같은 동작 · 카운트다운 글자 없음) */}
+          <Button variant="secondary" fullWidth className="mt-3" onClick={advanceNow}>
+            {nextLabel}
+          </Button>
         </div>
-      )}
-
-      {answered && (
-        <button
-          type="button"
-          onClick={advanceNow}
-          className="mt-4 w-full rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
-        >
-          {autoRemain != null
-            ? `다음 (${(autoRemain / 1000).toFixed(1)}초 · 탭하면 즉시)`
-            : currentIndex + 1 >= questions.length
-              ? '결과 보기'
-              : '다음'}
-        </button>
       )}
 
       {exitConfirm && (
@@ -393,7 +416,7 @@ export default function QuizRunPage() {
           }}
         />
       )}
-    </div>
+    </PageContainer>
   )
 }
 
@@ -416,7 +439,7 @@ function QuizSummary({
   const wrongQuestions = questions.filter((q) => answers[q.document_id] && !answers[q.document_id].result.is_correct)
 
   return (
-    <div className="mx-auto max-w-xl p-4">
+    <PageContainer width="narrow">
       <h1 className="mb-4 text-xl font-semibold text-primary">퀴즈 결과</h1>
 
       <div className="mb-4 grid grid-cols-2 gap-3">
@@ -448,14 +471,10 @@ function QuizSummary({
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={onExit}
-        className="w-full rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
-      >
+      <Button variant="primary" fullWidth onClick={onExit}>
         퀴즈 설정으로
-      </button>
-    </div>
+      </Button>
+    </PageContainer>
   )
 }
 
@@ -485,7 +504,7 @@ function WrongReasonButtons({
             type="button"
             onClick={() => pick(reason)}
             aria-pressed={selected === reason}
-            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+            className={`${COARSE_HIT} rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
               selected === reason
                 ? 'border-accent bg-accent text-on-accent'
                 : 'border-border bg-surface text-primary hover:bg-bg'
@@ -531,15 +550,16 @@ function WrongQuestionRow({
             placeholder="오답노트 메모…"
             className="flex-1 rounded border border-border bg-bg px-2 py-1.5 text-xs text-primary outline-none focus:border-accent"
           />
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="sm"
+            className="shrink-0"
             onClick={() =>
               updateReviewNote.mutate({ id: reviewNoteId, note }, { onSuccess: () => setSaved(true) })
             }
-            className="shrink-0 rounded bg-accent px-2.5 py-1.5 text-xs font-medium text-on-accent hover:opacity-90"
           >
             {saved ? '저장됨' : '저장'}
-          </button>
+          </Button>
         </div>
       ) : (
         <p className="text-xs text-muted">오답노트 연결 없음</p>

@@ -22,7 +22,7 @@ import DocEditor from '../components/DocEditor'
 import DeleteCategoryModal from '../components/DeleteCategoryModal'
 import ConfirmDialog from '../components/ConfirmDialog'
 import BulkSelectionBar from '../components/BulkSelectionBar'
-import { Button, Icon } from '../components/ui'
+import { Button, Icon, Select, Skeleton } from '../components/ui'
 import { ApiError } from '../api/client'
 import { collectDescendantIds, findCategory } from '../utils/tree'
 import type { CategoryNode } from '../api/types'
@@ -60,14 +60,28 @@ export default function ExplorePage() {
   const suggestionsQuery = useSuggestions()
   const suggestionCount = suggestionsQuery.data?.length ?? 0
 
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null)
   const [deep, setDeep] = useState(true)
   const [typeFilter, setTypeFilter] = useState<DocumentType | ''>('')
-  const [tagFilter, setTagFilter] = useState(searchParams.get('tag') ?? '')
   const [orphanOnly, setOrphanOnly] = useState(false)
-  const [bookmarkedOnly, setBookmarkedOnly] = useState(searchParams.get('bookmarked') === '1')
+  // 태그·북마크 필터 = URL 쿼리가 단일 출처(replace — 뒤로 가기 이력에 쌓지 않는다). 다른 쿼리는 보존.
+  const tagFilter = searchParams.get('tag') ?? ''
+  const bookmarkedOnly = searchParams.get('bookmarked') === '1'
+  function setQueryParam(key: string, value: string | null) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (value) next.set(key, value)
+        else next.delete(key)
+        return next
+      },
+      { replace: true },
+    )
+  }
+  const setTagFilter = (v: string) => setQueryParam('tag', v || null)
+  const setBookmarkedOnly = (v: boolean) => setQueryParam('bookmarked', v ? '1' : null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const drawerRef = useRef<HTMLElement>(null)
   useOverlay({ open: drawerOpen, onClose: () => setDrawerOpen(false), containerRef: drawerRef })
@@ -88,22 +102,6 @@ export default function ExplorePage() {
   const [selectedDocIds, setSelectedDocIds] = useState<Set<number>>(new Set())
   const [anchorId, setAnchorId] = useState<number | null>(null)
   const [bulkResultSummary, setBulkResultSummary] = useState<ReactNode | null>(null)
-
-  // 문서 상세에서 태그 클릭 → 이동해온 ?tag= 쿼리를 필터에 반영
-  useEffect(() => {
-    const tagParam = searchParams.get('tag')
-    if (tagParam && tagParam !== tagFilter) {
-      setTagFilter(tagParam)
-    }
-  }, [searchParams, tagFilter])
-
-  // 홈 "북마크 모아보기" 진입(?bookmarked=1) 반영
-  useEffect(() => {
-    if (searchParams.get('bookmarked') === '1' && !bookmarkedOnly) {
-      setBookmarkedOnly(true)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams])
 
   const documentsQuery = useDocuments({
     category_id: selectedCategoryId ?? undefined,
@@ -126,6 +124,30 @@ export default function ExplorePage() {
 
   const treeNodes = useMemo(() => treeQuery.data ?? [], [treeQuery.data])
   const selectedNode = selectedCategoryId != null ? findCategory(treeNodes, selectedCategoryId) : null
+
+  // 진입 파라미터 ?category_id=<id> — 트리가 로드되면 1회만 그 분류를 선택(없는 id·숫자 아님 = 무시).
+  // 이후 분류 선택은 화면 상태(URL에 쓰지 않는다).
+  const categoryParamApplied = useRef(false)
+  useEffect(() => {
+    if (categoryParamApplied.current || !treeQuery.data) return
+    categoryParamApplied.current = true
+    const raw = searchParams.get('category_id')
+    if (raw == null) return
+    if (/^\d+$/.test(raw)) {
+      const id = Number(raw)
+      if (findCategory(treeQuery.data, id)) setSelectedCategoryId(id)
+    }
+    // 적용한 뒤에는 쿼리에서 지운다 — 남겨 두면 분류를 바꾼 뒤 새로고침할 때 처음 분류로 되돌아간다.
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('category_id')
+        return next
+      },
+      { replace: true },
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [treeQuery.data])
 
   // S51(FB-25) — 초기화 트리거: 필터 6종(분류·하위 포함·타입·태그·단일 문서·북마크) 변경.
   // 배치 성공 후·분류 삭제 성공 후는 해당 onSuccess에서 별도로 초기화한다.
@@ -189,7 +211,7 @@ export default function ExplorePage() {
   return (
     <div className="flex h-full min-h-[calc(100vh-3rem)] flex-col md:flex-row">
       {/* 데스크톱 좌측 트리 */}
-      <aside className="hidden w-64 shrink-0 overflow-y-auto border-r border-border bg-surface p-3 md:block">
+      <aside className="hidden w-64 shrink-0 lg:w-72 overflow-y-auto border-r border-border bg-surface p-3 md:block">
         <TreePanel
           treeQuery={treeQuery}
           treeNodes={treeNodes}
@@ -211,7 +233,7 @@ export default function ExplorePage() {
             role="dialog"
             aria-modal="true"
             aria-label="분류"
-            className="fixed inset-y-0 left-0 w-72 overflow-y-auto bg-surface p-3 shadow-xl outline-none"
+            className="fixed inset-y-0 left-0 w-72 overflow-y-auto bg-surface-overlay p-3 shadow-overlay outline-none"
           >
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-primary">분류</h2>
@@ -258,49 +280,47 @@ export default function ExplorePage() {
           </Link>
         )}
 
+        {/* h1 — PC = 보임 · 모바일 = 숨김 제목(같은 이름이 분류 열기 버튼에 보인다) */}
+        <h1 className="mb-3 hidden text-xl font-semibold text-primary md:block">
+          {selectedNode ? selectedNode.name : '전체 문서'}
+        </h1>
+        <h1 className="ui-sr-only md:hidden">{selectedNode ? selectedNode.name : '전체 문서'}</h1>
+
         <div className="mb-3 flex items-center justify-between gap-2 md:hidden">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            iconRight="folders"
             onClick={() => setDrawerOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded border border-border bg-surface px-3 py-1.5 text-sm text-primary"
           >
             {selectedNode ? selectedNode.name : '전체 문서'}
-            <Icon name="folders" size={16} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setModal({ kind: 'create-document' })}
-            className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-on-accent"
-          >
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => setModal({ kind: 'create-document' })}>
             + 새 문서
-          </button>
+          </Button>
         </div>
 
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          <select
+          <Select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as DocumentType | '')}
-            className="rounded border border-border bg-surface px-2 py-1.5 text-sm text-primary"
+            aria-label="문서 타입"
           >
             <option value="">모든 타입</option>
             <option value="concept">개념</option>
             <option value="question">문제</option>
             <option value="past_question">기출</option>
             <option value="flashcard">카드</option>
-          </select>
+          </Select>
 
-          <select
-            value={tagFilter}
-            onChange={(e) => setTagFilter(e.target.value)}
-            className="rounded border border-border bg-surface px-2 py-1.5 text-sm text-primary"
-          >
+          <Select value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} aria-label="태그">
             <option value="">모든 태그</option>
             {(tagsQuery.data ?? []).map((t) => (
               <option key={t.id} value={t.name}>
                 #{t.name} ({t.usage_count})
               </option>
             ))}
-          </select>
+          </Select>
 
           <label className="flex items-center gap-1 text-sm text-primary">
             <input
@@ -338,16 +358,17 @@ export default function ExplorePage() {
             휴지통
           </Link>
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="sm"
+            className="max-md:hidden"
             onClick={() => setModal({ kind: 'create-document' })}
-            className="hidden rounded bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:opacity-90 md:block"
           >
             + 새 문서
-          </button>
+          </Button>
         </div>
 
-        {documentsQuery.isLoading && <p className="text-sm text-muted">불러오는 중…</p>}
+        {documentsQuery.isLoading && <Skeleton variant="card" />}
         {documentsQuery.isError && (
           <p className="text-sm text-wrong">
             {errMsg(documentsQuery.error, '문서를 불러오지 못했습니다. 백엔드가 실행 중인지 확인하세요.')}
@@ -371,7 +392,7 @@ export default function ExplorePage() {
           onDelete={() => setModal({ kind: 'bulk-delete' })}
         />
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
           {items.map((doc) => (
             <DocCard
               key={doc.id}
@@ -669,7 +690,7 @@ function TreePanel({
   linkDocument,
   setModalError,
 }: TreePanelProps) {
-  if (treeQuery.isLoading) return <p className="text-sm text-muted">불러오는 중…</p>
+  if (treeQuery.isLoading) return <Skeleton variant="text" lines={3} />
   if (treeQuery.isError) {
     return (
       <p className="text-sm text-wrong">

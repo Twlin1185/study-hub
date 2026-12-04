@@ -16,7 +16,7 @@ import {
 } from '../stores/flashcardSession'
 import type { FlashcardCard, PendingJudgment } from '../stores/flashcardSession'
 import { formatAnswer } from '../utils/answerFormat'
-import { Icon } from '../components/ui'
+import { Button, Skeleton } from '../components/ui'
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
@@ -83,10 +83,20 @@ export default function FlashcardsPage() {
   }, [])
 
   if (isLoading) {
-    return <p className="p-4 text-sm text-muted">불러오는 중…</p>
+    return (
+      <div className="p-4">
+        <h1 className="ui-sr-only">플래시카드</h1>
+        <Skeleton variant="card" />
+      </div>
+    )
   }
   if (isError) {
-    return <p className="p-4 text-sm text-wrong">{errMsg(error, '플래시카드를 불러오지 못했습니다.')}</p>
+    return (
+      <div className="p-4">
+        <h1 className="ui-sr-only">플래시카드</h1>
+        <p className="text-sm text-wrong">{errMsg(error, '플래시카드를 불러오지 못했습니다.')}</p>
+      </div>
+    )
   }
   if (cards.length === 0) {
     return (
@@ -107,15 +117,12 @@ function EmptyState({ message }: { message: string }) {
   const navigate = useNavigate()
   return (
     <div className="mx-auto max-w-md p-4">
+      <h1 className="ui-sr-only">플래시카드</h1>
       <div className="flex flex-col items-start gap-3 rounded-lg border border-border bg-surface p-5">
         <p className="text-sm text-primary">{message}</p>
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:opacity-90"
-        >
+        <Button variant="primary" size="sm" onClick={() => navigate('/')}>
           홈으로
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -228,21 +235,13 @@ function FlashcardSession() {
         </div>
         {/* 마지막 판정 되돌리기 (검토 지시 2) — 완료 화면에서 미전송 취소, 마지막 카드로 복귀 */}
         {pending != null && (
-          <button
-            type="button"
-            onClick={handleUndo}
-            className="mb-3 w-full rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:bg-bg"
-          >
-            <Icon name="undo" size={16} className="mr-1 inline-block align-[-3px]" />마지막 판정 되돌리기
-          </button>
+          <Button variant="secondary" fullWidth iconLeft="undo" className="mb-3" onClick={handleUndo}>
+            마지막 판정 되돌리기
+          </Button>
         )}
-        <button
-          type="button"
-          onClick={leaveHome}
-          className="w-full rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
-        >
+        <Button variant="primary" fullWidth onClick={leaveHome}>
           홈으로
-        </button>
+        </Button>
       </div>
     )
   }
@@ -259,7 +258,7 @@ function FlashcardSession() {
       </div>
       <div className={`flex flex-1 flex-col justify-center ${docFontClass}`}>
         {cardLoading ? (
-          <p className="text-sm text-muted">불러오는 중…</p>
+          <Skeleton variant="text" lines={3} />
         ) : (
           <MarkdownView content={content ?? card.title} scale={docScale} />
         )}
@@ -301,20 +300,21 @@ function FlashcardSession() {
 
   return (
     <div className="mx-auto max-w-md p-4 pb-24">
+      <h1 className="ui-sr-only">플래시카드</h1>
       <div className="mb-3 flex items-center justify-between gap-2">
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
+          iconLeft="close"
           onClick={() => {
             // 이탈 전 미전송 판정 확정(실제 판정한 카드는 세션 종료로 확정, §5.7).
             flush(pending)
             reset()
             navigate('/')
           }}
-          className="inline-flex items-center gap-1 text-sm text-muted hover:text-primary"
         >
-          <Icon name="close" size={16} />
           종료
-        </button>
+        </Button>
         <span className="text-sm text-muted">남은 {remaining}장</span>
       </div>
 
@@ -332,6 +332,13 @@ function FlashcardSession() {
         frontBgClassName={docBgClass}
         backBgClassName={docBgClass}
       />
+
+      {/* stage-62 §2 J — 키보드(Tab)로 닿는 뒤집기 수단(카드 래퍼는 role="group"이라 포커스 대상 아님) */}
+      <div className="mt-3 flex justify-center">
+        <Button variant="secondary" size="sm" onClick={() => flip()}>
+          뒤집기
+        </Button>
+      </div>
 
       {error && <p className="mt-3 text-center text-sm text-wrong">{error}</p>}
 
@@ -354,13 +361,9 @@ function FlashcardSession() {
 
       {/* 판정 undo 1회 (설계 §5.7, F36-⑧) — 직전 판정 미전송 취소, 서버 롤백 없음 */}
       {pending != null && (
-        <button
-          type="button"
-          onClick={handleUndo}
-          className="mt-3 w-full rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:bg-bg"
-        >
-          <Icon name="undo" size={16} className="mr-1 inline-block align-[-3px]" />직전 판정 되돌리기
-        </button>
+        <Button variant="secondary" fullWidth iconLeft="undo" className="mt-3" onClick={handleUndo}>
+          직전 판정 되돌리기
+        </Button>
       )}
     </div>
   )

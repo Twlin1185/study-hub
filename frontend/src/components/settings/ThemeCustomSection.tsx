@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSettings, useUpdateSettings } from '../../api/settings'
 import { ApiError } from '../../api/client'
+import { Button } from '../ui'
 import { CONTRAST_MIN, CONTRAST_MIN_MUTED, contrastRatio, isValidHex, pickReadableOnColor } from '../../utils/color'
 import {
   DEFAULT_TOKEN_VALUES,
@@ -15,8 +16,15 @@ import {
 import { isSafeThemeMode } from '../../utils/themeCustomInject'
 import type { DocSize, ThemeCustom, ThemeCustomPalette } from '../../api/types'
 
+const BASE_LABEL: Record<string, string> = { paper: '시험지', reading: '독서실' }
+
+// 서버 422(stage-62 §2 H)는 detail.base("paper"|"reading")로 미달한 라이트 기준을 알려준다 —
+// 서버 문구에 그 낱말이 이미 있으면 그대로, 없으면 괄호로 덧붙인다.
 function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
+  if (!(e instanceof ApiError)) return fallback
+  const base = (e.detail as { base?: unknown } | null)?.base
+  const label = typeof base === 'string' ? BASE_LABEL[base] : undefined
+  return label && !e.message.includes(label) ? `${e.message} (${label} 기준)` : e.message
 }
 
 const FONT_TAB_OPTIONS: { value: NonNullable<ThemeCustomPalette['font']>; label: string }[] = [
@@ -384,22 +392,12 @@ export default function ThemeCustomSection() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={!dirty || !contrastOk || updateSettings.isPending}
-          className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-50"
-        >
+        <Button size="sm" onClick={handleSave} disabled={!dirty || !contrastOk || updateSettings.isPending}>
           {saved ? '저장됨' : '저장'}
-        </button>
-        <button
-          type="button"
-          onClick={handleResetAll}
-          disabled={updateSettings.isPending}
-          className="rounded border border-border px-3 py-1.5 text-sm text-primary hover:bg-bg disabled:opacity-50"
-        >
+        </Button>
+        <Button size="sm" variant="secondary" onClick={handleResetAll} disabled={updateSettings.isPending}>
           기본값으로 되돌리기
-        </button>
+        </Button>
         {error && <p className="text-sm text-wrong">{error}</p>}
       </div>
 

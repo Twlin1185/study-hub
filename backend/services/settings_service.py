@@ -65,6 +65,13 @@ _DEFAULT_BG_HEX = {"light": "#f3f4f1", "dark": "#12151c"}
 _DEFAULT_SURFACE_HEX = {"light": "#fdfdfb", "dark": "#1a1e27"}
 _DEFAULT_TEXT_HEX = {"light": "#17223b", "dark": "#e1e4ea"}
 _DEFAULT_MUTED_HEX = {"light": "#5d6678", "dark": "#a1a7b3"}
+# 독서실 테마 기본값 사본(styles/tokens.css [data-theme='reading'] — 단일 출처는 CSS, S62).
+# 라이트 커스텀은 시험지·독서실 두 라이트 테마에 공통으로 얹히므로 두 기준 각각 검사한다.
+_READING_BG_HEX = "#eef0ec"
+_READING_SURFACE_HEX = "#fafbf8"
+_READING_TEXT_HEX = "#1d2a26"
+_READING_MUTED_HEX = "#566660"
+_BASE_LABELS = {"paper": "시험지", "reading": "독서실"}
 
 # WCAG AA 본문 텍스트 기준(4.5:1) — 배경/서피스 위에 일반 크기 본문·UI 텍스트가 얹히므로
 # "큰 텍스트"(3:1) 완화 기준이 아니라 표준 본문 기준을 채택(stage-28 구현 실측 채택).
@@ -144,24 +151,53 @@ def _validate_theme_override(mode: str, override: Any) -> None:
             )
 
     text_value = override.get("text")
-    text_hex = _INK_HEX[mode][text_value] if text_value else _DEFAULT_TEXT_HEX[mode]
-    muted_hex = _DEFAULT_MUTED_HEX[mode]  # text-muted는 오버라이드 키가 없다 — 항상 기본값
+    # 라이트 = 시험지·독서실 두 기준 각각, 다크 = 단일 기준(detail.base 없음).
+    if mode == "light":
+        bases = [
+            ("paper", _DEFAULT_BG_HEX["light"], _DEFAULT_SURFACE_HEX["light"],
+             _DEFAULT_TEXT_HEX["light"], _DEFAULT_MUTED_HEX["light"]),
+            ("reading", _READING_BG_HEX, _READING_SURFACE_HEX,
+             _READING_TEXT_HEX, _READING_MUTED_HEX),
+        ]
+    else:
+        bases = [
+            (None, _DEFAULT_BG_HEX[mode], _DEFAULT_SURFACE_HEX[mode],
+             _DEFAULT_TEXT_HEX[mode], _DEFAULT_MUTED_HEX[mode]),
+        ]
+    for base, base_bg, base_surface, base_text, base_muted in bases:
+        _check_theme_contrast(
+            mode, override, text_value, base, base_bg, base_surface, base_text, base_muted
+        )
+
+
+def _check_theme_contrast(
+    mode: str,
+    override: dict,
+    text_value: Any,
+    base: str | None,
+    base_bg: str,
+    base_surface: str,
+    base_text: str,
+    base_muted: str,
+) -> None:
+    text_hex = _INK_HEX[mode][text_value] if text_value else base_text
+    muted_hex = base_muted  # text-muted는 오버라이드 키가 없다 — 항상 기본값
+    label = f"({_BASE_LABELS[base]} 기준) " if base else ""
+    extra = {"base": base} if base else {}
 
     # 배경·서피스는 미지정이어도 "기본 토큰이 적용된 채로 실제 화면에 뜬다" — 그래서
-    # bg/surface를 사용자가 지정하지 않았어도 effective 값(기본 토큰)으로 text/muted
-    # 대비를 검사한다(리뷰 지적: text만 지정 시 검증 스킵을 막는다). 기본 토큰 조합은
-    # 이미 기준을 넉넉히 통과하도록 설계돼 있어(§6) 이 경로가 거부로 이어지지 않는다 —
-    # 오직 사용자가 지정한 bg/surface가 실제 위반일 때만 422가 난다.
+    # bg/surface를 사용자가 지정하지 않았어도 effective 값(그 기준의 기본 토큰)으로 text/muted
+    # 대비를 검사한다. 기본 토큰 조합은 기준을 넉넉히 통과해 이 경로가 거부로 이어지지 않는다.
     effective_colors = {
-        "bg": override.get("bg") or _DEFAULT_BG_HEX[mode],
-        "surface": override.get("surface") or _DEFAULT_SURFACE_HEX[mode],
+        "bg": override.get("bg") or base_bg,
+        "surface": override.get("surface") or base_surface,
     }
     for key, value in effective_colors.items():
         ratio_text = _contrast_ratio(value, text_hex)
         if ratio_text < CONTRAST_MIN:
             raise ValidationAppError(
                 f"ui.theme_custom.{mode}.{key} 색상({value})과 글자색의 명도 대비가"
-                f" 기준({CONTRAST_MIN}:1)에 못 미쳐 저장할 수 없습니다(대비 {ratio_text:.2f}:1)"
+                f" 기준({CONTRAST_MIN}:1)에 못 미쳐 저장할 수 없습니다{label}(대비 {ratio_text:.2f}:1)"
                 " — 다른 색을 선택해 주세요",
                 detail={
                     "mode": mode,
@@ -169,6 +205,7 @@ def _validate_theme_override(mode: str, override: Any) -> None:
                     "text": text_hex,
                     "contrast_ratio": round(ratio_text, 2),
                     "required": CONTRAST_MIN,
+                    **extra,
                 },
             )
 
@@ -176,7 +213,7 @@ def _validate_theme_override(mode: str, override: Any) -> None:
         if ratio_muted < CONTRAST_MIN_MUTED:
             raise ValidationAppError(
                 f"ui.theme_custom.{mode}.{key} 색상({value})과 보조 글자색(--text-muted)의"
-                f" 명도 대비가 기준({CONTRAST_MIN_MUTED}:1)에 못 미쳐 저장할 수 없습니다"
+                f" 명도 대비가 기준({CONTRAST_MIN_MUTED}:1)에 못 미쳐 저장할 수 없습니다{label}"
                 f"(대비 {ratio_muted:.2f}:1) — 다른 색을 선택해 주세요",
                 detail={
                     "mode": mode,
@@ -184,6 +221,7 @@ def _validate_theme_override(mode: str, override: Any) -> None:
                     "text_muted": muted_hex,
                     "contrast_ratio": round(ratio_muted, 2),
                     "required": CONTRAST_MIN_MUTED,
+                    **extra,
                 },
             )
 

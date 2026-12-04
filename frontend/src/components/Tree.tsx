@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { CategoryNode } from '../api/types'
 import { Icon } from './ui'
+import { useMenuDismiss } from '../hooks/useMenuDismiss'
 
 export interface TreeActions {
   onSelect: (id: number | null) => void
@@ -52,6 +53,12 @@ function TreeNode({ node, depth, selectedId, ...actions }: TreeNodeProps) {
   const [expanded, setExpanded] = useState(depth < 1)
   const [menuOpen, setMenuOpen] = useState(false)
   const [dragOver, setDragOver] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const { menuRef, onKeyDown } = useMenuDismiss({
+    open: menuOpen,
+    onClose: () => setMenuOpen(false),
+    triggerRef,
+  })
   const hasChildren = node.children.length > 0
   const isSelected = selectedId === node.id
 
@@ -77,37 +84,56 @@ function TreeNode({ node, depth, selectedId, ...actions }: TreeNodeProps) {
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className={`w-4 shrink-0 text-muted ${hasChildren ? '' : 'invisible'}`}
+          className={`relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-bg after:absolute after:left-1/2 after:top-1/2 after:hidden after:h-11 after:w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] [@media(pointer:coarse)]:after:block ${
+            hasChildren ? '' : 'invisible'
+          }`}
           aria-label={expanded ? '접기' : '펼치기'}
+          aria-expanded={expanded}
         >
-          {expanded ? '▾' : '▸'}
+          <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={16} />
         </button>
 
         <button
           type="button"
           onClick={() => actions.onSelect(node.id)}
-          className="min-w-0 flex-1 truncate text-left"
+          className="min-w-0 flex-1 text-left"
           title={node.name}
         >
-          {node.name}
-          {node.level_hint && <span className="ml-1 text-xs text-muted">({node.level_hint})</span>}
+          <span className="line-clamp-2 break-words">
+            {node.name}
+            {node.level_hint && <span className="ml-1 text-xs text-muted">({node.level_hint})</span>}
+          </span>
         </button>
 
-        <span className="shrink-0 text-xs text-muted">{node.doc_count}</span>
+        <span className="shrink-0 text-xs text-muted" title="이 분류에 직접 연결된 문서 수">
+          {node.doc_count}
+        </span>
 
-        <div className="relative shrink-0">
+        <div className="relative shrink-0" onKeyDown={onKeyDown}>
           <button
+            ref={triggerRef}
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
             aria-label="분류 메뉴"
-            className="rounded px-1 text-muted opacity-0 hover:bg-bg group-hover:opacity-100"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            className={`relative rounded px-1 text-muted hover:bg-bg focus-visible:opacity-100 after:absolute after:left-1/2 after:top-1/2 after:hidden after:h-11 after:w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] [@media(pointer:coarse)]:after:block ${
+              menuOpen
+                ? 'opacity-100'
+                : '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100'
+            }`}
           >
             <Icon name="more" size={16} />
           </button>
           {menuOpen && (
             <>
               <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-              <div className="absolute right-0 z-20 mt-1 w-36 rounded-md border border-border bg-surface-overlay py-1 text-left shadow-overlay">
+              <div
+                ref={menuRef}
+                role="menu"
+                aria-label="분류 메뉴"
+                className="absolute right-0 z-20 mt-1 w-36 rounded-md border border-border bg-surface-overlay py-1 text-left shadow-overlay"
+              >
                 <MenuItem
                   label="하위 분류 추가"
                   onClick={() => {
@@ -170,6 +196,7 @@ function MenuItem({ label, onClick, danger }: { label: string; onClick: () => vo
   return (
     <button
       type="button"
+      role="menuitem"
       onClick={onClick}
       className={`block w-full px-3 py-1.5 text-left text-sm hover:bg-bg ${danger ? 'text-wrong' : 'text-primary'}`}
     >

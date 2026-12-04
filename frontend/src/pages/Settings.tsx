@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { PageContainer } from '../components/ui'
+import { Button, Card, Input, PageContainer } from '../components/ui'
 import { useSettings, useUpdateSettings } from '../api/settings'
 import { srsKeys } from '../api/srs'
 import { streakKeys } from '../api/stats'
@@ -34,7 +34,49 @@ const GROUPS = [
   { id: 'settings-display', label: '화면' },
 ]
 
+const DEFAULT_GROUP = 'settings-learning'
+
+// URL 해시가 6개 id 중 하나면 그것, 아니면 기본 그룹(stage-62 §2 G).
+function groupFromHash(): string {
+  const h = window.location.hash.replace(/^#/, '')
+  return GROUPS.some((g) => g.id === h) ? h : DEFAULT_GROUP
+}
+
 export default function SettingsPage() {
+  const [active, setActive] = useState<string>(groupFromHash)
+  // 모바일 아코디언에서 열린 머리를 다시 눌러 전부 접은 상태(PC는 무시).
+  const [collapsed, setCollapsed] = useState(false)
+
+  useEffect(() => {
+    const onHash = () => {
+      setActive(groupFromHash())
+      setCollapsed(false)
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  function selectGroup(id: string) {
+    setActive(id)
+    setCollapsed(false)
+    // 스크롤 점프·이력 누적 없이 해시만 맞춘다.
+    window.history.replaceState(window.history.state, '', `#${id}`)
+  }
+
+  function handleHeaderClick(id: string) {
+    if (id === active) {
+      setCollapsed((v) => !v)
+      return
+    }
+    selectGroup(id)
+    // 모바일: 연 머리가 화면 위쪽에 오게(PC는 머리가 목록 옆에 고정이라 불필요).
+    if (window.matchMedia('(max-width: 767px)').matches) {
+      window.requestAnimationFrame(() => {
+        document.getElementById(id)?.scrollIntoView({ block: 'start' })
+      })
+    }
+  }
+
   const settingsQuery = useSettings()
   const updateSettings = useUpdateSettings()
   const qc = useQueryClient()
@@ -151,12 +193,18 @@ export default function SettingsPage() {
           <ul className="flex flex-col gap-0.5 text-sm">
             {GROUPS.map((g) => (
               <li key={g.id}>
-                <a
-                  href={`#${g.id}`}
-                  className="block rounded px-2 py-1.5 text-muted hover:bg-surface hover:text-primary"
+                <button
+                  type="button"
+                  onClick={() => selectGroup(g.id)}
+                  aria-current={active === g.id ? 'true' : undefined}
+                  className={`block w-full rounded px-2 py-1.5 text-left ${
+                    active === g.id
+                      ? 'bg-accent-soft font-semibold text-accent'
+                      : 'text-muted hover:bg-surface hover:text-primary'
+                  }`}
                 >
                   {g.label}
-                </a>
+                </button>
               </li>
             ))}
           </ul>
@@ -174,58 +222,56 @@ export default function SettingsPage() {
         </nav>
 
         <div className="flex min-w-0 flex-1 flex-col gap-6">
-          <SettingsSection id="settings-learning" title="학습">
-            <section className="rounded-lg border border-border bg-surface p-4">
+          <SettingsSection
+            id="settings-learning"
+            title="학습"
+            active={active === 'settings-learning'}
+            collapsed={collapsed}
+            onHeaderClick={() => handleHeaderClick('settings-learning')}
+          >
+            <Card as="section">
               <h3 className="mb-1 text-sm font-semibold text-primary">퀴즈</h3>
               <p className="mb-3 text-xs text-muted">퀴즈 설정 화면에서 기본으로 채워지는 문항 수입니다.</p>
               <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={defaultCount}
-                  onChange={(e) => setDefaultCount(e.target.value)}
-                  className="w-24 rounded border border-border bg-bg px-3 py-2 text-sm text-primary outline-none focus:border-accent"
-                />
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  disabled={updateSettings.isPending}
-                  className="rounded bg-accent px-3 py-2 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-50"
-                >
+                <div className="w-24">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={defaultCount}
+                    onChange={(e) => setDefaultCount(e.target.value)}
+                  />
+                </div>
+                <Button onClick={handleSave} disabled={updateSettings.isPending}>
                   {saved ? '저장됨' : '저장'}
-                </button>
+                </Button>
               </div>
               {error && <p className="mt-2 text-sm text-wrong">{error}</p>}
-            </section>
+            </Card>
 
-            <section className="rounded-lg border border-border bg-surface p-4">
+            <Card as="section">
               <h3 className="mb-1 text-sm font-semibold text-primary">복습 상한</h3>
               <p className="mb-3 text-xs text-muted">
                 하루에 "오늘의 복습" 큐에 나타나는 최대 항목 수입니다 (기본 30).
               </p>
               <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  max={200}
-                  value={dailyLimit}
-                  onChange={(e) => setDailyLimit(e.target.value)}
-                  className="w-24 rounded border border-border bg-bg px-3 py-2 text-sm text-primary outline-none focus:border-accent"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveSrs}
-                  disabled={updateSettings.isPending}
-                  className="rounded bg-accent px-3 py-2 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-50"
-                >
+                <div className="w-24">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={200}
+                    value={dailyLimit}
+                    onChange={(e) => setDailyLimit(e.target.value)}
+                  />
+                </div>
+                <Button onClick={handleSaveSrs} disabled={updateSettings.isPending}>
                   {srsSaved ? '저장됨' : '저장'}
-                </button>
+                </Button>
               </div>
               {srsError && <p className="mt-2 text-sm text-wrong">{srsError}</p>}
-            </section>
+            </Card>
 
-            <section className="rounded-lg border border-border bg-surface p-4">
+            <Card as="section">
               <h3 className="mb-1 text-sm font-semibold text-primary">본문 글자 크기</h3>
               <p className="mb-3 text-xs text-muted">문서 상세·학습 모드의 본문 크기입니다.</p>
               <div className="flex gap-2">
@@ -245,9 +291,9 @@ export default function SettingsPage() {
                   </button>
                 ))}
               </div>
-            </section>
+            </Card>
 
-            <section className="rounded-lg border border-border bg-surface p-4">
+            <Card as="section">
               <h3 className="mb-1 text-sm font-semibold text-primary">정답 시 자동 다음</h3>
               <p className="mb-3 text-xs text-muted">
                 퀴즈에서 정답을 맞히면 1.5초 뒤 자동으로 다음 문제로 넘어갑니다 (오답은 항상 정지).
@@ -260,9 +306,9 @@ export default function SettingsPage() {
                 />
                 정답 자동 다음 사용
               </label>
-            </section>
+            </Card>
 
-            <section className="rounded-lg border border-border bg-surface p-4">
+            <Card as="section">
               <h3 className="mb-1 text-sm font-semibold text-primary">일일 목표</h3>
               <p className="mb-3 text-xs text-muted">
                 비우거나 0으로 두면 목표 없음입니다. 시간은 문제 풀이 시간 기준입니다(개념 열람 시간은
@@ -271,40 +317,37 @@ export default function SettingsPage() {
               <div className="flex flex-wrap items-end gap-3">
                 <label className="flex flex-col gap-1 text-xs text-muted">
                   하루 문제 수
-                  <input
-                    type="number"
-                    min={0}
-                    value={goalQuestions}
-                    onChange={(e) => setGoalQuestions(e.target.value)}
-                    placeholder="없음"
-                    className="w-24 rounded border border-border bg-bg px-3 py-2 text-sm text-primary outline-none focus:border-accent"
-                  />
+                  <div className="w-24">
+                    <Input
+                      type="number"
+                      min={0}
+                      value={goalQuestions}
+                      onChange={(e) => setGoalQuestions(e.target.value)}
+                      placeholder="없음"
+                    />
+                  </div>
                 </label>
                 <label className="flex flex-col gap-1 text-xs text-muted">
                   하루 학습 시간(분)
-                  <input
-                    type="number"
-                    min={0}
-                    value={goalMinutes}
-                    onChange={(e) => setGoalMinutes(e.target.value)}
-                    placeholder="없음"
-                    className="w-24 rounded border border-border bg-bg px-3 py-2 text-sm text-primary outline-none focus:border-accent"
-                  />
+                  <div className="w-24">
+                    <Input
+                      type="number"
+                      min={0}
+                      value={goalMinutes}
+                      onChange={(e) => setGoalMinutes(e.target.value)}
+                      placeholder="없음"
+                    />
+                  </div>
                 </label>
-                <button
-                  type="button"
-                  onClick={handleSaveGoals}
-                  disabled={updateSettings.isPending}
-                  className="rounded bg-accent px-3 py-2 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-50"
-                >
+                <Button onClick={handleSaveGoals} disabled={updateSettings.isPending}>
                   {goalSaved ? '저장됨' : '저장'}
-                </button>
+                </Button>
               </div>
               {goalError && <p className="mt-2 text-sm text-wrong">{goalError}</p>}
-            </section>
+            </Card>
 
             {/* D-Day 복습 강화 토글 (설계 §5.11, S11 F16) */}
-            <section className="rounded-lg border border-border bg-surface p-4">
+            <Card as="section">
               <h3 className="mb-1 text-sm font-semibold text-primary">D-Day 복습 강화</h3>
               <p className="mb-3 text-xs text-muted">
                 시험 14일 전부터 복습 상한을 늘리고 임박 시험 범위를 우선합니다.
@@ -328,24 +371,48 @@ export default function SettingsPage() {
                 />
                 D-Day 복습 강화 사용
               </label>
-            </section>
+            </Card>
           </SettingsSection>
 
-          <SettingsSection id="settings-schedule" title="일정">
+          <SettingsSection
+            id="settings-schedule"
+            title="일정"
+            active={active === 'settings-schedule'}
+            collapsed={collapsed}
+            onHeaderClick={() => handleHeaderClick('settings-schedule')}
+          >
             <DDayManager />
           </SettingsSection>
 
-          <SettingsSection id="settings-tags" title="태그·분류">
+          <SettingsSection
+            id="settings-tags"
+            title="태그·분류"
+            active={active === 'settings-tags'}
+            collapsed={collapsed}
+            onHeaderClick={() => handleHeaderClick('settings-tags')}
+          >
             <TagRuleManager />
             <TagManager />
           </SettingsSection>
 
-          <SettingsSection id="settings-llm" title="LLM 엔진">
+          <SettingsSection
+            id="settings-llm"
+            title="LLM 엔진"
+            active={active === 'settings-llm'}
+            collapsed={collapsed}
+            onHeaderClick={() => handleHeaderClick('settings-llm')}
+          >
             <LlmEngineSection />
           </SettingsSection>
 
-          <SettingsSection id="settings-data" title="데이터">
-            <section className="rounded-lg border border-border bg-surface p-4">
+          <SettingsSection
+            id="settings-data"
+            title="데이터"
+            active={active === 'settings-data'}
+            collapsed={collapsed}
+            onHeaderClick={() => handleHeaderClick('settings-data')}
+          >
+            <Card as="section">
               <h3 className="mb-1 text-sm font-semibold text-primary">학습 기록 내보내기</h3>
               <p className="mb-3 text-xs text-muted">
                 풀이 기록(attempts)과 문서·분류 메타를 CSV로 내보냅니다.
@@ -357,7 +424,7 @@ export default function SettingsPage() {
               >
                 CSV 다운로드
               </a>
-            </section>
+            </Card>
 
             <BackupManager />
 
@@ -367,7 +434,7 @@ export default function SettingsPage() {
 
             {/* 통합 휴지통 카드 — 설계 §5.17·§4.32(S52). 상시 내비 자리를 쓰지 않는 저빈도
                 유지보수 표면이라 데이터 그룹 안 카드로만 진입한다(F38 6그룹 수 불변). */}
-            <section className="rounded-lg border border-border bg-surface p-4">
+            <Card as="section">
               <h3 className="mb-1 text-sm font-semibold text-primary">휴지통</h3>
               <p className="mb-3 text-xs text-muted">
                 삭제한 문서·노트 복원 · 안 쓰는 이미지 정리
@@ -378,10 +445,16 @@ export default function SettingsPage() {
               >
                 휴지통 열기
               </Link>
-            </section>
+            </Card>
           </SettingsSection>
 
-          <SettingsSection id="settings-display" title="화면">
+          <SettingsSection
+            id="settings-display"
+            title="화면"
+            active={active === 'settings-display'}
+            collapsed={collapsed}
+            onHeaderClick={() => handleHeaderClick('settings-display')}
+          >
             <ThemePickerSection />
 
             {/* 전역 테마 편집(S28 — F53 ①, §4.26 ③) — F38 6그룹 수 불변, 그룹 내 카드 추가만. */}

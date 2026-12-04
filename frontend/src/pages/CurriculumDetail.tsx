@@ -15,14 +15,12 @@ import { useQuizSessionStore } from '../stores/quizSession'
 import type { CategoryNode, CategoryStageProgress, DocumentType, StageCount } from '../api/types'
 import { findCategory } from '../utils/tree'
 import { ApiError } from '../api/client'
-import Stepper from '../components/Stepper'
-import type { StepperStep } from '../components/Stepper'
 import CategoryFormModal from '../components/CategoryFormModal'
 import MoveCategoryModal from '../components/MoveCategoryModal'
 import DeleteCategoryModal from '../components/DeleteCategoryModal'
 import CategoryAccuracyBar from '../components/CategoryAccuracyBar'
 import DocEditor from '../components/DocEditor'
-import { Icon } from '../components/ui'
+import { Button, Icon, PageContainer, Skeleton } from '../components/ui'
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
@@ -55,7 +53,7 @@ function deriveNextStage(sp: CategoryStageProgress): NextStage {
   return 'done'
 }
 
-function stageStatus(c: StageCount, next: NextStage, self: NextStage): StepperStep['status'] {
+function stageStatus(c: StageCount, next: NextStage, self: NextStage): 'done' | 'current' | 'future' {
   if (c.total === 0 || c.done >= c.total) return 'done'
   if (next === self) return 'current'
   return 'future'
@@ -131,16 +129,33 @@ export default function CurriculumDetailPage() {
     )
   }
 
-  if (treeQuery.isLoading) return <p className="p-4 text-sm text-muted">불러오는 중…</p>
+  if (treeQuery.isLoading) {
+    return (
+      <PageContainer>
+        <h1 className="ui-sr-only">커리큘럼</h1>
+        <Skeleton variant="card" />
+      </PageContainer>
+    )
+  }
   if (treeQuery.isError) {
-    return <p className="p-4 text-sm text-wrong">{errMsg(treeQuery.error, '분류를 불러오지 못했습니다.')}</p>
+    return (
+      <div>
+        <h1 className="ui-sr-only">커리큘럼</h1>
+        <p className="p-4 text-sm text-wrong">{errMsg(treeQuery.error, '분류를 불러오지 못했습니다.')}</p>
+      </div>
+    )
   }
   if (!node) {
-    return <p className="p-4 text-sm text-wrong">분류를 찾을 수 없습니다.</p>
+    return (
+      <div>
+        <h1 className="ui-sr-only">커리큘럼</h1>
+        <p className="p-4 text-sm text-wrong">분류를 찾을 수 없습니다.</p>
+      </div>
+    )
   }
 
   return (
-    <div className="mx-auto max-w-2xl p-4">
+    <PageContainer>
       <Link to="/curriculum" className="mb-3 inline-block text-sm text-muted hover:text-primary">
         ← 커리큘럼
       </Link>
@@ -150,18 +165,17 @@ export default function CurriculumDetailPage() {
           <h1 className="truncate text-xl font-semibold text-primary">{node.name}</h1>
           {node.exam_date && <span className="shrink-0 text-xs text-muted">시험일 {node.exam_date}</span>}
         </div>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
+          iconLeft="pencil"
           onClick={() => setEditMode((v) => !v)}
           aria-pressed={editMode}
-          className={`inline-flex shrink-0 items-center gap-1 rounded border px-2.5 py-1.5 text-sm ${
-            editMode ? 'border-accent bg-accent-soft text-accent' : 'border-border bg-surface text-primary'
-          }`}
+          className={`shrink-0 ${editMode ? '!border-accent !bg-accent-soft !text-accent hover:opacity-90' : ''}`}
           title="분류 편집 모드"
         >
-          <Icon name="pencil" size={16} />
           편집
-        </button>
+        </Button>
       </div>
 
       {quizError && <p className="mb-3 text-sm text-wrong">{quizError}</p>}
@@ -341,7 +355,7 @@ export default function CurriculumDetailPage() {
           }}
         />
       )}
-    </div>
+    </PageContainer>
   )
 }
 
@@ -360,36 +374,18 @@ function RowActions({
 }) {
   return (
     <div className={`flex flex-wrap gap-1.5 ${className}`}>
-      <button
-        type="button"
-        onClick={onAddChild}
-        className="rounded border border-border bg-surface px-2 py-1 text-xs text-primary hover:bg-bg"
-      >
+      <Button variant="secondary" size="sm" onClick={onAddChild}>
         + 하위 추가
-      </button>
-      <button
-        type="button"
-        onClick={onRename}
-        className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2 py-1 text-xs text-primary hover:bg-bg"
-      >
-        <Icon name="pencil" size={16} />
+      </Button>
+      <Button variant="secondary" size="sm" iconLeft="pencil" onClick={onRename}>
         수정
-      </button>
-      <button
-        type="button"
-        onClick={onMove}
-        className="rounded border border-border bg-surface px-2 py-1 text-xs text-primary hover:bg-bg"
-      >
-        <Icon name="swap" size={16} className="mr-1 inline-block align-[-3px]" />이동
-      </button>
-      <button
-        type="button"
-        onClick={onDelete}
-        className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2 py-1 text-xs text-wrong hover:bg-bg"
-      >
-        <Icon name="trash" size={16} />
+      </Button>
+      <Button variant="secondary" size="sm" iconLeft="swap" onClick={onMove}>
+        이동
+      </Button>
+      <Button variant="secondary" size="sm" iconLeft="trash" className="text-wrong" onClick={onDelete}>
         삭제
-      </button>
+      </Button>
     </div>
   )
 }
@@ -425,9 +421,14 @@ function AccordionSection(props: AccordionSectionProps) {
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
-          <span className="shrink-0 text-muted">{expanded ? '▾' : '▸'}</span>
+          <Icon
+            name={expanded ? 'chevron-down' : 'chevron-right'}
+            size={16}
+            className="shrink-0 text-muted"
+          />
           <span className="truncate text-sm font-medium text-primary">{node.name}</span>
         </button>
         {node.progress != null && (
@@ -453,7 +454,12 @@ function AccordionSection(props: AccordionSectionProps) {
       {expanded && (
         <div className="flex flex-col gap-2 border-t border-border p-2">
           {/* 타입별 문서 탭 (학습내용/문제/기출) + 추가·편집 */}
-          <NodeDocPanel node={node} onAddDoc={props.onAddDoc} onEditDoc={props.onEditDoc} />
+          <NodeDocPanel
+            node={node}
+            editMode={editMode}
+            onAddDoc={props.onAddDoc}
+            onEditDoc={props.onEditDoc}
+          />
 
           {hasChildren &&
             node.children.map((child) => (
@@ -477,91 +483,75 @@ function NodeStageRow({
   onStudy: (node: CategoryNode) => void
   onQuiz: (categoryId: number, types: DocumentType[]) => void
 }) {
-  const next = sp ? deriveNextStage(sp) : 'concept'
-  const steps: StepperStep[] = sp
-    ? [
-        { key: 'concept', label: '개념', status: stageStatus(sp.concept, next, 'concept') },
-        { key: 'question', label: '문제', status: stageStatus(sp.question, next, 'question') },
-        { key: 'past_question', label: '기출', status: stageStatus(sp.past_question, next, 'past_question') },
-      ]
-    : []
+  if (!sp) {
+    return (
+      <div className="px-3 pb-2">
+        <Skeleton variant="block" height="2rem" aria-label="3단 진도 집계 불러오는 중…" />
+      </div>
+    )
+  }
+  const next = deriveNextStage(sp)
 
-  const conceptCount = sp?.concept.total ?? 0
-  const questionCount = sp?.question.total ?? 0
-  const pastCount = sp?.past_question.total ?? 0
-  const studyEnabled = conceptCount + questionCount > 0
+  // 단계 버튼 하나 = 상태 아이콘 + 라벨 + done/total (색만으로 구분하지 않는다 — 접근 가능한 이름에 상태).
+  function stageButton(
+    self: Exclude<NextStage, 'done'>,
+    label: string,
+    c: StageCount,
+    disabled: boolean,
+    onClick: () => void,
+  ) {
+    const status = stageStatus(c, next, self)
+    const statusText = status === 'done' ? '완료' : status === 'current' ? '진행 중' : '시작 전'
+    const empty = c.total === 0
+    return (
+      <Button
+        variant={next === self ? 'primary' : 'secondary'}
+        size="sm"
+        disabled={disabled}
+        onClick={onClick}
+        aria-label={empty ? `${label} 문서 없음` : `${label} ${c.done}/${c.total}, ${statusText}`}
+      >
+        {empty ? null : status === 'done' ? (
+          <Icon name="check" size={16} />
+        ) : (
+          <span
+            aria-hidden="true"
+            className={`inline-block h-2 w-2 rounded-full border border-current ${
+              status === 'current' ? 'bg-current' : ''
+            }`}
+          />
+        )}
+        {empty ? `${label} 없음` : `${label} ${c.done}/${c.total}`}
+      </Button>
+    )
+  }
 
   return (
-    <div className="flex flex-col gap-2 px-3 pb-2">
-      {sp ? (
-        <Stepper steps={steps} size="sm" className="max-w-xs" />
-      ) : (
-        <p className="text-xs text-muted">3단 진도 집계 불러오는 중…</p>
+    <div className="flex flex-wrap gap-1.5 px-3 pb-2" title="하위 포함">
+      {stageButton('concept', '학습', sp.concept, sp.concept.total + sp.question.total === 0, () =>
+        onStudy(node),
       )}
-
-      {sp && (
-        <div className="flex flex-wrap gap-1.5 text-xs">
-          <span className="rounded bg-accent-soft px-1.5 py-0.5 text-accent" title="하위 포함">
-            개념 {sp.concept.done}/{sp.concept.total}
-          </span>
-          <span className="rounded bg-accent-soft px-1.5 py-0.5 text-accent" title="하위 포함">
-            문제 {sp.question.done}/{sp.question.total}
-          </span>
-          <span className="rounded bg-accent-soft px-1.5 py-0.5 text-accent" title="하위 포함">
-            기출 {sp.past_question.done}/{sp.past_question.total}
-          </span>
-        </div>
+      {stageButton('question', '문제', sp.question, sp.question.total === 0, () =>
+        onQuiz(node.id, ['question']),
       )}
-
-      <div className="flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          disabled={!studyEnabled}
-          onClick={() => onStudy(node)}
-          className={`rounded px-3 py-1.5 text-xs font-medium ${
-            next === 'concept'
-              ? 'bg-accent text-on-accent hover:opacity-90'
-              : 'border border-border bg-surface text-primary hover:bg-bg'
-          } disabled:cursor-not-allowed disabled:opacity-40`}
-        >
-          학습
-        </button>
-        <button
-          type="button"
-          disabled={questionCount === 0}
-          onClick={() => onQuiz(node.id, ['question'])}
-          className={`rounded px-3 py-1.5 text-xs font-medium ${
-            next === 'question'
-              ? 'bg-accent text-on-accent hover:opacity-90'
-              : 'border border-border bg-surface text-primary hover:bg-bg'
-          } disabled:cursor-not-allowed disabled:opacity-40`}
-        >
-          문제
-        </button>
-        <button
-          type="button"
-          disabled={pastCount === 0}
-          onClick={() => onQuiz(node.id, ['past_question'])}
-          className={`rounded px-3 py-1.5 text-xs font-medium ${
-            next === 'past_question'
-              ? 'bg-accent text-on-accent hover:opacity-90'
-              : 'border border-border bg-surface text-primary hover:bg-bg'
-          } disabled:cursor-not-allowed disabled:opacity-40`}
-        >
-          기출
-        </button>
-      </div>
+      {stageButton('past_question', '기출', sp.past_question, sp.past_question.total === 0, () =>
+        onQuiz(node.id, ['past_question']),
+      )}
     </div>
   )
 }
 
 // 펼침 시 타입별 문서 탭(이 분류에 직접 연결된 문서) + [+문서 추가] + 행 [편집].
+const DOC_FOLD_LIMIT = 20
+
 function NodeDocPanel({
   node,
+  editMode,
   onAddDoc,
   onEditDoc,
 }: {
   node: CategoryNode
+  editMode: boolean
   onAddDoc: (node: CategoryNode, type: DocumentType) => void
   onEditDoc: (documentId: number) => void
 }) {
@@ -579,6 +569,10 @@ function NodeDocPanel({
   }, [docsQuery.data])
   const activeTab = tab ?? defaultTab
   const items = allItems.filter((d) => d.type === activeTab)
+  // 긴 목록 접기 — 20건 초과 시 처음 20건 + [전체 N건 보기]. 상태는 패널 로컬(탭 바꾸면 접힘으로).
+  const [showAll, setShowAll] = useState(false)
+  const folded = items.length > DOC_FOLD_LIMIT && !showAll
+  const visibleItems = folded ? items.slice(0, DOC_FOLD_LIMIT) : items
 
   return (
     <div className="rounded border border-border bg-bg p-2">
@@ -587,7 +581,10 @@ function NodeDocPanel({
           <button
             key={t.type}
             type="button"
-            onClick={() => setTab(t.type)}
+            onClick={() => {
+              setTab(t.type)
+              setShowAll(false)
+            }}
             aria-pressed={activeTab === t.type}
             className={`rounded px-2.5 py-1 text-xs font-medium ${
               activeTab === t.type ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-surface'
@@ -599,14 +596,14 @@ function NodeDocPanel({
       </div>
 
       {docsQuery.isLoading ? (
-        <p className="px-1 py-2 text-xs text-muted">불러오는 중…</p>
+        <Skeleton variant="text" lines={3} className="px-1 py-2" />
       ) : docsQuery.isError ? (
         <p className="px-1 py-2 text-xs text-wrong">문서를 불러오지 못했습니다.</p>
       ) : items.length === 0 ? (
         <p className="px-1 py-2 text-xs text-muted">이 분류에 연결된 문서가 없습니다.</p>
       ) : (
         <ul className="flex flex-col divide-y divide-border">
-          {items.map((doc) => (
+          {visibleItems.map((doc) => (
             <li key={doc.id} className="flex items-center gap-2 py-1.5 text-sm">
               <Link
                 to={`/docs/${doc.id}`}
@@ -615,25 +612,44 @@ function NodeDocPanel({
               >
                 {doc.title}
               </Link>
-              <button
-                type="button"
-                onClick={() => onEditDoc(doc.id)}
-                className="shrink-0 rounded border border-border px-2 py-0.5 text-xs text-primary hover:bg-surface"
-              >
-                편집
-              </button>
+              {editMode && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconLeft="pencil"
+                  className="shrink-0"
+                  onClick={() => onEditDoc(doc.id)}
+                >
+                  편집
+                </Button>
+              )}
             </li>
           ))}
         </ul>
       )}
 
-      <button
-        type="button"
+      {items.length > DOC_FOLD_LIMIT && (
+        <Button
+          variant="ghost"
+          size="sm"
+          fullWidth
+          className="mt-1"
+          aria-expanded={showAll}
+          onClick={() => setShowAll((v) => !v)}
+        >
+          {showAll ? '접기' : `전체 ${items.length}건 보기`}
+        </Button>
+      )}
+
+      <Button
+        variant="secondary"
+        size="sm"
+        fullWidth
+        className="mt-2 !border-dashed !text-accent hover:opacity-90"
         onClick={() => onAddDoc(node, activeTab)}
-        className="mt-2 w-full rounded border border-dashed border-border px-2 py-1.5 text-xs font-medium text-accent hover:bg-surface"
       >
         + 문서 추가
-      </button>
+      </Button>
     </div>
   )
 }

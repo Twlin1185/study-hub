@@ -567,7 +567,7 @@ export default function DocEditor({
     return (
       <div className="mx-auto max-w-3xl p-4">
         <div className="mb-4 flex items-center justify-between gap-2">
-          <h1 className="text-lg font-semibold text-primary">{editing ? '문서 편집' : '새 문서'}</h1>
+          <h2 className="text-lg font-semibold text-primary">{editing ? '문서 편집' : '새 문서'}</h2>
           <button
             type="button"
             onClick={attemptClose}
