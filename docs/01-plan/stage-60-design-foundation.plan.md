@@ -1,6 +1,6 @@
 # Stage 60 — 디자인 기반 + 새 비주얼: 토큰 체계 · 공용 부품 · 자체 SVG 아이콘 · 테마 목록(시험지·독서실·다크) + 홈 이어하기 막다른 길 (FB-44 · FB-46ⓐ · F65 · M42) (v2.0.x · 핵심)
 
-> 상태: **착수 전**(편성 2026-12-04 · 번호 60 · 코드 0) · **사용자 확정 대기 0** — 테마 모델은 사용자 확정(2026-12-04 · 오케스트레이터 전달): **ⓑ 단일 테마 목록**(시험지 · 독서실 · 다크 1벌 + 시스템 따름 — §2 B). 그 밖의 착수 전 결정(§2 A·C~N)은 위임 판정으로 확정 + 대안 표 — **사용자 이견 시 해당 규약만 교체**(stage-57·59 전례 · 이견이 나올 만한 갈림 2건은 §2 D ① · §2 E "다크 주 행동"에 대안 병기).
+> 상태: **완료**(구현·검토 2026-12-04 · PR #TBD · **발행 대기 v2.06.1** — DoD 8 사용감 회신 · DoD 9 폰 실기기 회신 뒤 release PR · `VERSION` 무변 · 경위·실측 = §7) · 편성 2026-12-04 · 번호 60 · **사용자 확정 대기 0** — 테마 모델은 사용자 확정(2026-12-04 · 오케스트레이터 전달): **ⓑ 단일 테마 목록**(시험지 · 독서실 · 다크 1벌 + 시스템 따름 — §2 B). 그 밖의 착수 전 결정(§2 A·C~N)은 위임 판정으로 확정 + 대안 표 — **사용자 이견 시 해당 규약만 교체**(stage-57·59 전례 · 이견이 나올 만한 갈림 2건은 §2 D ① · §2 E "다크 주 행동"에 대안 병기).
 > **버전 영향: 핵심**(CHANGELOG 머리 규약 ③ — "새 기능 표면 … 사용자 체감이 큰 stage"): **전 화면 외형 변경**(색·모서리·포커스 링·아이콘) + **설정의 테마 선택 표면 재정의**(라이트/다크/시스템 3버튼 → 테마 목록 4항목 · F65). DDL 0 · 신규 엔드포인트 0 · 응답 변경 0 · settings 키 0 · 신규 의존 0 · 새 라우트 0 · 기능 퇴역 0. 백엔드는 **상수 동기 1파일**뿐(§2 F). → 산출 버전 = 규약 ② MM+1·PP=1 = **v2.06.1 예정**(stage-59 v2.05.1이 발행 대기 중 — "선점 없음" 규약대로 완료·발행 순서로 확정 · 발행 시점에 미발행 사소 stage-57·58은 합류 판정 · stage-54 캡처는 그 뒤 번호). 마스터 §14 **M42** · §5 **F65** 추가 · R 신설 0(스키마 무변 — 관련 감시 = R37·R33·R27).
 > 생성 경위: `backlog.md` §1 **FB-44 전체** + **FB-46ⓐ 동승**(별지 `editor-v2.plan.md` §13 "2026-12-04 UI/UX 전수 검사" 블록 557·559행). 사용자 확정 결정(2026-12-04): ① 순서 = 기반(이 stage) → 셸(FB-45) → 화면별(FB-46) · V3-P1보다 먼저 ② 아이콘 = 자체 인라인 SVG 라인 아이콘(24 viewBox · stroke currentColor · 의존 0) ③ 비주얼 재설계 — 시안 A "시험지" 색 = 기본 · 시안 C "독서실" 색 = 선택 테마 · 모서리 = 시안 B(카드 14px · 컨트롤 10px) · 색은 시안 hex 그대로가 아니라 통상적인 색 패턴으로 다듬은 확정 토큰 표 ④ 모바일 탭 라벨·드로어 정리(D-V4 ⓑ)는 FB-45 ⑤ 다크 색조합은 검증된 다크 테마 원칙으로 조정 ⑥ **테마 모델 = 단일 목록(다크 1벌) · 시스템 따름 = OS 라이트면 마지막으로 고른 라이트 테마 · OS 다크면 다크**. 시안 = `docs/02-design/mockups/uiux-visual-2026-12-04.html`(`.A`/`.B`/`.C` 변수 블록 78~124행 — `.C.dark`는 채택하지 않는다).
 > 정본 포인터: 토큰 계약 = screens **§6 `[S60]`** · 설정 화면 = screens **§5.11 `[S60]`** · §5.1·§5.5 `← S60`(**Design v1.79**) · API 0 · DDL 0 · 불변 규칙 5(색 = `styles/tokens.css` 토큰만)·9·10 · D10/R40(신규 의존 0) · R37(엔트리 청크 Δ 기록) · R33(BlockNote CSS 오버라이드 3곳 재검) · R27(테마 커스텀 대비 게이트 · `?safe_theme=1` 복구 경로) · 발행 절차 = CHANGELOG 머리 규약 ⑤.
@@ -249,8 +249,8 @@
 
 ### 묶음 B — 백엔드(상수 동기만 · backend-dev)
 
-- [ ] B-1 `backend/services/settings_service.py:64~67` 기본 토큰 사본 4개를 §2 F 값으로 교체(다른 줄 무접촉).
-- [ ] B-2 `scripts/run-tests.ps1 -Path tests/test_theme_custom_tokens_sync.py` 통과(F-A의 `tokens.css`·F-T의 `DEFAULT_TOKEN_VALUES` 반영 뒤 실행 · 파서가 새 선택자·식 선언을 못 읽으면 테스트의 파서만 수정 — 단언 불변).
+- [x] B-1 `backend/services/settings_service.py:64~67` 기본 토큰 사본 4개를 §2 F 값으로 교체(다른 줄 무접촉).
+- [x] B-2 `scripts/run-tests.ps1 -Path tests/test_theme_custom_tokens_sync.py` 통과(F-A의 `tokens.css`·F-T의 `DEFAULT_TOKEN_VALUES` 반영 뒤 실행 · 파서가 새 선택자·식 선언을 못 읽으면 테스트의 파서만 수정 — 단언 불변).
 
 ### 묶음 F-A — 기반(frontend-dev 1 · 직렬 선행)
 
@@ -268,42 +268,42 @@
 
 파일 범위: `components/*.tsx`(직속 전부) · `components/settings/LlmEngineSection.tsx` · `components/settings/QnetKeySection.tsx` · `components/settings/SettingsSection.tsx` · `components/improve/**` · `components/markdown/EmbedCard.tsx`. (**제외**: `components/ui/**` · `components/home/**` · `components/settings/ThemeCustomSection.tsx` · `components/markdown/DirectiveBlocks.tsx`)
 
-- [ ] F-B1 `Layout.tsx` — §2 I 경계대로만: `NavItem.icon` 타입·내비 배열 10항목 아이콘 이름 · `NavButton` 렌더 `<Icon>` · 헤더·드로어 낱개 이모지(`:152·189·216·228·248·271·297`) · `text-[11px]` 2곳. 구조·항목·라벨 표시 조건 **무변**(diff에 JSX 구조 변경이 없어야 한다).
-- [ ] F-B2 범위 내 아이콘 역할 이모지 교체: `JobCenterButton`·`JobCenterPanel`·`SuggestionsNavBadge`·`SearchBar`·`Modal`·`Stepper`·`TagChip`·`BookmarkButton`·`ReportErrorButton`·`MiniHistoryChart`·`settings/LlmEngineSection`·`settings/QnetKeySection`(§1 아이콘 행 지점). 아이콘만 있는 버튼은 `aria-label` 유지·보강.
-- [ ] F-B3 범위 내 `text-[9~11px]` → `text-xs` 전부(Grep 0건 확인) · 넘침·줄바꿈 생긴 지점 보정.
-- [ ] F-B4 `Modal.tsx`·`ConfirmDialog.tsx`의 버튼을 `Button`으로 · 패널 표면을 `bg-surface-overlay shadow-overlay`로(다크에서 모달이 한 단 밝게 뜬다). 포커스 이동·Esc 동작은 무변(FB-45).
-- [ ] F-B5 팝오버·드롭다운·슬라이드 패널(`JobCenterPanel`·`Tree.tsx:109`·`BackupManager.tsx:146` 등 `shadow-lg/xl` 사용처) 배경을 `bg-surface-overlay`로 통일(범위 내 파일만).
+- [x] F-B1 `Layout.tsx` — §2 I 경계대로만: `NavItem.icon` 타입·내비 배열 10항목 아이콘 이름 · `NavButton` 렌더 `<Icon>` · 헤더·드로어 낱개 이모지(`:152·189·216·228·248·271·297`) · `text-[11px]` 2곳. 구조·항목·라벨 표시 조건 **무변**(diff에 JSX 구조 변경이 없어야 한다).
+- [x] F-B2 범위 내 아이콘 역할 이모지 교체: `JobCenterButton`·`JobCenterPanel`·`SuggestionsNavBadge`·`SearchBar`·`Modal`·`Stepper`·`TagChip`·`BookmarkButton`·`ReportErrorButton`·`MiniHistoryChart`·`settings/LlmEngineSection`·`settings/QnetKeySection`(§1 아이콘 행 지점). 아이콘만 있는 버튼은 `aria-label` 유지·보강.
+- [x] F-B3 범위 내 `text-[9~11px]` → `text-xs` 전부(Grep 0건 확인) · 넘침·줄바꿈 생긴 지점 보정.
+- [x] F-B4 `Modal.tsx`·`ConfirmDialog.tsx`의 버튼을 `Button`으로 · 패널 표면을 `bg-surface-overlay shadow-overlay`로(다크에서 모달이 한 단 밝게 뜬다). 포커스 이동·Esc 동작은 무변(FB-45).
+- [x] F-B5 팝오버·드롭다운·슬라이드 패널(`JobCenterPanel`·`Tree.tsx:109`·`BackupManager.tsx:146` 등 `shadow-lg/xl` 사용처) 배경을 `bg-surface-overlay`로 통일(범위 내 파일만).
 
 ### 묶음 F-C — 화면 + FB-46ⓐ(frontend-dev 3 · F-A 뒤 병렬)
 
 파일 범위: `pages/**`(**`pages/Settings.tsx` 제외**) · `components/home/**`.
 
-- [ ] F-C1 FB-46ⓐ — `pages/Study.tsx` §2 L 구현(`ChapterJourney` `entry` prop · 빈 트랙 분기 3갈래 · 직행 모드의 `onExit`·최종 화면 정리).
-- [ ] F-C2 홈 대표 적용 — `pages/Home.tsx` + `components/home/**`: `PageContainer`(wide) · 위젯 카드 → `Card` · 버튼 → `Button`(`DailyStartWidget`의 [오늘 공부 시작] = `variant="cta" size="lg"` · `ContinueWidget` [이어하기] = `primary` `as` Link) · 로딩 → `Skeleton`. 위젯 구성·순서·데이터 무변.
-- [ ] F-C3 범위 내 아이콘 역할 이모지 교체(§1 아이콘 행의 `pages/**`·`home/**` 지점 · 🎉 문구 제외).
-- [ ] F-C4 범위 내 `text-[9~11px]` → `text-xs` 전부(Grep 0건) · 넘침 보정.
-- [ ] F-C5 FB-46ⓐ로 손댄 학습 화면 지점(빈 트랙 화면 · 직행 모드 버튼)만 `Button`·`Card`로. 그 밖의 `Study.tsx` 버튼은 무접촉.
+- [x] F-C1 FB-46ⓐ — `pages/Study.tsx` §2 L 구현(`ChapterJourney` `entry` prop · 빈 트랙 분기 3갈래 · 직행 모드의 `onExit`·최종 화면 정리).
+- [x] F-C2 홈 대표 적용 — `pages/Home.tsx` + `components/home/**`: `PageContainer`(wide) · 위젯 카드 → `Card` · 버튼 → `Button`(`DailyStartWidget`의 [오늘 공부 시작] = `variant="cta" size="lg"` · `ContinueWidget` [이어하기] = `primary` `as` Link) · 로딩 → `Skeleton`. 위젯 구성·순서·데이터 무변.
+- [x] F-C3 범위 내 아이콘 역할 이모지 교체(§1 아이콘 행의 `pages/**`·`home/**` 지점 · 🎉 문구 제외).
+- [x] F-C4 범위 내 `text-[9~11px]` → `text-xs` 전부(Grep 0건) · 넘침 보정.
+- [x] F-C5 FB-46ⓐ로 손댄 학습 화면 지점(빈 트랙 화면 · 직행 모드 버튼)만 `Button`·`Card`로. 그 밖의 `Study.tsx` 버튼은 무접촉.
 
 ### 묶음 F-T — 테마 선택 화면(frontend-dev · F-A 뒤 · F-B/F-C와 병렬)
 
 파일 범위: `components/settings/ThemePickerSection.tsx`(신설) · `components/settings/ThemeCustomSection.tsx` · `utils/themeCustomPresets.ts` · `pages/Settings.tsx`.
 
-- [ ] F-T1 `ThemePickerSection` — §2 M(라디오 4항목 · 견본 · 한 줄 설명 · 시스템 따름 안내 문구 · 키보드 조작).
-- [ ] F-T2 `Settings.tsx` — "테마" 카드를 `ThemePickerSection`으로 교체(옛 `OPTIONS` 3버튼·이모지 `:27~29` 제거) · 페이지 래퍼 `PageContainer`(wide) · "화면" 그룹만 `Card`·`Button`으로(다른 그룹 무접촉).
-- [ ] F-T3 `themeCustomPresets.ts` — `DEFAULT_TOKEN_VALUES` 값 갱신(§2 F) + `LIGHT_THEME_TOKEN_VALUES` · `ThemeCustomSection` 탭 이름·안내 1줄·라이트 탭 두 기준값 검증(§2 D ① · §2 F · §2 M).
+- [x] F-T1 `ThemePickerSection` — §2 M(라디오 4항목 · 견본 · 한 줄 설명 · 시스템 따름 안내 문구 · 키보드 조작).
+- [x] F-T2 `Settings.tsx` — "테마" 카드를 `ThemePickerSection`으로 교체(옛 `OPTIONS` 3버튼·이모지 `:27~29` 제거) · 페이지 래퍼 `PageContainer`(wide) · "화면" 그룹만 `Card`·`Button`으로(다른 그룹 무접촉).
+- [x] F-T3 `themeCustomPresets.ts` — `DEFAULT_TOKEN_VALUES` 값 갱신(§2 F) + `LIGHT_THEME_TOKEN_VALUES` · `ThemeCustomSection` 탭 이름·안내 1줄·라이트 탭 두 기준값 검증(§2 D ① · §2 F · §2 M).
 
 ### 묶음 V — 검증
 
-- [ ] V-1 자동: `npx tsc --noEmit` 0 · `npm run build` 성공(성공/실패 + 엔트리 청크 바이트 — 기준선 1,538,273 B 대비 Δ 기록 · R37 · 신규 의존 0) · `scripts/invariant-scan.ps1` PASS(`hardcoded-color` 신규 = `themeCustomPresets.ts` 증가분만 정당 → `-UpdateBaseline` 1회 · 그 외 0) · `scripts/run-tests.ps1 -Full`(B-2 포함 · 실패 0) · 기존 편집기 검증 스크립트 묶음(stage-58 V와 같은 11개) 전후 동일.
-- [ ] V-2 대비 계측: 임시 서버 화면에서 3테마 각각 `getComputedStyle(documentElement)`로 §2 E 대비 표의 전 조합을 `contrastRatio`로 재계산 → 표와 대조(기준 미달 0 · 0.2 이상 차이 0 — 있으면 보고 후 중단). 추가 확인: `--ink-*` 7색을 새 `--surface`(3테마) 위에서 계산해 4.5 미달 색을 기록(값은 바꾸지 않는다 — §2 D ②).
-- [ ] V-3 브라우저 실측(§2 N 환경 · **PC 1280 / 모바일 390 × 시험지 / 독서실 / 다크 = 6조합**): ⓐ 주요 화면 순회(홈 · 커리큘럼·상세 · 학습 · 퀴즈 실행 · 복습 · 오답노트 · 탐색 · 문서 상세 · 반입 · 설정 · 노트 편집 · 휴지통) — 색 누락(옛 파랑 잔존)·모서리 이상·가로 스크롤(390px) 0 ⓑ Tab 순회로 포커스 링이 버튼·링크·입력에 보이고 편집 본문에는 안 보임 ⓒ 모달·작업 센터 패널이 다크에서 `--surface-overlay`로 뜸 ⓓ 차트·히트맵이 테마 전환(시험지↔독서실 포함) 즉시 새 색 ⓔ 새로고침 시 깜빡임 없음(다크 저장 · 독서실 저장 각각) ⓕ **이행**: localStorage `theme`을 `light`/`dark`/`system`/없음으로 각각 심고 새로고침 → 시험지/다크/시스템 따름/시스템 따름으로 뜨고 저장값이 새 체계로 바뀜 ⓖ **시스템 따름**: 독서실 → 시스템 따름 선택 → OS 라이트 에뮬레이션에서 독서실 · OS 다크 에뮬레이션에서 다크 · 안내 문구의 두 이름이 맞음 · `theme_light` 없는 새 기기는 시험지 ⓗ 테마 커스텀 "세피아" 적용 → 시험지·독서실 양쪽에서 세피아 배경 유지(독서실은 노랑 주 행동 잔존) → 커스텀 해제 시 테마 색 복귀 · 다크 커스텀은 다크에서만 · `?safe_theme=1` 동작 ⓘ 인쇄 미리보기(다크·독서실에서) = 기존과 같은 라이트 인쇄물 ⓙ FB-46ⓐ: 기출만 있는 분류의 홈 [이어하기]·[오늘 공부 시작] → 기출 단계가 바로 열림 · 개념이 있는 분류는 현행 동작 · 빈 분류는 기존 안내 ⓚ 내비 아이콘이 PC 사이드바(펼침·접힘)·모바일 탭·드로어에 표시 · 탭/드로어 **구조는 stage 전과 동일** ⓛ 노트·문서 편집 표면이 다크에서 다크 계열로 뜸(에디터 테마 구독 무파손). 종료 후 리스너 부재 확인 기록.
-- [ ] V-4 stage-reviewer(Opus) 검토 — 특히 §2 C 선택자·DOM 계약과 이행 · FOUC 스크립트와 스토어의 판정 일치 · `Layout.tsx` 경계 준수 · `Study.tsx` 직행 모드 회귀 · 부품 접근성(`aria-label`·`aria-busy`·라디오 그룹).
+- [x] V-1 자동: `npx tsc --noEmit` 0 · `npm run build` 성공(성공/실패 + 엔트리 청크 바이트 — 기준선 1,538,273 B 대비 Δ 기록 · R37 · 신규 의존 0) · `scripts/invariant-scan.ps1` PASS(`hardcoded-color` 신규 = `themeCustomPresets.ts` 증가분만 정당 → `-UpdateBaseline` 1회 · 그 외 0) · `scripts/run-tests.ps1 -Full`(B-2 포함 · 실패 0) · 기존 편집기 검증 스크립트 묶음(stage-58 V와 같은 11개) 전후 동일.
+- [x] V-2 대비 계측: 임시 서버 화면에서 3테마 각각 `getComputedStyle(documentElement)`로 §2 E 대비 표의 전 조합을 `contrastRatio`로 재계산 → 표와 대조(기준 미달 0 · 0.2 이상 차이 0 — 있으면 보고 후 중단). 추가 확인: `--ink-*` 7색을 새 `--surface`(3테마) 위에서 계산해 4.5 미달 색을 기록(값은 바꾸지 않는다 — §2 D ②).
+- [x] V-3 브라우저 실측(§2 N 환경 · **PC 1280 / 모바일 390 × 시험지 / 독서실 / 다크 = 6조합**): ⓐ 주요 화면 순회(홈 · 커리큘럼·상세 · 학습 · 퀴즈 실행 · 복습 · 오답노트 · 탐색 · 문서 상세 · 반입 · 설정 · 노트 편집 · 휴지통) — 색 누락(옛 파랑 잔존)·모서리 이상·가로 스크롤(390px) 0 ⓑ Tab 순회로 포커스 링이 버튼·링크·입력에 보이고 편집 본문에는 안 보임 ⓒ 모달·작업 센터 패널이 다크에서 `--surface-overlay`로 뜸 ⓓ 차트·히트맵이 테마 전환(시험지↔독서실 포함) 즉시 새 색 ⓔ 새로고침 시 깜빡임 없음(다크 저장 · 독서실 저장 각각) ⓕ **이행**: localStorage `theme`을 `light`/`dark`/`system`/없음으로 각각 심고 새로고침 → 시험지/다크/시스템 따름/시스템 따름으로 뜨고 저장값이 새 체계로 바뀜 ⓖ **시스템 따름**: 독서실 → 시스템 따름 선택 → OS 라이트 에뮬레이션에서 독서실 · OS 다크 에뮬레이션에서 다크 · 안내 문구의 두 이름이 맞음 · `theme_light` 없는 새 기기는 시험지 ⓗ 테마 커스텀 "세피아" 적용 → 시험지·독서실 양쪽에서 세피아 배경 유지(독서실은 노랑 주 행동 잔존) → 커스텀 해제 시 테마 색 복귀 · 다크 커스텀은 다크에서만 · `?safe_theme=1` 동작 ⓘ 인쇄 미리보기(다크·독서실에서) = 기존과 같은 라이트 인쇄물 ⓙ FB-46ⓐ: 기출만 있는 분류의 홈 [이어하기]·[오늘 공부 시작] → 기출 단계가 바로 열림 · 개념이 있는 분류는 현행 동작 · 빈 분류는 기존 안내 ⓚ 내비 아이콘이 PC 사이드바(펼침·접힘)·모바일 탭·드로어에 표시 · 탭/드로어 **구조는 stage 전과 동일** ⓛ 노트·문서 편집 표면이 다크에서 다크 계열로 뜸(에디터 테마 구독 무파손). 종료 후 리스너 부재 확인 기록. **(완료 주기: ⓔ 새로고침 깜빡임 · R33 CSS 오버라이드 3곳 육안은 미실측 → 사용자 확인 몫(DoD 8·9) — §7 "미실측")**
+- [x] V-4 stage-reviewer(Opus) 검토 — 특히 §2 C 선택자·DOM 계약과 이행 · FOUC 스크립트와 스토어의 판정 일치 · `Layout.tsx` 경계 준수 · `Study.tsx` 직행 모드 회귀 · 부품 접근성(`aria-label`·`aria-busy`·라디오 그룹).
 
 ### 묶음 D — 문서
 
-- [ ] D-1 `docs/manual/user-manual.html` — 설정 › 화면: 테마 4항목 고르는 법 · **시스템 따름의 동작**(밝은 모드 = 마지막으로 고른 밝은 테마 · 바꾸는 법) · 기기별 저장(폰·PC 각각) · "전역 테마 커스텀은 고른 테마 위에 덧씌워지고 라이트 커스텀은 시험지·독서실 공통" · 옛 "라이트/다크/시스템" 서술·색 설명 정정.
-- [ ] D-2 설계 screens §6 `[S60]`·§5.11 `[S60]`·§5.1·§5.5 `← S60`을 "편성 · 착수 전" → "구현 실측 확정"으로(편차 기록) · 색인 판번.
-- [ ] D-3 이 문서 체크박스 `[x]` · §7 완료 기록(실측 대비 표 · 엔트리 청크 Δ · `rounded-sm` 보정 목록 · 넘침 보정 목록 · 편차).
+- [x] D-1 `docs/manual/user-manual.html` — 설정 › 화면: 테마 4항목 고르는 법 · **시스템 따름의 동작**(밝은 모드 = 마지막으로 고른 밝은 테마 · 바꾸는 법) · 기기별 저장(폰·PC 각각) · "전역 테마 커스텀은 고른 테마 위에 덧씌워지고 라이트 커스텀은 시험지·독서실 공통" · 옛 "라이트/다크/시스템" 서술·색 설명 정정.
+- [x] D-2 설계 screens §6 `[S60]`·§5.11 `[S60]`·§5.1·§5.5 `← S60`을 "편성 · 착수 전" → "구현 실측 확정"으로(편차 기록) · 색인 판번.
+- [x] D-3 이 문서 체크박스 `[x]` · §7 완료 기록(실측 대비 표 · 엔트리 청크 Δ · `rounded-sm` 보정 목록 · 넘침 보정 목록 · 편차).
 
 ## 4. 이 단계에서 하지 않는 것 (불변 규칙 9 — 이 절이 우선)
 
@@ -350,4 +350,113 @@
 
 ## 7. 완료 기록
 
-(착수 후 추기)
+**완료 2026-12-04**(구현·실측·Opus 검토 · PR #TBD · **v2.06.1 발행 대기** — DoD 8·9 사용자 회신 뒤 release PR · `VERSION`·tag 무변).
+
+### 7.1 커밋
+
+| 커밋 | 내용 |
+|---|---|
+| `293c8d1` | 편성(문서) |
+| `6b61bde` | 디자인 기반 — 토큰 · Tailwind 결선 · 테마 스토어 · 부품 9종 · 아이콘 |
+| `c2c8b0d` | 셸·화면 아이콘 교체 · 홈 부품 적용 · FB-46ⓐ · 테마 선택 UI · invariant 기준선 |
+| `d46dd7e` | 실측 반영(§7.5) |
+| `17b7d2a` | Opus 검토 반영(§7.6) |
+
+### 7.2 자동 검증(V-1)
+
+- `tsc` 0 · `npm run build` 성공 · 엔트리 청크 **1,543,585 B**(기준선 1,538,273 B 대비 **+5,312 B** · 신규 의존 0 · R37).
+- 전체 테스트 **778 passed**.
+- `invariant-scan` PASS — `-UpdateBaseline` 1회(`themeCustomPresets.ts` hardcoded-color 22 → 23 · 독서실 기준값 사본뿐).
+- 편집기 헤드리스 검증 스크립트 **16개**(s30 · s32×3 · s33 · s34×2 · s35×2 · s36 · s37 · s40 · s41×2 · s47 · roundtrip-corpus) 전부 종료 코드 0 · 실패 0(`s35-batch-convert`는 사용자 수동 도구라 제외 — V-1 문구의 "11개"보다 넓게 돌렸다).
+
+### 7.3 대비 실측(V-2)
+
+Playwright · 임시 포트 8765 · 사본 DB · `getComputedStyle` 계산값으로 재계산 · 다크는 `?safe_theme=1`로 커스텀 제외.
+
+| 조합 | 시험지 | 독서실 | 다크 |
+|---|---|---|---|
+| text / bg | 14.3 | 13.0 | 14.3 |
+| text / surface | 15.5 | 14.3 | 13.1 |
+| text / overlay | — | — | 10.2 |
+| muted / bg | 5.2 | 5.3 | 7.6 |
+| muted / surface | 5.7 | 5.8 | 6.9 |
+| muted / overlay | — | — | 5.4 |
+| muted / accent-soft | 4.8 | 4.9 | 5.8 |
+| accent / surface | 10.2 | 9.2 | 7.8 |
+| on-accent / accent | 10.3 | 9.5 | 8.4 |
+| on-cta / cta | — | 9.4 | — |
+| cta-border / surface | — | 4.8 | — |
+| cta-border / bg | — | 4.3 | — |
+| border-strong / surface | 3.5 | 3.5 | 3.8 |
+| correct / surface | 6.0 | 5.9 | 8.8 |
+| wrong / surface | 5.5 | 5.4 | 7.0 |
+| warning / surface | 5.3 | 5.2 | 8.9 |
+
+`--ink-*` 7색 on `--surface`(값 불변 — §2 D ② · 기록만):
+
+| 테마 | red | orange | yellow | green | blue | purple | gray |
+|---|---|---|---|---|---|---|---|
+| 시험지 | 6.4 | 5.1 | 4.8 | 4.9 | 6.6 | 6.9 | 7.4 |
+| 독서실 | 6.2 | 5.0 | 4.7 | 4.8 | 6.5 | 6.7 | 7.3 |
+| 다크(커스텀 적용 상태 측정) | 6.2 | 7.5 | 10.2 | 9.8 | 6.7 | 6.5 | 6.7 |
+
+**판정**: §2 E 표와 차이 0.2 미만 · 기준 미달 0(`--ink-*` 4.5 미달 색 0).
+
+### 7.4 브라우저 실측(V-3)
+
+6조합(PC 1280 / 모바일 390 × 시험지·독서실·다크) 화면 순회:
+
+- 가로 넘침 0 · 콘솔 오류 0.
+- 포커스 링 = 2px solid(offset 2px).
+- 다크 모달 배경 = `--surface-overlay`.
+- 저장값 이행: `light` → `paper` · `dark` → `dark` · `system` → `system` · 없음 → 적용 `paper`(`theme` 미기록 · `theme_light=paper`).
+- 시스템 따름: 독서실 선택 후 → OS 라이트 = `reading` · OS 다크 = `dark` · 라디오 화살표 이동 동작.
+- 인쇄 에뮬레이션(독서실·다크) = 기존 인쇄 값 유지.
+- 세피아 커스텀이 시험지·독서실 양쪽에 얹히고 독서실 `--cta` 유지 · `?safe_theme=1` 정상.
+- FB-46ⓐ: `/study/9`(기출만 있는 분류) → 기출 1/100 직행.
+- `Layout.tsx` 구조 무변 · 노트 편집기 다크 정상.
+
+**미실측(사용자 확인 몫 — DoD 8·9)**: 새로고침 깜빡임 0(V-3 ⓔ — 코드 근거만) · R33 CSS 오버라이드 3곳 육안 · 폰 실기기 · 사용감.
+
+### 7.5 실측 보정(`d46dd7e`)
+
+- **넘침 보정 1건**: 히트맵 요일 라벨이 12px가 되며 1px 넘침(스크롤바) → 라벨 `overflow-hidden`. 그 외 넘침 보정 0건.
+- **아이콘 3개 추가**: `clock`(모의고사 타이머 ⏱) · `undo`(판정 되돌리기 ↩ 5곳) · `swap`(커리큘럼 ⇄ 이동 2곳) → **아이콘 총 41개**.
+- 테마 견본 글자 줄바꿈 → `truncate`.
+- **`rounded-sm` 보정 0건**.
+
+### 7.6 Opus 검토(stage-reviewer · V-4)
+
+판정 **조건부 통과** — 치명 0 · 중요 1 · 경미 5 → 반영(`17b7d2a`). 재검토는 생략(수정이 지적 수정안 그대로이고 `tsc`·build·778 통과로 확인).
+
+- **중요-1**: 라이트 커스텀 즉시 대비 검증이 독서실 배경을 쓰지 않음(글자색만 green 지정 시 독서실 배경 위 4.37인데 [저장] 활성) → 기준별 배경·표면으로 계산(`ThemeCustomSection.tsx`). **잔여**: 서버 검증은 여전히 시험지 기준 1벌(§2 F 계약 그대로) — API 직접 호출로는 우회 가능 → FB-46 흡수(§7.9 ④).
+- 경미-1: 비활성 버튼 hover 표현 제거(`Button.tsx`).
+- 경미-2: `DocumentDetail` 삭제 확인의 ⚠를 footer의 `Icon alert` 문구로 이동(아이콘 역할 이모지 잔존 0).
+- 경미-3: 터치 히트 영역 가운데 정렬(`ui.css`).
+- 경미-4: `utils/homeLayout.ts` 미사용 `containerMaxWidthClass` 삭제.
+- 경미-5(**미수정 — 편차로 기록**): ⓐ `Badge` neutral·accent 톤 배경이 `color-mix`가 아니라 `--accent-soft`(사용처 0) ⓑ `ThemeCustomSection`의 프리셋·탭·저장 버튼은 공용 `Button`으로 미전환(설정 화면 재구성은 FB-46).
+
+### 7.7 지시서 대비 편차(전부 검토자 타당 판정)
+
+- ⓐ `--accent-hover`를 `@supports not` 폴백이 아니라 `@supports (color-mix)` 긍정 블록으로 선언.
+- ⓑ `.dark`에도 `--cta*` 선언(테마 견본 `div`가 루트 값을 상속하지 않게).
+- ⓒ 홈 폭 = `PageContainer wide` + `!max-w-*`로 열 수별 현행 폭 유지(`components/home/homeContainer.ts` — 설계 §5.1 v1.6: 1열 672 · 2열 896 · 3열 1152).
+- ⓓ `DailyStartWidget`의 accent-soft 강조 배경 소실(표준 `Card`) — 시험지·다크에서는 주 행동 버튼이 일반 primary와 같은 색이라 강조가 줄어든다 → **사용감 회신 항목(DoD 8)**.
+- ⓔ 아이콘 38 → 41개(§7.5).
+- ⓕ `Icon`이 모듈 상수 path를 `dangerouslySetInnerHTML`로 주입(키 = `IconName` 타입 · 사용자 입력 경로 없음).
+- 위임 확정 갈림 2건은 편성 그대로: 라이트 커스텀 = 시험지·독서실 공통(§2 D ①) · 다크 주 행동 = 밝은 남색(§2 E).
+
+### 7.8 사용자 안내
+
+사용자 DB에 **다크 커스텀(bg·surface·accent = blue)이 저장돼 있어** 다크에서는 새 팔레트가 아니라 그 커스텀 색이 보인다 — 커스텀 > 테마 계약대로(결함 아님 · 임의 삭제하지 않음). 새 다크 색을 보려면 설정 › 화면 › 전역 테마 편집 › 다크 탭에서 해제(매뉴얼 기재).
+
+### 7.9 범위 밖 발견(새 FB 번호 없이 기존 행에 흡수 — backlog · 별지 §13)
+
+- ① 모바일 하단 탭 `NavLink`에 접근 가능한 이름 없음(아이콘 `aria-hidden` · 라벨 없음 — 기존 문제) → **FB-45**.
+- ② 개수 배지가 `bg-wrong` 사용(`SuggestionsNavBadge.tsx:25,46` · `JobCenterButton.tsx`) — "`--wrong`은 채점·오류에만"과 어긋남 → **FB-45**.
+- ③ `pages/Explore.tsx:195` 슬라이드 패널이 `bg-surface shadow-xl`(다크에서 overlay 높이 단계 아님) → **FB-46**.
+- ④ 테마 커스텀 서버 검증이 독서실 기준 미포함 → **FB-46**(설정 화면 묶음).
+
+### 7.10 완료 절차 이행
+
+CHANGELOG `v2.06.1`(발행 대기) 1항목 · stage-index 60행 · backlog(FB-44 → §4 종결 · FB-45·46 추기) · 별지 §13 FB-44·45·46 추기 · 마스터 M42 ✅·F65 구현 완료(Draft v0.69) · 설계 `[S60]` 실측 확정(Design v1.80) · 매뉴얼(설정 › 화면 · 홈 이어하기) · `v3.plan.md` V3-11 1구. `VERSION`·`CLAUDE.md` 무접촉(발행 시).
