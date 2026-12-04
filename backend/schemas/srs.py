@@ -70,6 +70,7 @@ class SrsCardOut(BaseModel):
     # 플래시카드 뒤집기용 (flashcard 타입에서만 채움, 그 외 null)
     answer: Optional[str] = None
     explanation: Optional[str] = None
+    explanation_extra: Optional[str] = None  # stage-59 — flashcard 타입에서만 채움
     # S11(F16, 설계 §4.14) — 선행 복습 카드(D<=7에서만 등장, due 미도래인데 남는 자리를
     # 채운 카드). 기본 false — 미발동 시 기존 응답과 동일한 값만 나온다.
     ahead: bool = False

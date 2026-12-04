@@ -72,6 +72,9 @@ class Document(Base):
     # 블록을 동반하지 않는 content/explanation 기록은 같은 트랜잭션에서 3컬럼을 NULL로
     # 되돌린다(전환 해제 — §4.29 ④, services.document_service.demote_blocks 경유).
     blocks_version: Mapped[int | None] = mapped_column(Integer)
+    # 추가 해설(stage-59 — FB-41 · R50). 문서당 1개 Markdown · 서두 마커 1줄 · NULL = 없음 ·
+    # 블록 미동반 · PATCH 미노출(쓰기 = 잡 저장 · DELETE 2경로뿐).
+    explanation_extra: Mapped[str | None] = mapped_column(Text)
     source_id: Mapped[int | None] = mapped_column(ForeignKey("sources.id"))
     source_detail: Mapped[str | None] = mapped_column(Text)
     is_active: Mapped[int] = mapped_column(Integer, default=1)

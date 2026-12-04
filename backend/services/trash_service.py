@@ -73,6 +73,7 @@ def collect_referenced_filenames(db: Session) -> set:
             models.Document.explanation,
             models.Document.content_blocks,
             models.Document.explanation_blocks,
+            models.Document.explanation_extra,  # stage-59 — R43 참조원 6컬럼
         )
     ).all()
     for row in doc_rows:

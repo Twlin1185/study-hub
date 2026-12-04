@@ -525,6 +525,7 @@ def get_document_detail(db: Session, document_id: int) -> DocumentDetail:
         choices=json.loads(document.choices) if document.choices else None,
         answer=document.answer,
         explanation=document.explanation,
+        explanation_extra=document.explanation_extra,
         difficulty=document.difficulty,
         style=_decode_style(document.style),
         source_id=document.source_id,

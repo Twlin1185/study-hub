@@ -1117,6 +1117,8 @@ def _invalid_output_action(*, truncated: bool, job_kind: str) -> str:
             if truncated
             else "다시 생성해 보세요. 반복되면 사례 수를 줄이거나 다른 사례 조합으로 시도해 보세요."
         )
+    if job_kind == "explain_extra":
+        return "추가 해설을 한 번 더 요청해 보세요. 반복되면 다른 엔진으로 시도해 보세요."
     if job_kind == "split_analyze":
         return (
             "정밀 분석을 한 번 더 시도해 보세요. 반복되면 휴리스틱 분할안을 그대로 쓰거나 "
@@ -1373,6 +1375,9 @@ def _process_job(job_id: str) -> None:
             # S23(F49, 설계 §4.25) — 분할 반입 LLM 정밀 분석 잡(공유 잡 큐 재사용, 9번째
             # `assert_engine_selectable` 지점). 실제 분석·검증 로직은 split_service가 담당.
             result = _do_split_analyze_job(job_id, job)
+        elif job["kind"] == "explain_extra":
+            # S59(FB-41, 설계 §4.35) — 추가 해설: 완료 시 잡 안에서 저장(apply 단계 없음).
+            result = _do_explain_extra_job(job_id, job)
         else:
             # kind == 'explain' — S18(F44 ②, 설계 §4.20) — F30 재생성 잡 인프라 복제.
             result = _do_explain_job(job_id, job)
@@ -1671,7 +1676,7 @@ def _job_ref(job: dict) -> dict:
         # B2-1(§4.24 추기) — convert 잡은 분할 조각 투입(§4.25)이면 `split_id`를 함께
         # 싣는다(순수 추가 — fetch·비분할 convert는 항상 null).
         return {"preview_id": result.get("result_preview_id"), "split_id": job.get("_split_id")}
-    if kind in ("regenerate", "explain"):
+    if kind in ("regenerate", "explain", "explain_extra"):
         return {"document_id": job.get("document_id")}
     if kind == "answer_key":
         return {"key_id": job.get("_key_id")}
@@ -2897,6 +2902,7 @@ def apply_regenerate_job(db: Session, document_id: int, job_id: str) -> models.D
     )
     document.answer = draft.get("answer")
     document.explanation = draft.get("explanation")
+    document.explanation_extra = None  # stage-59(규약 H) — 원 해설이 교체되면 옛 추가 해설 무효
     document.difficulty = draft.get("difficulty")
     document_service.demote_blocks(document)  # 전환 해제(규약 C ⓑ) — 재생성 [교체]는 블록 미동반
 
@@ -3225,7 +3231,10 @@ def _normalize_explain_draft(payload: Any) -> dict:
     return {"explanation": explanation.strip(), "answer": answer}
 
 
-def _do_explain_job(job_id: str, job: dict) -> dict:
+def _run_text_prompt(job_id: str, job: dict) -> str:
+    """S59 — 텍스트 프롬프트 1회 엔진 호출(`preparing`/`llm_running` 단계 · 폴백 ·
+    `record_engine_result`). `_do_explain_job`의 호출 루프를 그대로 추출 — explain·explain_extra
+    공용(V3-03 전 과도 형태 · 다른 kind의 유사 루프는 무접촉)."""
     _set_phase(job_id, "preparing")
     attempted_fallback = False
     text_result: Optional[str] = None
@@ -3257,7 +3266,11 @@ def _do_explain_job(job_id: str, job: dict) -> dict:
                 attempted_fallback = True
                 continue
             raise
+    return text_result
 
+
+def _do_explain_job(job_id: str, job: dict) -> dict:
+    text_result = _run_text_prompt(job_id, job)
     _set_phase(job_id, "parsing")
     payload = _parse_json_payload(text_result)
     draft = _normalize_explain_draft(payload)
@@ -3399,6 +3412,195 @@ def apply_explain_job(db: Session, document_id: int, job_id: str) -> models.Docu
         _JOBS.pop(job_id, None)  # 적용 완료된 잡은 캐시에서 제거(재적용 방지)
 
     return document
+
+
+# ---------------------------------------------------------------------------
+# 추가 해설(S59 — FB-41 · F64, 설계 §4.35) — 잡 kind='explain_extra'
+#
+# apply 승인 단계가 없다 — 잡 완료 시 워커가 `documents.explanation_extra`에 그 자리에서
+# 저장한다(R50 · 승인 없는 잡 내 저장 전례 = applied_exam). 원 해설·정답·블록 컬럼 무접촉.
+# ---------------------------------------------------------------------------
+_EXPLAIN_EXTRA_MARKER_PREFIX = "[AI 추가 해설]"
+_EXPLAIN_ORIGIN_MARKER_START = "> [AI 생성 해설"
+
+
+def _strip_explain_marker(text: Optional[str]) -> str:
+    """원 해설 서두의 `> [AI 생성 해설` 마커 줄과 뒤따르는 빈 줄을 제거한다."""
+    if not text:
+        return ""
+    lines = text.split("\n")
+    if lines and lines[0].lstrip().startswith(_EXPLAIN_ORIGIN_MARKER_START):
+        lines = lines[1:]
+        while lines and not lines[0].strip():
+            lines = lines[1:]
+    return "\n".join(lines)
+
+
+def _build_explain_extra_prompt(document: models.Document, choices: Optional[List[str]]) -> str:
+    """S59 규약 E — 프롬프트 정본(문구 임의 수정 금지)."""
+    lines = [
+        "너는 Study Hub의 학습 도우미다. 아래 문제의 기존 해설을 읽고도 아직 이해하지 못한 학습자를 위해 '추가 해설'을 작성하라.",
+        "기존 해설을 되풀이하거나 요약하지 말고, 기존 해설이 건너뛴 '왜'를 채워라. 지어낸 사실을 넣지 않는다.",
+        "",
+        "## 문제",
+        f"- id: {document.id}, doc_no: {document.doc_no}, type: {document.type}",
+        f"- title: {document.title}",
+        f"- content:\n{document.content or '(없음)'}",
+        f"- choices: {json.dumps(choices, ensure_ascii=False) if choices else '(없음)'}",
+        f"- answer: {document.answer or '(없음)'}",
+        "",
+        "## 기존 해설(학습자가 이미 읽은 것 — 반복 금지)",
+        _strip_explain_marker(document.explanation),
+        "",
+        "## 추가 해설 작성 규격(explanation_extra 필드 — Markdown · 엄수)",
+        "explanation_extra는 아래 네 부분을 이 순서로 쓴다. 각 부분은 굵은 라벨 한 줄로 시작한다(라벨 문구 고정).",
+        "**단계별로 왜 그런가** — 풀이(또는 정답 판단)를 단계로 나누고, 단계마다 \"무엇을 했는가\"가 아니라 \"왜 그렇게 해도 되는가\"를 쓴다. 기존 해설이 한 줄로 넘어간 조작(이항·약분·공식 대입·용어 적용 등)을 하나도 건너뛰지 않는다. 예: \"x+5=7에서 5를 넘기면 -5가 된다\"가 아니라 \"양변에서 똑같이 5를 빼도 등식은 유지되므로 x+5-5=7-5이고, 그래서 +5가 반대편에서 -5로 보인다\".",
+        "**쓰인 공식·개념과 원리** — 이 문제에 쓰인 공식·정의·규칙을 이름과 함께 적고, 그것이 왜 성립하는지(어디서 나오는지)를 쉬운 말로 설명한다. 외울 문장만 적지 않는다.",
+        "**언제·어떻게 적용하나** — 이 공식·개념을 쓰는 상황의 신호(문제에 어떤 조건·표현이 보이면 쓰는지)와 적용 순서를 적고, 같은 원리를 쓰는 비슷한 상황을 1~2개 든다. 쓰면 안 되는 헷갈리기 쉬운 경우가 있으면 1개 덧붙인다.",
+        "**한 줄 정리** — 다음에 비슷한 문제를 만났을 때 떠올릴 한 문장.",
+        "수준: 이 과목을 처음 배우는 사람이 읽는다고 가정한다. 전문 용어는 처음 나올 때 한 구절로 풀어 쓴다. 수식은 한 줄에 한 단계씩 쓴다.",
+        "분량: 전체 600~1,200자. 채우려고 같은 말을 반복하지 않는다. 계산·절차가 없는 암기형 문제는 첫 부분을 \"정답이 그렇게 정해지는 이유\"로 써도 되고 전체 400~800자로 한다.",
+        "창작 금지: 교과서·표준 정의 수준의 사실만 쓴다. 확신할 수 없는 내용은 추측하지 말고 \"근거 부족 — 원본 확인 필요\"라고만 적는다. 문제·기존 해설에 없는 수치·출처·실제 사례(사건·통계·법 조문 번호 등)를 만들어 넣지 않는다. 비슷한 상황의 예는 원리를 보여 주는 단순한 가상 예로만 든다.",
+        "기존 해설·정답이 틀렸다고 판단되면 고쳐 쓰지 말고 첫 줄에 \"기존 해설 확인 필요 — (이유 한 줄)\"만 적은 뒤 기존 정답 기준으로 설명한다.",
+        "형식 제한: 이미지·임베드(![[ ]])·링크를 새로 넣지 않는다. 기존 해설의 \"> [AI 생성 해설\" 인용구 줄은 옮겨 적지 않는다.",
+        "",
+        "## 출력 형식(엄수)",
+        "코드펜스·설명 문장 없이, 아래 필드를 가진 JSON 객체 하나만 출력하라:",
+        '{"explanation_extra": "..."}',
+    ]
+    return "\n".join(lines)
+
+
+def _normalize_explain_extra(payload: Any) -> str:
+    if not isinstance(payload, dict):
+        raise ValidationAppError("추가 해설 생성 결과가 JSON 객체가 아닙니다")
+    value = payload.get("explanation_extra")
+    if not isinstance(value, str) or not value.strip():
+        raise InvalidLlmOutputError("추가 해설 생성 결과에 explanation_extra가 없습니다", truncated=False)
+    return value.strip()
+
+
+def _build_explain_extra_marker(*, engine: str) -> str:
+    """마커 라인(규약 B) — 날짜·실제 실행 엔진 label은 서버가 채운다."""
+    label = llm_engine_service.ENGINE_REGISTRY.get(engine, {}).get("label", engine)
+    today = dt.date.today().isoformat()
+    return (
+        f"> {_EXPLAIN_EXTRA_MARKER_PREFIX} {today} · {label} — 원 해설을 풀어 쓴 LLM 생성 설명입니다"
+        "(검토 없이 저장됨). 틀린 내용이 보이면 [다시 생성]하거나 [삭제]하세요."
+    )
+
+
+def start_explain_extra_job(
+    db: Session,
+    document_id: int,
+    *,
+    engine: str = "auto",
+    model: Optional[str] = None,
+    overwrite: bool = False,
+    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+) -> str:
+    _purge_expired_jobs()
+    document = document_service.get_document_or_404(db, document_id)
+    if not (document.explanation and document.explanation.strip()):
+        raise ValidationAppError(
+            "해설이 없는 문서입니다 — 문서 상세에서 [AI 풀이 생성]을 먼저 이용하세요",
+            detail={"reason": "explanation_required", "document_id": document_id},
+        )
+    if document.explanation_extra and document.explanation_extra.strip() and not overwrite:
+        raise ConflictError(
+            "이미 추가 해설이 있습니다 — [다시 생성]으로 요청하세요",
+            detail={"reason": "extra_exists", "document_id": document_id},
+        )
+    with _JOBS_LOCK:
+        for existing_id, existing in _JOBS.items():
+            if (
+                existing.get("kind") == "explain_extra"
+                and existing.get("document_id") == document_id
+                and existing.get("status") == "running"
+            ):
+                raise ConflictError(
+                    "이 문서의 추가 해설이 이미 생성 중입니다",
+                    detail={"reason": "job_active", "job_id": existing_id},
+                )
+    choices = json.loads(document.choices) if document.choices else None
+
+    resolved_engine, selected_model, pre_fallback = _resolve_engine_and_model(db, engine, model)
+    prompt = _build_explain_extra_prompt(document, choices)
+
+    job_id = f"exx_{uuid.uuid4().hex[:8]}"
+    job = _new_job_base(
+        "explain_extra", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model
+    )
+    if pre_fallback:
+        job["_fallback_used"] = True
+    job.update(
+        {
+            "document_id": document_id,
+            "_prompt": prompt,
+            "_timeout": timeout_seconds,
+            "_input_size": len(prompt.encode("utf-8")),
+            "_overwrite": bool(overwrite),
+            "_label": f"『{document.doc_no} {document.title}』 추가 해설",
+        }
+    )
+    with _JOBS_LOCK:
+        _JOBS[job_id] = job
+    _ensure_worker()
+    _QUEUE.put(job_id)
+    return job_id
+
+
+def _do_explain_extra_job(job_id: str, job: dict) -> dict:
+    text_result = _run_text_prompt(job_id, job)
+    _set_phase(job_id, "parsing")
+    payload = _parse_json_payload(text_result)
+    text = _normalize_explain_extra(payload)
+    _raise_if_cancelled(job)  # 취소 확정 = 저장 0
+    document_id = job["document_id"]
+    db = SessionLocal()
+    try:
+        document = db.get(models.Document, document_id)
+        if document is None:
+            raise NotFoundError("문서를 찾을 수 없습니다", detail={"document_id": document_id})
+        if document.explanation_extra and document.explanation_extra.strip() and not job.get("_overwrite"):
+            raise ConflictError(
+                "이미 추가 해설이 저장돼 있습니다 — [다시 생성]으로 요청하세요",
+                detail={"reason": "extra_exists", "document_id": document_id},
+            )
+        marker = _build_explain_extra_marker(engine=job["_engine"])
+        stored = f"{marker}\n\n{text}"
+        document.explanation_extra = stored  # content/explanation/블록 무접촉(demote_blocks 금지)
+        db.commit()
+    finally:
+        db.close()
+    return {"explanation_extra": stored}
+
+
+def get_explain_extra_job(document_id: int, job_id: str) -> dict:
+    _purge_expired_jobs()
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+    if job is None or job["kind"] != "explain_extra" or job["document_id"] != document_id:
+        raise NotFoundError(
+            "추가 해설 생성 작업을 찾을 수 없습니다(만료되었을 수 있습니다)", detail={"job_id": job_id}
+        )
+    result = job.get("result") or {}
+    return {
+        "job_id": job_id,
+        "status": job["status"],
+        "explanation_extra": result.get("explanation_extra") if job["status"] == "done" else None,
+        "error": job.get("error"),
+        "error_info": job.get("_error_info"),
+        "progress": _progress_snapshot(job),
+    }
+
+
+def delete_explanation_extra(db: Session, document_id: int) -> None:
+    """멱등 — 없어도 무동작. 진행 중 잡은 건드리지 않는다."""
+    document = document_service.get_document_or_404(db, document_id)
+    if document.explanation_extra is not None:
+        document.explanation_extra = None
+        db.commit()
 
 
 # ---------------------------------------------------------------------------

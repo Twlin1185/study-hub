@@ -172,6 +172,7 @@ def submit_attempt(db: Session, payload: AttemptCreate) -> AttemptResult:
         is_correct=graded.is_correct,
         answer=document.answer,
         explanation=document.explanation,
+        explanation_extra=document.explanation_extra,
         review_note_id=graded.review_note_id,
         srs=SrsInfo(due_date=graded.due_date),
     )

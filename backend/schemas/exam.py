@@ -93,6 +93,7 @@ class ExamResultItem(BaseModel):
     my_answer: Optional[str] = None
     answer: Optional[str] = None
     explanation: Optional[str] = None
+    explanation_extra: Optional[str] = None  # stage-59 — 해설과 같은 경계(제출 이후만)
     review_note_id: Optional[int] = None
 
 

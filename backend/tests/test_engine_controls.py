@@ -410,6 +410,9 @@ def test_all_ten_entrypoints_propagate_assert_engine_selectable(db, monkeypatch)
 
     doc_regen = _make_question_document(db, "q-regen-gate")
     doc_explain = _make_question_document(db, "q-explain-gate")
+    doc_extra = _make_question_document(db, "q-extra-gate")
+    doc_extra.explanation = "해설"  # S59 — explain_extra 대상 = 해설이 있는 문서
+    db.commit()
 
     # S23(F49, 설계 §4.25) — split_analyze도 10번째 지점으로 이 목에 합류하려면 유효한
     # 분할 상태가 먼저 있어야 한다(get_state_or_404가 헬퍼 호출보다 먼저라 404가 아니라
@@ -455,6 +458,7 @@ def test_all_ten_entrypoints_propagate_assert_engine_selectable(db, monkeypatch)
             db, source_filename="a.txt", source_bytes=b"hello", engine="claude-cli"
         ),
         "explain": lambda: convert_service.start_explain_job(db, doc_explain.id, engine="claude-cli"),
+        "explain_extra": lambda: convert_service.start_explain_extra_job(db, doc_extra.id, engine="claude-cli"),
         "applied_exam": lambda: convert_service.start_applied_exam_job(
             db=db, gen_id="g1", scope_label="s", requested_count=1, basis_docs=[], engine="claude-cli"
         ),
@@ -470,7 +474,7 @@ def test_all_ten_entrypoints_propagate_assert_engine_selectable(db, monkeypatch)
     }
 
     try:
-        assert len(calls) == 10
+        assert len(calls) == 11
         for name, call in calls.items():
             with pytest.raises(ValidationAppError):
                 call()

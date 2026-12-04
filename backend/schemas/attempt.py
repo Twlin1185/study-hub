@@ -24,5 +24,6 @@ class AttemptResult(BaseModel):
     is_correct: bool
     answer: Optional[str]
     explanation: Optional[str]
+    explanation_extra: Optional[str] = None  # stage-59 — 해설과 같은 경계(제출 이후만)
     review_note_id: Optional[int] = None
     srs: Optional[SrsInfo] = None  # S5부터 채움. 그 전엔 null 고정
