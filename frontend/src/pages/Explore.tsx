@@ -71,6 +71,16 @@ export default function ExplorePage() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const drawerRef = useRef<HTMLElement>(null)
   useOverlay({ open: drawerOpen, onClose: () => setDrawerOpen(false), containerRef: drawerRef })
+  // 768px 이상으로 넓어지면(폰 가로 회전 등) 닫는다 — 드로어는 md:hidden이라 스크롤 잠금·포커스 트랩만 남는다.
+  useEffect(() => {
+    if (!drawerOpen) return
+    const mq = window.matchMedia('(min-width: 768px)')
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setDrawerOpen(false)
+    }
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [drawerOpen])
   const [modal, setModal] = useState<ModalState>({ kind: 'none' })
   const [modalError, setModalError] = useState<string | null>(null)
 

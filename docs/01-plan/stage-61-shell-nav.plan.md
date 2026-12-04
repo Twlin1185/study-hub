@@ -187,7 +187,7 @@ useOverlay({
 - [x] F-B5 제목 위계 — "Study Hub" `h1` 2곳 → `<span>`(§2 D · 클래스 유지 · 링크화 금지).
 - [x] F-B6 헤더 터치 타깃 — §2 G(5개 버튼 44×44px · 헤더 패딩 보정으로 높이 56px 유지 · `SuggestionsNavBadge` 헤더 전용 크기 prop · 레일 표시 무변 · `SearchBar` 모바일 버튼 2개).
 - [x] F-B7 개수 배지 — `SuggestionsNavBadge.tsx:25·46` · `JobCenterButton.tsx:27·41`의 `bg-wrong` → `bg-accent`(§2 F). 이 두 파일에 `bg-wrong` 0건.
-- [ ] F-B8 `npx tsc --noEmit` 0 · `npm run build` 성공 · Grep `bg-black/`(`frontend/src`) **0건**.
+- [x] F-B8 `npx tsc --noEmit` 0 · `npm run build` 성공 · Grep `bg-black/`(`frontend/src`) **0건**.
 
 ### 묶음 F-C — 뒤집기 카드(frontend-dev 3 · F-A와 병렬)
 

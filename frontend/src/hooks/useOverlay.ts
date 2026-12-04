@@ -51,7 +51,8 @@ function onKeyDown(e: KeyboardEvent) {
     top.onClose()
     return
   }
-  if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return
+  // 안쪽 위젯(편집기 들여쓰기 등)이 이미 소비한 Tab에는 개입하지 않는다(Esc 무시 조건과 대칭).
+  if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
   const panel = top.containerRef.current
   if (!panel) return
   const active = document.activeElement
@@ -117,10 +118,14 @@ export function useOverlay({
   // ⑤ autoFocus 가 커밋 중 포커스를 옮기기 전(렌더 시점)의 요소를 복귀 대상으로 잡아 둔다.
   const trigger = useRef<Element | null>(null)
   if (open && !trigger.current && typeof document !== 'undefined') trigger.current = document.activeElement
+  // 패널 안에서 처음 포커스를 받은 요소(autoFocus 입력 등) — 개발 모드 StrictMode의 가상 재마운트에서
+  // 정리 단계가 포커스를 트리거로 되돌린 뒤에도 같은 요소로 돌아가게 한다.
+  const inner = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     if (!open) {
       trigger.current = null
+      inner.current = null
       return
     }
     const entry: Entry = {
@@ -132,16 +137,24 @@ export function useOverlay({
         return latest.current.closeOnEsc
       },
     }
-    const opener = trigger.current ?? document.activeElement
+    // 렌더 때 잡은 트리거가 이미 사라졌으면(다른 오버레이 안의 버튼이 연 경우) 지금 포커스된 요소로 대신한다.
+    const opener =
+      trigger.current && document.contains(trigger.current) ? trigger.current : document.activeElement
     if (stack.length === 0) window.addEventListener('keydown', onKeyDown)
     stack.push(entry)
     if (lockScroll) acquireLock()
 
     // ③ 첫 포커스: 이미 패널 안 → 그대로 · [data-autofocus] → 패널 자체.
     const panel = containerRef.current
-    if (panel && !panel.contains(document.activeElement)) {
-      const target = panel.querySelector<HTMLElement>('[data-autofocus]')
-      ;(target ?? panel).focus({ preventScroll: true })
+    if (panel) {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && panel.contains(active)) {
+        inner.current = active
+      } else {
+        const remembered = inner.current && panel.contains(inner.current) ? inner.current : null
+        const target = remembered ?? panel.querySelector<HTMLElement>('[data-autofocus]') ?? panel
+        target.focus({ preventScroll: true })
+      }
     }
 
     return () => {
