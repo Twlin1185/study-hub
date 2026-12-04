@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import type { DocumentListItem } from '../api/types'
 import TagChip from './TagChip'
 import BookmarkButton from './BookmarkButton'
+import { Icon } from './ui'
 
 const TYPE_LABEL: Record<string, string> = {
   concept: '개념',
@@ -53,7 +54,7 @@ export default function DocCard({ doc, onRequestLink, selected, onToggleSelect }
           onClick={() => navigate(`/docs/${doc.id}`)}
           className="flex-1 text-left"
         >
-          <span className="mb-1 inline-block rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+          <span className="mb-1 inline-block rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
             {TYPE_LABEL[doc.type] ?? doc.type}
           </span>
           <h3 className="line-clamp-2 text-sm font-medium text-primary">{doc.title}</h3>
@@ -68,12 +69,12 @@ export default function DocCard({ doc, onRequestLink, selected, onToggleSelect }
               aria-label="더보기"
               className="rounded p-1 text-muted hover:bg-bg hover:text-primary"
             >
-              ⋯
+              <Icon name="more" size={16} />
             </button>
             {menuOpen && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-                <div className="absolute right-0 z-20 mt-1 w-40 rounded-md border border-border bg-surface-raised py-1 shadow-lg">
+                <div className="absolute right-0 z-20 mt-1 w-40 rounded-md border border-border bg-surface-overlay py-1 shadow-overlay">
                   <button
                     type="button"
                     className="block w-full px-3 py-1.5 text-left text-sm text-primary hover:bg-bg"

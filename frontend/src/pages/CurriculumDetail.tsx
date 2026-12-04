@@ -22,6 +22,7 @@ import MoveCategoryModal from '../components/MoveCategoryModal'
 import DeleteCategoryModal from '../components/DeleteCategoryModal'
 import CategoryAccuracyBar from '../components/CategoryAccuracyBar'
 import DocEditor from '../components/DocEditor'
+import { Icon } from '../components/ui'
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
@@ -153,12 +154,13 @@ export default function CurriculumDetailPage() {
           type="button"
           onClick={() => setEditMode((v) => !v)}
           aria-pressed={editMode}
-          className={`shrink-0 rounded border px-2.5 py-1.5 text-sm ${
+          className={`inline-flex shrink-0 items-center gap-1 rounded border px-2.5 py-1.5 text-sm ${
             editMode ? 'border-accent bg-accent-soft text-accent' : 'border-border bg-surface text-primary'
           }`}
           title="분류 편집 모드"
         >
-          ✎ 편집
+          <Icon name="pencil" size={16} />
+          편집
         </button>
       </div>
 
@@ -368,23 +370,25 @@ function RowActions({
       <button
         type="button"
         onClick={onRename}
-        className="rounded border border-border bg-surface px-2 py-1 text-xs text-primary hover:bg-bg"
+        className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2 py-1 text-xs text-primary hover:bg-bg"
       >
-        ✎ 수정
+        <Icon name="pencil" size={16} />
+        수정
       </button>
       <button
         type="button"
         onClick={onMove}
         className="rounded border border-border bg-surface px-2 py-1 text-xs text-primary hover:bg-bg"
       >
-        ⇄ 이동
+        <Icon name="swap" size={16} className="mr-1 inline-block align-[-3px]" />이동
       </button>
       <button
         type="button"
         onClick={onDelete}
-        className="rounded border border-border bg-surface px-2 py-1 text-xs text-wrong hover:bg-bg"
+        className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2 py-1 text-xs text-wrong hover:bg-bg"
       >
-        🗑 삭제
+        <Icon name="trash" size={16} />
+        삭제
       </button>
     </div>
   )
@@ -492,11 +496,11 @@ function NodeStageRow({
       {sp ? (
         <Stepper steps={steps} size="sm" className="max-w-xs" />
       ) : (
-        <p className="text-[11px] text-muted">3단 진도 집계 불러오는 중…</p>
+        <p className="text-xs text-muted">3단 진도 집계 불러오는 중…</p>
       )}
 
       {sp && (
-        <div className="flex flex-wrap gap-1.5 text-[11px]">
+        <div className="flex flex-wrap gap-1.5 text-xs">
           <span className="rounded bg-accent-soft px-1.5 py-0.5 text-accent" title="하위 포함">
             개념 {sp.concept.done}/{sp.concept.total}
           </span>

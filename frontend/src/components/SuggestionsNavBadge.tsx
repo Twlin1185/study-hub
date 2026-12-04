@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import { useSuggestions } from '../api/suggestions'
 import { useImproveProposals } from '../api/improve'
+import { Icon } from './ui'
 
 // 설계 §4.9·§4.22, §5 — 홈/탐색 "제안 N건" 배지 → 제안함. 여기서는 사이드바·모바일 헤더용 상시
 // 진입점을 제공한다(0건이면 숨김이 아니라 배지 없이 아이콘만 — 언제든 규칙 관리 결과를 확인할
@@ -19,9 +20,9 @@ export default function SuggestionsNavBadge({ compact, onClick }: { compact?: bo
         aria-label="제안함"
         className="relative rounded p-1.5 text-muted hover:bg-bg hover:text-primary"
       >
-        📮
+        <Icon name="inbox" />
         {count > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-wrong px-1 text-[10px] font-semibold leading-none text-on-accent">
+          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-wrong px-1 text-xs font-semibold leading-none text-on-accent">
             {count > 99 ? '99+' : count}
           </span>
         )}
@@ -39,10 +40,10 @@ export default function SuggestionsNavBadge({ compact, onClick }: { compact?: bo
         }`
       }
     >
-      <span aria-hidden>📮</span>
+      <Icon name="inbox" />
       <span>제안함</span>
       {count > 0 && (
-        <span className="ml-auto rounded-full bg-wrong px-1.5 py-0.5 text-[10px] font-semibold leading-none text-on-accent">
+        <span className="ml-auto rounded-full bg-wrong px-1.5 py-0.5 text-xs font-semibold leading-none text-on-accent">
           {count > 99 ? '99+' : count}
         </span>
       )}

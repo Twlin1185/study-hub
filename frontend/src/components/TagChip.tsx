@@ -1,3 +1,5 @@
+import { Icon } from './ui'
+
 interface TagChipProps {
   label: string
   onClick?: () => void
@@ -27,7 +29,7 @@ export default function TagChip({ label, onClick, onRemove, active }: TagChipPro
           aria-label={`${label} 태그 제거`}
           className="ml-0.5 leading-none opacity-70 hover:opacity-100"
         >
-          ✕
+          <Icon name="close" size={16} />
         </button>
       )}
     </span>

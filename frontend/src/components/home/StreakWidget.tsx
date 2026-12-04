@@ -1,4 +1,5 @@
 import { useStreak } from '../../api/stats'
+import { Card } from '../ui'
 
 // 홈 위젯: 스트릭 (설계 §5.1, S10, F26). "N일 연속 학습" + 오늘 진행(목표 설정 시 게이지 +
 // goal_met 달성 배지) + 최고 기록. 스트릭 0 그리고 목표 미설정이면 위젯 미표시(기존 0건 관례).
@@ -13,7 +14,7 @@ export default function StreakWidget() {
   return (
     <section>
       <h2 className="mb-2 text-sm font-semibold text-primary">스트릭</h2>
-      <div className="rounded-lg border border-border bg-surface p-4">
+      <Card>
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-2xl font-semibold text-primary">
             {data.current_streak}일 연속 학습
@@ -36,7 +37,7 @@ export default function StreakWidget() {
             )}
           </div>
         )}
-      </div>
+      </Card>
     </section>
   )
 }

@@ -1,4 +1,5 @@
 import { activeJobCount, useLlmJobs } from '../api/llm'
+import { Icon } from './ui'
 
 interface JobCenterButtonProps {
   onClick: () => void
@@ -22,7 +23,7 @@ export default function JobCenterButton({ onClick, compact }: JobCenterButtonPro
         aria-label="LLM 작업"
         className="relative flex items-center justify-center rounded px-2 py-2 text-sm text-muted hover:bg-bg hover:text-primary"
       >
-        <span aria-hidden>🧠</span>
+        <Icon name="cpu" />
         {count > 0 && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-wrong" aria-hidden />}
       </button>
     )
@@ -34,10 +35,10 @@ export default function JobCenterButton({ onClick, compact }: JobCenterButtonPro
       onClick={onClick}
       className="flex items-center gap-2 rounded px-3 py-2 text-left text-sm text-muted transition-colors hover:bg-bg hover:text-primary"
     >
-      <span aria-hidden>🧠</span>
+      <Icon name="cpu" />
       <span>LLM 작업</span>
       {count > 0 && (
-        <span className="ml-auto rounded-full bg-wrong px-1.5 py-0.5 text-[10px] font-semibold leading-none text-on-accent">
+        <span className="ml-auto rounded-full bg-wrong px-1.5 py-0.5 text-xs font-semibold leading-none text-on-accent">
           {count > 99 ? '99+' : count}
         </span>
       )}

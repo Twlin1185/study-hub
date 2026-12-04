@@ -330,7 +330,7 @@ function StartConvertPanel({ sourceKind, pendingCount, onStarted }: StartConvert
                 placeholder="2022년 2회"
                 className="w-full rounded border border-border bg-surface px-2 py-1 text-xs text-primary outline-none focus:border-accent sm:w-40"
               />
-              <span className="min-w-0 flex-1 break-all text-[11px] text-muted">
+              <span className="min-w-0 flex-1 break-all text-xs text-muted">
                 {pathForFile(file.name) || '분류 경로 지정 안 함'}
               </span>
             </div>

@@ -143,15 +143,6 @@ export function effectiveColumns(columns: ColumnsSetting, contentWidth: number):
   return columns
 }
 
-// 다열 시 컨테이너 최대 폭 (설계 §5.1 v1.6).
-// 현실적 콘텐츠 폭 대비 max-w를 좁혀 대부분의 창에서 가운데 정렬 여백이 체감되게 한다
-// (1열 672 · 2열 896 · 3열 1152 — 열 폭 2열 ~430px, 3열 ~365px).
-export function containerMaxWidthClass(cols: number): string {
-  if (cols >= 3) return 'max-w-6xl'
-  if (cols === 2) return 'max-w-4xl'
-  return 'max-w-2xl'
-}
-
 // 표시할 열 배열로 분배 (설계 §5.1 v1.6).
 // - 표시 위젯의 col이 전원 동일(distinct ≤ 1, 기본 레이아웃의 전원 0이 대표)이고 cols>1이면
 //   명시 col을 무시하고 배열(우선순위) 순서대로 라운드로빈(index % cols)으로 자동 분배한다.

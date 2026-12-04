@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useFetchAdapters, useSetQnetKey, useDeleteQnetKey } from '../../api/fetch'
 import { ApiError } from '../../api/client'
+import { Icon } from '../ui'
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
@@ -53,7 +54,7 @@ export default function QnetKeySection() {
         {qnet?.key_registered ? (
           <div className="flex flex-col gap-2 text-xs">
             <p className="text-correct">
-              ✓ 등록됨 — <code className="rounded bg-surface px-1">…{qnet.key_suffix}</code>
+              <Icon name="check" size={16} className="inline-block align-text-bottom" /> 등록됨 — <code className="rounded bg-surface px-1">…{qnet.key_suffix}</code>
             </p>
             <button
               type="button"
@@ -83,7 +84,7 @@ export default function QnetKeySection() {
               {setKey.isPending ? '연결 테스트 중…' : keySaved ? '저장됨' : '연결 테스트 후 저장'}
             </button>
             {keyError && <p className="text-xs text-wrong">{keyError}</p>}
-            <p className="text-[11px] text-muted">
+            <p className="text-xs text-muted">
               키는 서버의 secrets.json에만 저장되며(DB·백업 제외) 이 화면에는 다시 표시되지
               않습니다.
             </p>
@@ -100,9 +101,9 @@ export default function QnetKeySection() {
         큐넷 공개문제는 실기 작업형·도면 위주입니다 — 필기·필답형 기출(예: 품질경영기사)은 이
         API에 없으니, 그런 자료는 반입 화면의 [파일] 또는 [URL]로 반입하세요.
       </p>
-      {qnet?.notice && <p className="mt-2 text-[11px] text-muted">{qnet.notice}</p>}
+      {qnet?.notice && <p className="mt-2 text-xs text-muted">{qnet.notice}</p>}
 
-      <p className="mt-3 text-[11px] text-muted">
+      <p className="mt-3 text-xs text-muted">
         발급 방법: <a
           href="https://www.data.go.kr"
           target="_blank"

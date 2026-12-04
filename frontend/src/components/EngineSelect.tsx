@@ -102,12 +102,12 @@ export default function EngineSelect({
             </button>
             {gated && (
               <>
-                <span className="text-[11px] text-warning">{reason}</span>
+                <span className="text-xs text-warning">{reason}</span>
                 <button
                   type="button"
                   onClick={() => refreshStatus.mutate()}
                   disabled={refreshStatus.isPending}
-                  className="rounded border border-border px-2 py-0.5 text-[11px] text-primary hover:bg-bg disabled:opacity-50"
+                  className="rounded border border-border px-2 py-0.5 text-xs text-primary hover:bg-bg disabled:opacity-50"
                 >
                   {refreshStatus.isPending ? '확인 중…' : '다시 확인'}
                 </button>
@@ -118,7 +118,7 @@ export default function EngineSelect({
       })}
 
       {onModelChange && selectedEngine && selectedEngine.models.length > 0 && (
-        <label className="flex w-fit flex-col gap-1 pl-1 text-[11px] text-muted">
+        <label className="flex w-fit flex-col gap-1 pl-1 text-xs text-muted">
           모델
           <select
             value={modelValue ?? ''}

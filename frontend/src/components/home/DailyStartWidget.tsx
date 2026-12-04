@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useDashboard } from '../../api/dashboard'
+import { Button, Card } from '../ui'
 
 // 경로에서 마지막 1~2단계만 짧게 표기(예: "…/2과목/Ch.3" → "2과목 Ch.3").
 function shortPath(path: string): string {
@@ -31,17 +32,14 @@ export default function DailyStartWidget() {
 
   return (
     <section>
-      <div className="rounded-lg border border-accent bg-accent-soft p-4">
+      {/* S60 — 강조는 CTA 버튼이 맡는다(카드는 표준 Card). */}
+      <Card>
         <p className="mb-1 text-sm font-semibold text-accent">오늘 공부</p>
         <p className="mb-3 text-sm text-primary">{preview}</p>
-        <button
-          type="button"
-          onClick={start}
-          className="w-full rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
-        >
+        <Button variant="cta" size="lg" fullWidth onClick={start}>
           오늘 공부 시작 ▶
-        </button>
-      </div>
+        </Button>
+      </Card>
     </section>
   )
 }

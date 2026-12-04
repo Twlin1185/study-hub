@@ -21,7 +21,7 @@ import { BlockNoteView } from '@blocknote/mantine'
 import '@blocknote/mantine/style.css'
 import './poc.css'
 import { useRef, useState } from 'react'
-import { useThemeStore } from '../../stores/theme'
+import { useIsDark } from '../../stores/theme'
 import { highlightSpec, refChipSpec, spoilerSpec } from './specs'
 
 const schema = BlockNoteSchema.create({
@@ -158,10 +158,7 @@ const initialContent: PocBlock[] = [
 ]
 
 export default function PocPage() {
-  const mode = useThemeStore((s) => s.mode)
-  const isDark =
-    mode === 'dark' ||
-    (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+  const isDark = useIsDark()
 
   // ko 사전: 슬래시 메뉴 항목명이 한국어가 되어 "/이미지" 같은 한글 필터가 성립한다
   // (2026-08-15 사용자 실측: 영어 사전에서는 /image만 매칭 → 사전 주입으로 해소)

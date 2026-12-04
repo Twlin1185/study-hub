@@ -36,22 +36,15 @@ function readColors(): ChartColors {
 // 차트(Chart.js)용 토큰 색상 — 테마 전환(수동/시스템) 시 재계산해 다크 모드에서도
 // 색상 하드코딩 없이 토큰을 따라가게 한다 (계획 체크리스트 "다크 모드에서 차트 색상 토큰 연동 확인").
 export function useChartColors(): ChartColors {
-  const mode = useThemeStore((s) => s.mode)
+  // 재계산 트리거 = resolved 테마 id(시험지↔독서실 전환 포함 · 시스템 변경도 resolved가 반영).
+  const resolved = useThemeStore((s) => s.resolved)
   const [colors, setColors] = useState<ChartColors>(() =>
     typeof document !== 'undefined' ? readColors() : ({} as ChartColors),
   )
 
   useEffect(() => {
     setColors(readColors())
-  }, [mode])
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const handler = () => setColors(readColors())
-    media.addEventListener?.('change', handler)
-    return () => media.removeEventListener?.('change', handler)
-  }, [])
+  }, [resolved])
 
   return colors
 }

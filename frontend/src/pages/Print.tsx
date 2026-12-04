@@ -6,6 +6,7 @@ import ConceptPrintView from '../components/print/ConceptPrintView'
 import QuizPrintView from '../components/print/QuizPrintView'
 import WrongNotePrintView from '../components/print/WrongNotePrintView'
 import { toLocalDateKey } from '../utils/serverDate'
+import { Icon } from '../components/ui'
 
 type PrintType = 'concept' | 'quiz' | 'wrong'
 
@@ -134,9 +135,10 @@ export default function PrintPage() {
           type="button"
           onClick={() => window.print()}
           disabled={!canPrint}
-          className="mb-6 w-full rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-50"
+          className="mb-6 flex w-full items-center justify-center gap-1.5 rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-50"
         >
-          🖨 브라우저 인쇄 (PDF로 저장)
+          <Icon name="printer" size={16} />
+          브라우저 인쇄 (PDF로 저장)
         </button>
 
         {!canPrint && <p className="mb-4 text-sm text-wrong">범위를 먼저 선택하세요.</p>}

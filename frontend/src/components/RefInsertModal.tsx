@@ -96,10 +96,10 @@ export default function RefInsertModal({ onInsert, onClose }: RefInsertModalProp
               }}
               className="flex w-full items-center gap-2 border-b border-border px-3 py-2 text-left text-sm text-primary last:border-b-0 hover:bg-bg"
             >
-              <span className="shrink-0 rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+              <span className="shrink-0 rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
                 {TYPE_LABEL[item.type]}
               </span>
-              <span className="shrink-0 text-[11px] text-muted">{item.doc_no}</span>
+              <span className="shrink-0 text-xs text-muted">{item.doc_no}</span>
               <span className="truncate">{item.title}</span>
             </button>
           ))}

@@ -64,11 +64,11 @@ export default function ImproveProposalDetailModal({ proposalId, onClose, onDeci
         <div className="flex flex-col gap-4">
           <div>
             <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-              <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${PROPOSAL_KIND_BADGE_CLASS[p.kind]}`}>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${PROPOSAL_KIND_BADGE_CLASS[p.kind]}`}>
                 {PROPOSAL_KIND_LABEL[p.kind]}
               </span>
               {!isPending && (
-                <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted">
+                <span className="rounded border border-border px-1.5 py-0.5 text-xs text-muted">
                   상태: {p.status}
                 </span>
               )}
@@ -86,7 +86,7 @@ export default function ImproveProposalDetailModal({ proposalId, onClose, onDeci
                     key={id}
                     type="button"
                     onClick={() => setOpenCaseId(id)}
-                    className="rounded border border-border px-2 py-0.5 text-[11px] text-accent hover:bg-bg"
+                    className="rounded border border-border px-2 py-0.5 text-xs text-accent hover:bg-bg"
                   >
                     {id}
                   </button>
@@ -110,7 +110,7 @@ export default function ImproveProposalDetailModal({ proposalId, onClose, onDeci
               <div className="flex items-center gap-2">
                 <p className="text-xs font-semibold text-muted">정책 잠금 검증</p>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                     p.policy_check === 'violation' ? 'bg-wrong text-on-accent' : 'bg-correct text-on-accent'
                   }`}
                 >
@@ -125,17 +125,17 @@ export default function ImproveProposalDetailModal({ proposalId, onClose, onDeci
 
               {(p.payload.hunks ?? []).map((h, i) => (
                 <div key={i} className="rounded border border-border bg-bg p-2">
-                  <p className="mb-1 text-[11px] font-semibold text-muted">헝크 {i + 1}</p>
+                  <p className="mb-1 text-xs font-semibold text-muted">헝크 {i + 1}</p>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <div>
-                      <p className="mb-0.5 text-[11px] text-wrong">변경 전</p>
-                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-wrong bg-surface p-2 text-[11px] text-primary">
+                      <p className="mb-0.5 text-xs text-wrong">변경 전</p>
+                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-wrong bg-surface p-2 text-xs text-primary">
                         {h.before}
                       </pre>
                     </div>
                     <div>
-                      <p className="mb-0.5 text-[11px] text-correct">변경 후</p>
-                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-correct bg-surface p-2 text-[11px] text-primary">
+                      <p className="mb-0.5 text-xs text-correct">변경 후</p>
+                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-correct bg-surface p-2 text-xs text-primary">
                         {h.after}
                       </pre>
                     </div>
@@ -148,7 +148,7 @@ export default function ImproveProposalDetailModal({ proposalId, onClose, onDeci
                   <summary className="cursor-pointer text-xs font-semibold text-muted">
                     적용 후 convert.md 전문 보기
                   </summary>
-                  <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words text-[11px] text-primary">
+                  <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words text-xs text-primary">
                     {p.preview_after}
                   </pre>
                 </details>
@@ -163,7 +163,7 @@ export default function ImproveProposalDetailModal({ proposalId, onClose, onDeci
                 <button
                   type="button"
                   onClick={() => handleCopy(p.payload.repro_markdown ?? '')}
-                  className="rounded border border-border px-2 py-0.5 text-[11px] text-primary hover:bg-bg"
+                  className="rounded border border-border px-2 py-0.5 text-xs text-primary hover:bg-bg"
                 >
                   {copied ? '복사됨' : '복사'}
                 </button>

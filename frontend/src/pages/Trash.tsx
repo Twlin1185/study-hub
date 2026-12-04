@@ -187,7 +187,7 @@ function TrashDocumentsTab() {
                     </Link>
                   </td>
                   <td className="py-2 pr-2">
-                    <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+                    <span className="rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
                       {TYPE_LABEL[doc.type] ?? doc.type}
                     </span>
                   </td>

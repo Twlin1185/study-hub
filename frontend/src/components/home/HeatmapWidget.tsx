@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useHeatmap } from '../../api/stats'
 import Heatmap from '../Heatmap'
+import { Skeleton } from '../ui'
 import { toLocalDateKey } from '../../utils/serverDate'
 
 const MAX_WEEKS = 26
@@ -53,7 +54,7 @@ export default function HeatmapWidget() {
     <section>
       <h2 className="mb-2 text-sm font-semibold text-primary">학습 히트맵 (최근 {weeks}주)</h2>
       <div ref={containerRef}>
-        {heatmapQuery.isLoading && <p className="text-sm text-muted">불러오는 중…</p>}
+        {heatmapQuery.isLoading && <Skeleton variant="block" height="7rem" />}
         {heatmapQuery.isError && <p className="text-sm text-wrong">히트맵을 불러오지 못했습니다.</p>}
         {heatmapQuery.data && <Heatmap entries={heatmapQuery.data} weeks={weeks} />}
       </div>

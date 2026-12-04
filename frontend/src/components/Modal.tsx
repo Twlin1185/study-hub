@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
+import { Button } from './ui'
 
 interface ModalProps {
   title: string
@@ -45,7 +46,7 @@ export default function Modal({ title, onClose, children, footer, widthClass = '
       role="presentation"
     >
       <div
-        className={`w-full ${widthClass} max-h-[85vh] overflow-y-auto rounded-lg border border-border bg-surface-raised p-5 shadow-xl`}
+        className={`w-full ${widthClass} max-h-[85vh] overflow-y-auto rounded-lg border border-border bg-surface-overlay p-5 shadow-overlay`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -54,14 +55,14 @@ export default function Modal({ title, onClose, children, footer, widthClass = '
           <h2 className="min-w-0 flex-1 text-lg font-semibold text-primary">{title}</h2>
           <div className="flex shrink-0 items-center gap-2">
             {headerExtra}
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon="close"
               onClick={onClose}
-              className="rounded p-1 text-muted hover:bg-bg hover:text-primary"
               aria-label="닫기"
-            >
-              ✕
-            </button>
+            />
           </div>
         </div>
         <div className="text-primary">{children}</div>

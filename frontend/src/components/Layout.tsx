@@ -7,11 +7,13 @@ import JobCenterButton from './JobCenterButton'
 import JobCenterPanel from './JobCenterPanel'
 import { useSidebarStore } from '../stores/sidebar'
 import { useAppUpdate } from '../hooks/useAppUpdate'
+import { Icon } from './ui'
+import type { IconName } from './ui'
 
 interface NavItem {
   to: string
   label: string
-  icon: string
+  icon: IconName
   disabled?: boolean
   end?: boolean
 }
@@ -19,31 +21,31 @@ interface NavItem {
 // 모바일 하단 탭바 구성 (설계 §5 도입부) — S9(F36-②)에서 "복습" 탭 추가로 5탭.
 // 복습 탭은 홈 경유 없이 /review로 직행한다.
 const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: '홈', icon: '🏠', end: true },
-  { to: '/curriculum', label: '커리큘럼', icon: '📚' },
-  { to: '/quiz', label: '퀴즈', icon: '📝' },
-  { to: '/review', label: '복습', icon: '🔁' },
-  { to: '/review-notes', label: '오답노트', icon: '📌' },
+  { to: '/', label: '홈', icon: 'home', end: true },
+  { to: '/curriculum', label: '커리큘럼', icon: 'book' },
+  { to: '/quiz', label: '퀴즈', icon: 'quiz' },
+  { to: '/review', label: '복습', icon: 'repeat' },
+  { to: '/review-notes', label: '오답노트', icon: 'pin' },
 ]
 
 // 하단 탭바에 없는 추가 항목 — 탐색/반입/인쇄는 모바일 탭바 5개에 없음(설계 §5 도입부 · F39 탭
 // 추가 금지). 데스크톱 사이드바와 모바일 ☰ 드로어(stage-49 FB-8)가 같은 배열을 공유한다.
 const DESKTOP_EXTRA_ITEMS: NavItem[] = [
-  { to: '/explore', label: '탐색', icon: '🗂️' },
-  { to: '/import', label: '반입', icon: '📥' },
-  { to: '/print', label: '인쇄', icon: '🖨️' },
+  { to: '/explore', label: '탐색', icon: 'folders' },
+  { to: '/import', label: '반입', icon: 'download-tray' },
+  { to: '/print', label: '인쇄', icon: 'printer' },
 ]
 
 // 노트 진입점(stage-43 G-1 — 규약 B 정식 승격). 데스크톱 사이드바 1항목 + 모바일 좌측 드로어
 // 1항목(아래 drawer JSX) — 하단 탭바 5개는 불변(F39 관례). `/notes` 라우트 자체는 App.tsx에서
 // 여전히 lazy 청크(R37) — 여기 링크 추가는 라우트 진입 지점을 늘릴 뿐 초기 청크에 영향 없다.
-const NOTES_NAV_ITEM: NavItem = { to: '/notes', label: '노트', icon: '📓' }
+const NOTES_NAV_ITEM: NavItem = { to: '/notes', label: '노트', icon: 'notebook' }
 
 // 휴지통 진입점 ⓒ(stage-53, FB-27) — 사이드바 하단·모바일 드로어 하단 그룹 공용 단일 출처
 // (리터럴 복제 0).
-const TRASH_NAV_ITEM: NavItem = { to: '/trash', label: '휴지통', icon: '🗑️' }
+const TRASH_NAV_ITEM: NavItem = { to: '/trash', label: '휴지통', icon: 'trash' }
 // 설정 진입점(stage-55 규약 G) — 사이드바·드로어 하단 그룹 공용 단일 출처.
-const SETTINGS_NAV_ITEM: NavItem = { to: '/settings', label: '설정', icon: '⚙️' }
+const SETTINGS_NAV_ITEM: NavItem = { to: '/settings', label: '설정', icon: 'settings' }
 
 function NavButton({
   item,
@@ -61,7 +63,7 @@ function NavButton({
       <span
         className={`flex select-none items-center gap-0.5 rounded text-muted opacity-40 ${
           compact
-            ? 'min-h-[48px] flex-1 flex-col justify-center px-2 py-1.5 text-[11px]'
+            ? 'min-h-[48px] flex-1 flex-col justify-center px-2 py-1.5 text-xs'
             : collapsed
               ? 'justify-center px-2 py-2 text-sm'
               : 'flex-row justify-start gap-2 px-3 py-1.5 text-sm'
@@ -69,7 +71,7 @@ function NavButton({
         aria-disabled="true"
         title={collapsed ? `${item.label} (아직 구현되지 않았습니다)` : '아직 구현되지 않았습니다'}
       >
-        <span aria-hidden>{item.icon}</span>
+        <Icon name={item.icon} />
         {!collapsed && <span>{item.label}</span>}
       </span>
     )
@@ -83,14 +85,14 @@ function NavButton({
       className={({ isActive }) =>
         `flex items-center rounded transition-colors ${
           compact
-            ? 'min-h-[48px] flex-1 flex-col justify-center gap-0.5 px-2 py-1.5 text-[11px]'
+            ? 'min-h-[48px] flex-1 flex-col justify-center gap-0.5 px-2 py-1.5 text-xs'
             : collapsed
               ? 'justify-center px-2 py-2 text-sm'
               : 'flex-row justify-start gap-2 px-3 py-2 text-sm'
         } ${isActive ? 'text-accent bg-accent-soft' : 'text-muted hover:bg-bg hover:text-primary'}`
       }
     >
-      <span aria-hidden>{item.icon}</span>
+      <Icon name={item.icon} />
       {!compact && !collapsed && <span>{item.label}</span>}
     </NavLink>
   )
@@ -149,7 +151,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             title="검색"
             className="mb-3 flex justify-center rounded px-2 py-2 text-muted hover:bg-bg hover:text-primary"
           >
-            🔍
+            <Icon name="search" />
           </button>
         ) : (
           <div className="px-2">
@@ -186,7 +188,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               collapsed ? 'justify-center px-2 py-2' : 'flex-row justify-start gap-2 px-3 py-2'
             }`}
           >
-            <span aria-hidden>❓</span>
+            <Icon name="help" />
             {!collapsed && <span>도움말</span>}
           </a>
         </div>
@@ -213,7 +215,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               aria-label="메뉴"
               className="rounded p-1.5 text-muted hover:bg-bg hover:text-primary"
             >
-              ☰
+              <Icon name="menu" />
             </button>
             <h1 className="text-base font-semibold text-primary">Study Hub</h1>
           </div>
@@ -225,7 +227,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               className="rounded p-1.5 text-muted hover:bg-bg hover:text-primary"
               aria-label="설정"
             >
-              ⚙️
+              <Icon name="settings" />
             </NavLink>
           </div>
         </header>
@@ -268,7 +270,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 aria-label="닫기"
                 className="rounded p-1 text-muted hover:bg-bg hover:text-primary"
               >
-                ✕
+                <Icon name="close" />
               </button>
             </div>
             {[...NAV_ITEMS, ...DESKTOP_EXTRA_ITEMS, NOTES_NAV_ITEM].map((item) => (
@@ -294,7 +296,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 rel="noopener"
                 className="flex flex-row items-center justify-start gap-2 rounded px-3 py-2 text-sm text-muted transition-colors hover:bg-bg hover:text-primary"
               >
-                <span aria-hidden>❓</span>
+                <Icon name="help" />
                 <span>도움말</span>
               </a>
             </div>

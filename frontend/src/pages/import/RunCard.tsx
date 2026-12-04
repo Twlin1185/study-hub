@@ -136,14 +136,14 @@ export default function RunCard({
       }`}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_CLASS[run.status]}`}>
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLASS[run.status]}`}>
           {STATUS_LABEL[run.status]}
         </span>
         <span className="min-w-0 flex-1 break-all text-sm font-medium text-primary">{run.label}</span>
       </div>
 
       <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
-        <span className="rounded border border-border px-1.5 py-0.5 text-[11px]">{KIND_LABEL[run.kind]}</span>
+        <span className="rounded border border-border px-1.5 py-0.5 text-xs">{KIND_LABEL[run.kind]}</span>
         <span className="min-w-0 break-all">{sourceLine(run)}</span>
       </p>
 
@@ -164,7 +164,7 @@ export default function RunCard({
         <p className="text-xs text-accent">
           분할 조각 {previews.length}/{splitTotal ?? previews.length}
           {chunksFailed > 0 && (
-            <span className="ml-2 rounded-full bg-wrong px-2 py-0.5 text-[11px] font-medium text-on-accent">
+            <span className="ml-2 rounded-full bg-wrong px-2 py-0.5 text-xs font-medium text-on-accent">
               실패 {chunksFailed}
             </span>
           )}

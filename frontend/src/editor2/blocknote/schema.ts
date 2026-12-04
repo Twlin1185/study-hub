@@ -36,7 +36,7 @@ import { ko } from '@blocknote/core/locales'
 // 노출 — 우리는 import하지 않는다). 저장소 public = 배포 간주(D10)라 이 확인이 도입의 전제였다.
 import { createReactInlineMathSpec, createReactMathBlockSpec } from '@blocknote/math-block'
 import type { BnBlock } from '../adapter'
-import { useThemeStore } from '../../stores/theme'
+import { useIsDark } from '../../stores/theme'
 import {
   createCalloutBlockSpec,
   createColumnBlockSpec,
@@ -260,11 +260,5 @@ export function asAdapterBlocks(blocks: unknown): BnBlock[] {
  * 이 값은 편집기 내부의 명암 계열 선택만 담당한다(라이트/다크 전환이 편집 표면에도 즉시 반영).
  */
 export function useEditorTheme(): 'light' | 'dark' {
-  const mode = useThemeStore((s) => s.mode)
-  if (mode === 'dark') return 'dark'
-  if (mode === 'light') return 'light'
-  return typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-color-scheme: dark)').matches
-    ? 'dark'
-    : 'light'
+  return useIsDark() ? 'dark' : 'light'
 }

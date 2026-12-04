@@ -143,7 +143,7 @@ function ForceReloadModal({ onReload }: { onReload: () => void }) {
       aria-modal="true"
       aria-label="복원 완료"
     >
-      <div className="w-full max-w-md rounded-lg border border-border bg-surface-raised p-5 shadow-xl">
+      <div className="w-full max-w-md rounded-lg border border-border bg-surface-overlay p-5 shadow-overlay">
         <h2 className="mb-2 text-lg font-semibold text-primary">복원 완료</h2>
         <p className="mb-1 text-sm text-primary">앱을 다시 불러옵니다. 복원된 데이터로 새로 시작합니다.</p>
         <p className="mb-4 text-xs text-muted">

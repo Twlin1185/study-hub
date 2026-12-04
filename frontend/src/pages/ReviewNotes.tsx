@@ -219,7 +219,7 @@ function ReviewNoteCard({ note, onUpdate }: { note: ReviewNote; onUpdate: Return
     <div className="rounded-lg border border-border bg-bg p-3">
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <span className="mr-1.5 rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+          <span className="mr-1.5 rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
             {note.document.doc_no}
           </span>
           <button

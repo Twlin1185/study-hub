@@ -16,6 +16,7 @@ import {
 } from '../stores/flashcardSession'
 import type { FlashcardCard, PendingJudgment } from '../stores/flashcardSession'
 import { formatAnswer } from '../utils/answerFormat'
+import { Icon } from '../components/ui'
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
@@ -232,7 +233,7 @@ function FlashcardSession() {
             onClick={handleUndo}
             className="mb-3 w-full rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:bg-bg"
           >
-            ↩ 마지막 판정 되돌리기
+            <Icon name="undo" size={16} className="mr-1 inline-block align-[-3px]" />마지막 판정 되돌리기
           </button>
         )}
         <button
@@ -309,9 +310,10 @@ function FlashcardSession() {
             reset()
             navigate('/')
           }}
-          className="text-sm text-muted hover:text-primary"
+          className="inline-flex items-center gap-1 text-sm text-muted hover:text-primary"
         >
-          ✕ 종료
+          <Icon name="close" size={16} />
+          종료
         </button>
         <span className="text-sm text-muted">남은 {remaining}장</span>
       </div>
@@ -357,7 +359,7 @@ function FlashcardSession() {
           onClick={handleUndo}
           className="mt-3 w-full rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:bg-bg"
         >
-          ↩ 직전 판정 되돌리기
+          <Icon name="undo" size={16} className="mr-1 inline-block align-[-3px]" />직전 판정 되돌리기
         </button>
       )}
     </div>

@@ -122,15 +122,15 @@ export default function ImproveCaseList({ onProposalsGenerated }: { onProposalsG
               />
               <div className="min-w-0 flex-1">
                 <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+                  <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent">
                     {kindLabel(c.kind)}
                   </span>
-                  <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted">
+                  <span className="rounded border border-border px-1.5 py-0.5 text-xs text-muted">
                     {ORIGIN_LABEL[c.origin] ?? c.origin}
                   </span>
-                  <span className="text-[11px] text-muted">{c.count}회</span>
+                  <span className="text-xs text-muted">{c.count}회</span>
                   {c.regressions.length > 0 && (
-                    <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted">
+                    <span className="rounded border border-border px-1.5 py-0.5 text-xs text-muted">
                       회귀 이력 {c.regressions.length}건
                     </span>
                   )}
@@ -141,7 +141,7 @@ export default function ImproveCaseList({ onProposalsGenerated }: { onProposalsG
                     {c.document.doc_no} — {c.document.title}
                   </p>
                 )}
-                {c.source && <p className="truncate text-[11px] text-muted">원본: {c.source.filename}</p>}
+                {c.source && <p className="truncate text-xs text-muted">원본: {c.source.filename}</p>}
               </div>
               <button
                 type="button"

@@ -16,6 +16,7 @@ import type { FontScale } from '../api/types'
 import { FLASHCARD_Q_DONT_KNOW, FLASHCARD_Q_KNOW } from '../stores/flashcardSession'
 import type { AttemptResponse, DdayBoostInfo, DocumentType, SrsQueueItem } from '../api/types'
 import { CIRCLED_DIGITS, formatAnswer } from '../utils/answerFormat'
+import { Icon } from '../components/ui'
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
@@ -217,8 +218,13 @@ function ReviewSession({ items: itemsProp, ddayBoost }: { items: SrsQueueItem[];
   return (
     <div className="mx-auto max-w-xl p-4 pb-24">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <button type="button" onClick={() => setExitConfirm(true)} className="text-sm text-muted hover:text-primary">
-          ✕ 종료
+        <button
+          type="button"
+          onClick={() => setExitConfirm(true)}
+          className="inline-flex items-center gap-1 text-sm text-muted hover:text-primary"
+        >
+          <Icon name="close" size={16} />
+          종료
         </button>
         <span className="text-sm text-muted">남은 {items.length - index}개</span>
       </div>
@@ -241,7 +247,7 @@ function ReviewSession({ items: itemsProp, ddayBoost }: { items: SrsQueueItem[];
           onClick={handleUndoFlip}
           className="mb-3 w-full rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:bg-bg"
         >
-          ↩ 이전 판정 되돌리기
+          <Icon name="undo" size={16} className="mr-1 inline-block align-[-3px]" />이전 판정 되돌리기
         </button>
       )}
 
@@ -488,7 +494,7 @@ function FlipReviewCard({
           onClick={onUndo}
           className="mt-3 w-full rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:bg-bg"
         >
-          ↩ 직전 판정 되돌리기
+          <Icon name="undo" size={16} className="mr-1 inline-block align-[-3px]" />직전 판정 되돌리기
         </button>
       )}
     </>
@@ -583,7 +589,7 @@ function ReviewSummary({
           onClick={onUndo}
           className="mb-3 w-full rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:bg-bg"
         >
-          ↩ 마지막 판정 되돌리기
+          <Icon name="undo" size={16} className="mr-1 inline-block align-[-3px]" />마지막 판정 되돌리기
         </button>
       )}
 

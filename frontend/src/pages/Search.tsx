@@ -116,7 +116,7 @@ export default function SearchPage() {
               className="block w-full rounded-lg border border-border bg-surface p-3 text-left hover:bg-bg"
             >
               <div className="mb-1 flex items-center gap-2">
-                <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+                <span className="rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
                   {TYPE_LABEL[item.type] ?? item.type}
                 </span>
                 <span className="text-xs text-muted">{item.doc_no}</span>

@@ -1,0 +1,104 @@
+/* 공용 부품(components/ui) 전용 CSS — 색은 토큰만 참조한다(stage-60 §2 K). */
+
+/* 버튼 크기별 높이 — 토큰 */
+.ui-btn {
+  position: relative;
+}
+.ui-btn-sm {
+  min-height: var(--control-h-sm);
+}
+.ui-btn-md {
+  min-height: var(--control-h-md);
+}
+.ui-btn-lg {
+  min-height: var(--control-h-lg);
+}
+
+/* 터치(pointer: coarse): md는 최소 44px, sm은 시각 높이 유지 + ::after로 히트 영역 44px 확장 */
+@media (pointer: coarse) {
+  .ui-btn-md {
+    min-height: 2.75rem;
+  }
+  .ui-btn-sm::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 2.75rem);
+    height: 2.75rem;
+    transform: translate(-50%, -50%);
+  }
+}
+
+.ui-field-md {
+  min-height: var(--control-h-md);
+}
+.ui-field-lg {
+  min-height: var(--control-h-lg);
+}
+
+/* 로딩 스피너 */
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ui-spinner {
+  width: 1em;
+  height: 1em;
+  border-radius: 9999px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: ui-spin 0.7s linear infinite;
+}
+
+/* 뱃지 톤 배경 = 톤 원색을 --surface와 섞는다 */
+.ui-badge-neutral {
+  color: var(--text-muted);
+  background-color: var(--accent-soft);
+}
+.ui-badge-accent {
+  color: var(--accent);
+  background-color: var(--accent-soft);
+}
+.ui-badge-correct {
+  color: var(--correct);
+  background-color: color-mix(in oklab, var(--correct) 16%, var(--surface));
+}
+.ui-badge-wrong {
+  color: var(--wrong);
+  background-color: color-mix(in oklab, var(--wrong) 16%, var(--surface));
+}
+.ui-badge-warning {
+  color: var(--warning);
+  background-color: color-mix(in oklab, var(--warning) 16%, var(--surface));
+}
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .ui-badge-correct,
+  .ui-badge-wrong,
+  .ui-badge-warning {
+    background-color: var(--accent-soft);
+  }
+}
+
+/* 스켈레톤 — reduced-motion이면 정지 */
+@media (prefers-reduced-motion: reduce) {
+  .ui-skeleton {
+    animation: none !important;
+  }
+  .ui-spinner {
+    animation-duration: 2s;
+  }
+}
+
+.ui-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

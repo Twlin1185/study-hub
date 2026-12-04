@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useDashboard } from '../../api/dashboard'
 import ProgressBar from '../ProgressBar'
+import { Button, Card } from '../ui'
 
 // 홈 위젯: 이어하기 (설계 §5.1). 데이터 0건이면 표시하지 않는다(기존 관례).
 export default function ContinueWidget() {
@@ -12,7 +13,7 @@ export default function ContinueWidget() {
       <h2 className="mb-2 text-sm font-semibold text-primary">이어하기</h2>
       <div className="flex flex-col gap-2">
         {data.continue.slice(0, 3).map((card) => (
-          <div key={card.category_id} className="rounded-lg border border-border bg-surface p-3">
+          <Card key={card.category_id} padding="sm">
             <p className="mb-1 truncate text-sm text-primary" title={card.path}>
               {card.path}
             </p>
@@ -22,13 +23,10 @@ export default function ContinueWidget() {
                 label={`${card.done}/${card.total}`}
               />
             </div>
-            <Link
-              to={`/study/${card.category_id}`}
-              className="inline-block rounded bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:opacity-90"
-            >
+            <Button as={Link} to={`/study/${card.category_id}`} variant="primary" size="sm">
               이어하기
-            </Link>
-          </div>
+            </Button>
+          </Card>
         ))}
       </div>
     </section>

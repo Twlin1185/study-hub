@@ -4,6 +4,7 @@ import { useRegenerate } from '../api/convert'
 import { ApiError } from '../api/client'
 import { setStoredRegenerateJob } from '../utils/regenerateJobs'
 import ReportErrorModal from './ReportErrorModal'
+import { Icon } from './ui'
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
@@ -52,7 +53,8 @@ export default function ReportErrorButton({
         onClick={() => setOpen(true)}
         className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 text-xs font-medium text-wrong hover:bg-bg"
       >
-        ⚠ 오류 신고
+        <Icon name="alert" size={16} />
+        오류 신고
       </button>
 
       {submittedNotice && (

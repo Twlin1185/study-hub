@@ -18,6 +18,7 @@ import ReportErrorButton from '../components/ReportErrorButton'
 import { pickManualRelations } from '../utils/relations'
 import { CIRCLED_DIGITS, formatAnswer } from '../utils/answerFormat'
 import type { QuizQuestion, WrongReason } from '../api/types'
+import { Icon } from '../components/ui'
 
 // 틀린이유 원탭 4버튼 (설계 §5.6, F36-⑤)
 const WRONG_REASONS: WrongReason[] = ['개념부족', '실수', '함정', '시간부족']
@@ -280,8 +281,13 @@ export default function QuizRunPage() {
   return (
     <div className="mx-auto max-w-xl p-4 pb-24">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <button type="button" onClick={() => setExitConfirm(true)} className="text-sm text-muted hover:text-primary">
-          ✕ 종료
+        <button
+          type="button"
+          onClick={() => setExitConfirm(true)}
+          className="inline-flex items-center gap-1 text-sm text-muted hover:text-primary"
+        >
+          <Icon name="close" size={16} />
+          종료
         </button>
         <span className="text-sm text-muted">{elapsed}</span>
       </div>
@@ -356,7 +362,7 @@ export default function QuizRunPage() {
             />
           </div>
           <RelatedConceptLinks documentId={question.document_id} />
-          <p className="mt-3 text-[11px] text-muted">단축키: 1~4 보기 · Enter 다음 · B 북마크</p>
+          <p className="mt-3 text-xs text-muted">단축키: 1~4 보기 · Enter 다음 · B 북마크</p>
         </div>
       )}
 

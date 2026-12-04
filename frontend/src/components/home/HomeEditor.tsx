@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import {
-  containerMaxWidthClass,
   defaultLayout,
   distributeColumns,
   effectiveColumns,
@@ -10,6 +9,8 @@ import {
 } from '../../utils/homeLayout'
 import type { ColumnsSetting, HomeLayout, WidgetLayout } from '../../utils/homeLayout'
 import { useContentWidth } from '../../hooks/useContentWidth'
+import { Button, Icon, PageContainer } from '../ui'
+import { homeContainerWidthClass } from './homeContainer'
 
 interface HomeEditorProps {
   initial: HomeLayout
@@ -272,32 +273,19 @@ export default function HomeEditor({ initial, saving, onDone, onCancel }: HomeEd
   return (
     // 편집 모드 열 판정도 뷰 모드와 동일하게 콘텐츠 실측 폭 기준(설계 §5.1 v1.6).
     <div ref={contentRef} className="w-full">
-    <div className={`mx-auto ${containerMaxWidthClass(cols)} p-4`}>
+    <PageContainer width="wide" className={homeContainerWidthClass(cols)}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-semibold text-primary">홈 편집</h1>
         <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={handleRestore}
-            className="rounded border border-border px-3 py-1.5 text-sm text-primary hover:bg-bg"
-          >
+          <Button variant="secondary" size="sm" onClick={handleRestore}>
             기본값 복원
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded border border-border px-3 py-1.5 text-sm text-primary hover:bg-bg"
-          >
+          </Button>
+          <Button variant="secondary" size="sm" onClick={onCancel}>
             취소
-          </button>
-          <button
-            type="button"
-            onClick={handleDone}
-            disabled={saving}
-            className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-50"
-          >
+          </Button>
+          <Button variant="primary" size="sm" onClick={handleDone} disabled={saving}>
             {saving ? '저장 중…' : '완료'}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -350,7 +338,7 @@ export default function HomeEditor({ initial, saving, onDone, onCancel }: HomeEd
               }}
               className="flex min-h-[60px] flex-col gap-2 rounded-lg border border-dashed border-border p-2"
             >
-              {cols > 1 && <div className="text-center text-[11px] text-muted">{c + 1}열</div>}
+              {cols > 1 && <div className="text-center text-xs text-muted">{c + 1}열</div>}
               {members.map((w) => {
                 const isDragged = drag?.id === w.id
                 const placeholderHere = !isDragged && showPlaceholder(c, otherIdx)
@@ -430,7 +418,7 @@ export default function HomeEditor({ initial, saving, onDone, onCancel }: HomeEd
                     onPointerCancel={onHandlePointerCancel}
                     className="cursor-grab touch-none select-none rounded px-1 text-muted hover:text-primary active:cursor-grabbing"
                   >
-                    ≡
+                    <Icon name="menu" size={16} />
                   </button>
                 )}
                 <button
@@ -439,7 +427,7 @@ export default function HomeEditor({ initial, saving, onDone, onCancel }: HomeEd
                   title="다시 표시"
                   className={`flex items-center gap-1.5 text-muted hover:text-primary ${editable ? '' : 'pl-1'}`}
                 >
-                  <span aria-hidden>👁</span>
+                  <Icon name="eye" size={16} />
                   {widgetTitle(w.id)}
                   <span className="text-xs text-accent">표시</span>
                 </button>
@@ -459,13 +447,11 @@ export default function HomeEditor({ initial, saving, onDone, onCancel }: HomeEd
             width: drag.width,
           }}
         >
-          <span className="mr-2" aria-hidden>
-            ≡
-          </span>
+          <Icon name="menu" size={16} className="mr-2 inline-block align-[-3px]" />
           {widgetTitle(drag.id as WidgetLayout['id'])}
         </div>
       )}
-    </div>
+    </PageContainer>
     </div>
   )
 }
@@ -533,12 +519,12 @@ function EditCard({
           onPointerCancel={onHandleCancel}
           className="cursor-grab touch-none select-none rounded px-1 text-muted hover:text-primary active:cursor-grabbing"
         >
-          ≡
+          <Icon name="menu" size={16} />
         </button>
       ) : (
         // auto: 읽기 전용 미리보기 — 드래그 핸들은 비활성 아이콘으로만 표시
         <span className="px-1 text-muted opacity-50" aria-hidden title="자동 배치 (읽기 전용)">
-          ≡
+          <Icon name="menu" size={16} />
         </span>
       )}
       <span className="min-w-0 flex-1 truncate text-sm text-primary">{widgetTitle(widget.id)}</span>
@@ -546,18 +532,18 @@ function EditCard({
         {editable && (
           <>
             <IconBtn label="위로" disabled={index === 0} onClick={onUp}>
-              ▲
+              <Icon name="chevron-up" size={16} />
             </IconBtn>
             <IconBtn label="아래로" disabled={index === count - 1} onClick={onDown}>
-              ▼
+              <Icon name="chevron-down" size={16} />
             </IconBtn>
             {allowColumnMove && (
               <>
                 <IconBtn label="왼쪽 열로" disabled={displayCol === 0} onClick={onLeft}>
-                  ◀
+                  <Icon name="chevron-left" size={16} />
                 </IconBtn>
                 <IconBtn label="오른쪽 열로" disabled={displayCol === lastCol} onClick={onRight}>
-                  ▶
+                  <Icon name="chevron-right" size={16} />
                 </IconBtn>
               </>
             )}
@@ -565,7 +551,7 @@ function EditCard({
         )}
         {/* 숨김(눈) 토글은 auto에서도 유지 — 열 배치와 무관 */}
         <IconBtn label="숨기기" onClick={onHide}>
-          👁
+          <Icon name="eye-off" size={16} />
         </IconBtn>
       </div>
     </div>
@@ -590,7 +576,7 @@ function IconBtn({
       title={label}
       onClick={onClick}
       disabled={disabled}
-      className="rounded px-1 py-0.5 text-xs text-muted hover:bg-bg hover:text-primary disabled:opacity-30"
+      className="inline-flex items-center rounded px-1 py-0.5 text-xs text-muted hover:bg-bg hover:text-primary disabled:opacity-30"
     >
       {children}
     </button>

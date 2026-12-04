@@ -55,17 +55,38 @@ def _extract_balanced_block(text: str, open_brace_pattern: str) -> str:
 
 
 def _extract_block(css_text: str, selector_line_pattern: str) -> dict[str, str]:
-    """최상위(들여쓰기 없는) 셀렉터 블록 하나를 찾아 --var: #hex 쌍을 뽑는다.
+    """최상위 셀렉터 블록 하나를 찾아 --var: #hex 쌍을 뽑는다.
 
-    `@media print` 안의 `:root,\n  .dark {` 같은 결합 셀렉터는 들여써 있으므로
-    MULTILINE `^` 앵커가 걸러낸다(현재 tokens.css 포맷 — 사람이 읽는 CSS라 재포맷
-    시 이 테스트가 먼저 깨질 수 있다. 그럴 땐 이 파서를 갱신할 것).
+    셀렉터 목록(`:root, [data-theme='paper']`)의 항목 중 `selector_line_pattern`과
+    정확히 일치하는 항목이 있는 블록을 고른다. `@media ... { }` 블록(print 등)은
+    통째로 제거한 뒤 탐색하므로 그 안의 `:root, .dark, [data-theme]`를 오인하지 않고,
+    `[data-theme='reading']` 같은 다른 테마 블록도 항목이 달라 선택되지 않는다.
+    `var()`·`color-mix()` 선언은 hex가 아니라 _VAR_RE에 잡히지 않는다.
     """
-    match = re.search(
-        rf"^{selector_line_pattern} \{{([^}}]*)\}}", css_text, re.MULTILINE
+    css_text = re.sub(r"/\*.*?\*/", "", css_text, flags=re.DOTALL)
+    # @media 블록 제거(중괄호 균형)
+    while True:
+        m = re.search(r"@media[^{]*\{", css_text)
+        if m is None:
+            break
+        depth = 0
+        end = len(css_text)
+        for i in range(m.end() - 1, len(css_text)):
+            if css_text[i] == "{":
+                depth += 1
+            elif css_text[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    end = i + 1
+                    break
+        css_text = css_text[: m.start()] + css_text[end:]
+    for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", css_text):
+        selectors = [s.strip() for s in m.group(1).split(",")]
+        if any(re.fullmatch(selector_line_pattern, s) for s in selectors):
+            return dict(_VAR_RE.findall(m.group(2)))
+    raise AssertionError(
+        f"tokens.css에서 '{selector_line_pattern}' 블록을 찾지 못했습니다"
     )
-    assert match is not None, f"tokens.css에서 '{selector_line_pattern}' 블록을 찾지 못했습니다"
-    return dict(_VAR_RE.findall(match.group(1)))
 
 
 def _load_tokens() -> tuple[dict[str, str], dict[str, str]]:

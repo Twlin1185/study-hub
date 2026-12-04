@@ -348,7 +348,7 @@ function TagRow({
           </Link>
           <span className="shrink-0 text-xs text-muted">{tag.usage_count}개</span>
           {ruleUsed && (
-            <span className="shrink-0 rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+            <span className="shrink-0 rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
               규칙 {tag.rule_count}
             </span>
           )}

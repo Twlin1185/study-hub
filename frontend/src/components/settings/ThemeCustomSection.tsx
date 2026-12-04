@@ -5,6 +5,7 @@ import { CONTRAST_MIN, CONTRAST_MIN_MUTED, contrastRatio, isValidHex, pickReadab
 import {
   DEFAULT_TOKEN_VALUES,
   INK_HEX,
+  LIGHT_THEME_TOKEN_VALUES,
   THEME_PALETTE_LABEL,
   THEME_PALETTE_OPTIONS,
   THEME_PRESETS,
@@ -68,16 +69,28 @@ export default function ThemeCustomSection() {
   // settings_service.CONTRAST_MIN_MUTED). --text-muted는 이 화면에 직접 편집 UI가 없어 항상
   // 기본 토큰 고정값이다 — 여기는 그 값으로 즉시 피드백만 계산한다(hex·임계값 동기는 백엔드
   // pytest로 봉인됨).
-  const mutedTextHex = defaults.textMuted
-
-  const contrastTextBg = contrastRatio(effectiveBg, effectiveTextHex)
-  const contrastTextSurface = contrastRatio(effectiveSurface, effectiveTextHex)
-  const minTextContrast = Math.min(contrastTextBg, contrastTextSurface)
+  // stage-60 F-T3 — 라이트 탭은 시험지·독서실 두 기준값(기본 글자·보조 글자) 모두에서 충족해야
+  // 한다(어느 라이트 테마 위에 덧씌워져도 읽혀야 함). 다크 탭은 기준 1벌.
+  const bases = tab === 'light' ? [LIGHT_THEME_TOKEN_VALUES.paper, LIGHT_THEME_TOKEN_VALUES.reading] : [defaults]
+  let minTextContrast = Infinity
+  let minMutedContrast = Infinity
+  for (const base of bases) {
+    // 배경·표면도 기준별로 — 지정하지 않은 값은 그 테마의 기본 배경이 실제로 깔린다.
+    const baseBg = isValidHex(draft.bg) ? draft.bg : base.bg
+    const baseSurface = isValidHex(draft.surface) ? draft.surface : base.surface
+    const textHex = draft.text ? INK_HEX[tab][draft.text] : base.text
+    minTextContrast = Math.min(
+      minTextContrast,
+      contrastRatio(baseBg, textHex),
+      contrastRatio(baseSurface, textHex),
+    )
+    minMutedContrast = Math.min(
+      minMutedContrast,
+      contrastRatio(baseBg, base.textMuted),
+      contrastRatio(baseSurface, base.textMuted),
+    )
+  }
   const textOk = minTextContrast >= CONTRAST_MIN
-
-  const contrastMutedBg = contrastRatio(effectiveBg, mutedTextHex)
-  const contrastMutedSurface = contrastRatio(effectiveSurface, mutedTextHex)
-  const minMutedContrast = Math.min(contrastMutedBg, contrastMutedSurface)
   const mutedOk = minMutedContrast >= CONTRAST_MIN_MUTED
 
   const contrastOk = textOk && mutedOk
@@ -132,6 +145,7 @@ export default function ThemeCustomSection() {
         배경·글자색·강조색·폰트·기준 글자크기를 직접 바꿔 앱 전체 디자인을 커스텀합니다. 라이트·다크
         각각 따로 저장되고, 지정하지 않은 항목은 기본값 그대로입니다.
       </p>
+      <p className="mb-3 text-xs text-muted">고른 테마 위에 덧씌워집니다.</p>
 
       {isSafeThemeMode() && (
         <p className="mb-3 rounded border border-warning bg-accent-soft px-3 py-2 text-xs text-primary">
@@ -152,7 +166,7 @@ export default function ThemeCustomSection() {
               tab === t ? 'border-accent bg-accent-soft text-accent' : 'border-border bg-bg text-primary hover:bg-surface-raised'
             }`}
           >
-            {t === 'light' ? '라이트 편집' : '다크 편집'}
+            {t === 'light' ? '라이트(시험지·독서실 공통)' : '다크'}
           </button>
         ))}
       </div>
@@ -390,7 +404,7 @@ export default function ThemeCustomSection() {
       </div>
 
       {/* 복구 경로(R27 ① — 계약) — 커스텀이 화면을 못 보게 망가뜨려도 이 안내로 빠져나올 수 있다. */}
-      <p className="mt-3 text-[11px] text-muted">
+      <p className="mt-3 text-xs text-muted">
         화면이 깨져 보이면 주소 끝에 <code className="rounded bg-bg px-1">?safe_theme=1</code>을
         붙여 접속하세요 — 커스텀 테마를 무시하고 기본값으로 들어옵니다(예:{' '}
         <code className="rounded bg-bg px-1">/settings?safe_theme=1</code>).
