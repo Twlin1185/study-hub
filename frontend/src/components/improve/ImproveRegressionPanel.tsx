@@ -52,10 +52,10 @@ export default function ImproveRegressionPanel() {
         {items.map((p) => (
           <li key={p.proposal_id} className="rounded-lg border border-border bg-surface p-3">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${PROPOSAL_KIND_BADGE_CLASS[p.kind]}`}>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${PROPOSAL_KIND_BADGE_CLASS[p.kind]}`}>
                 {PROPOSAL_KIND_LABEL[p.kind]}
               </span>
-              <span className="text-[11px] text-muted">반영 {formatDate(p.decided_at)}</span>
+              <span className="text-xs text-muted">반영 {formatDate(p.decided_at)}</span>
             </div>
             <p className="mt-1 text-sm font-medium text-primary">{p.title}</p>
             <p className="mt-0.5 text-xs text-muted">근거 사례 {p.case_ids.length}건</p>

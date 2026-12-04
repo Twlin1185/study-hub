@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { CategoryNode } from '../api/types'
+import { Icon } from './ui'
 
 export interface TreeActions {
   onSelect: (id: number | null) => void
@@ -89,10 +90,10 @@ function TreeNode({ node, depth, selectedId, ...actions }: TreeNodeProps) {
           title={node.name}
         >
           {node.name}
-          {node.level_hint && <span className="ml-1 text-[11px] text-muted">({node.level_hint})</span>}
+          {node.level_hint && <span className="ml-1 text-xs text-muted">({node.level_hint})</span>}
         </button>
 
-        <span className="shrink-0 text-[11px] text-muted">{node.doc_count}</span>
+        <span className="shrink-0 text-xs text-muted">{node.doc_count}</span>
 
         <div className="relative shrink-0">
           <button
@@ -101,12 +102,12 @@ function TreeNode({ node, depth, selectedId, ...actions }: TreeNodeProps) {
             aria-label="분류 메뉴"
             className="rounded px-1 text-muted opacity-0 hover:bg-bg group-hover:opacity-100"
           >
-            ⋯
+            <Icon name="more" size={16} />
           </button>
           {menuOpen && (
             <>
               <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-              <div className="absolute right-0 z-20 mt-1 w-36 rounded-md border border-border bg-surface-raised py-1 text-left shadow-lg">
+              <div className="absolute right-0 z-20 mt-1 w-36 rounded-md border border-border bg-surface-overlay py-1 text-left shadow-overlay">
                 <MenuItem
                   label="하위 분류 추가"
                   onClick={() => {

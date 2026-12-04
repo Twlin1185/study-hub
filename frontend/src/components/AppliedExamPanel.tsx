@@ -432,7 +432,7 @@ export default function AppliedExamPanel() {
                     요청 {summaryResult.requested}개 중 {summaryResult.generated}개 생성
                   </p>
                   {shortfall && (
-                    <span className="rounded-full bg-warning px-2 py-0.5 text-[11px] font-medium text-on-accent">
+                    <span className="rounded-full bg-warning px-2 py-0.5 text-xs font-medium text-on-accent">
                       요청보다 적게 생성됨
                     </span>
                   )}

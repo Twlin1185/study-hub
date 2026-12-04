@@ -16,6 +16,7 @@ import {
 } from '../stores/flashcardSession'
 import type { FlashcardCard, PendingJudgment } from '../stores/flashcardSession'
 import { formatAnswer } from '../utils/answerFormat'
+import { Icon } from '../components/ui'
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
@@ -309,9 +310,10 @@ function FlashcardSession() {
             reset()
             navigate('/')
           }}
-          className="text-sm text-muted hover:text-primary"
+          className="inline-flex items-center gap-1 text-sm text-muted hover:text-primary"
         >
-          ✕ 종료
+          <Icon name="close" size={16} />
+          종료
         </button>
         <span className="text-sm text-muted">남은 {remaining}장</span>
       </div>

@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { useThemeStore } from '../stores/theme'
-import type { ThemeChoice } from '../stores/theme'
+import { PageContainer } from '../components/ui'
 import { useSettings, useUpdateSettings } from '../api/settings'
 import { srsKeys } from '../api/srs'
 import { streakKeys } from '../api/stats'
@@ -16,18 +15,12 @@ import SettingsSection from '../components/settings/SettingsSection'
 import LlmEngineSection from '../components/settings/LlmEngineSection'
 import QnetKeySection from '../components/settings/QnetKeySection'
 import ThemeCustomSection from '../components/settings/ThemeCustomSection'
+import ThemePickerSection from '../components/settings/ThemePickerSection'
 
 const FONT_SCALE_OPTIONS: { value: FontScale; label: string }[] = [
   { value: 'small', label: '작게' },
   { value: 'default', label: '기본' },
   { value: 'large', label: '크게' },
-]
-
-// 임시 연결(F-T가 ThemePickerSection으로 교체) — 옛 '라이트' 버튼은 시험지(paper)에 연결.
-const OPTIONS: { value: ThemeChoice; label: string; icon: string }[] = [
-  { value: 'paper', label: '라이트', icon: '☀️' },
-  { value: 'dark', label: '다크', icon: '🌙' },
-  { value: 'system', label: '시스템', icon: '🖥️' },
 ]
 
 // 설정 화면 6그룹 골격(stage-8 plan §4, F38 선행분) — 학습/일정/태그·분류/LLM 엔진/데이터/화면.
@@ -42,9 +35,6 @@ const GROUPS = [
 ]
 
 export default function SettingsPage() {
-  const mode = useThemeStore((s) => s.theme)
-  const setMode = useThemeStore((s) => s.setTheme)
-
   const settingsQuery = useSettings()
   const updateSettings = useUpdateSettings()
   const qc = useQueryClient()
@@ -152,7 +142,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl p-4">
+    <PageContainer width="wide">
       <h1 className="mb-4 text-xl font-semibold text-primary">설정</h1>
 
       <div className="flex flex-col gap-6 md:flex-row md:items-start">
@@ -392,32 +382,7 @@ export default function SettingsPage() {
           </SettingsSection>
 
           <SettingsSection id="settings-display" title="화면">
-            <section className="rounded-lg border border-border bg-surface p-4">
-              <h3 className="mb-1 text-sm font-semibold text-primary">테마</h3>
-              <p className="mb-3 text-xs text-muted">
-                시스템을 선택하면 OS의 라이트/다크 설정을 따라갑니다.
-              </p>
-              <div className="flex gap-2">
-                {OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setMode(opt.value)}
-                    className={`flex flex-1 flex-col items-center gap-1 rounded-lg border px-3 py-3 text-sm transition-colors ${
-                      mode === opt.value
-                        ? 'border-accent bg-accent-soft text-accent'
-                        : 'border-border bg-bg text-primary hover:bg-surface-raised'
-                    }`}
-                    aria-pressed={mode === opt.value}
-                  >
-                    <span className="text-lg" aria-hidden>
-                      {opt.icon}
-                    </span>
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </section>
+            <ThemePickerSection />
 
             {/* 전역 테마 편집(S28 — F53 ①, §4.26 ③) — F38 6그룹 수 불변, 그룹 내 카드 추가만. */}
             <ThemeCustomSection />
@@ -442,7 +407,7 @@ export default function SettingsPage() {
           <AppVersionLine />
         </div>
       </div>
-    </div>
+    </PageContainer>
   )
 }
 

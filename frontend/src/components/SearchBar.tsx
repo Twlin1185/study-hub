@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Icon } from './ui'
 
 // 헤더 검색창 (설계 §5 도입부, S6) — 단축키 "/"로 포커스. 데스크톱 사이드바(항상 펼침)와
 // 모바일 헤더(아이콘 → 확장) 두 변형을 지원한다. "/" 단축키는 실제로 보이는(offsetParent가
@@ -57,7 +58,7 @@ export default function SearchBar({ variant }: SearchBarProps) {
           aria-label="검색"
           className="rounded p-1.5 text-muted hover:bg-bg hover:text-primary"
         >
-          🔍
+          <Icon name="search" />
         </button>
       )
     }
@@ -83,7 +84,7 @@ export default function SearchBar({ variant }: SearchBarProps) {
           aria-label="검색 닫기"
           className="shrink-0 rounded p-1.5 text-muted hover:bg-bg hover:text-primary"
         >
-          ✕
+          <Icon name="close" />
         </button>
       </form>
     )
@@ -91,7 +92,7 @@ export default function SearchBar({ variant }: SearchBarProps) {
 
   return (
     <form onSubmit={submit} className="relative mb-3">
-      <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-muted">🔍</span>
+      <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted"><Icon name="search" size={16} /></span>
       <input
         ref={inputRef}
         value={value}

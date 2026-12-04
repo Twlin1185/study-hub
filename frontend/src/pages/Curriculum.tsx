@@ -12,6 +12,7 @@ import ProgressBar from '../components/ProgressBar'
 import CategoryFormModal from '../components/CategoryFormModal'
 import MoveCategoryModal from '../components/MoveCategoryModal'
 import DeleteCategoryModal from '../components/DeleteCategoryModal'
+import { Icon } from '../components/ui'
 import type { CategoryNode } from '../api/types'
 
 function errMsg(e: unknown, fallback: string) {
@@ -62,12 +63,13 @@ export default function CurriculumPage() {
           type="button"
           onClick={() => setEditMode((v) => !v)}
           aria-pressed={editMode}
-          className={`shrink-0 rounded border px-2.5 py-1.5 text-sm ${
+          className={`inline-flex shrink-0 items-center gap-1 rounded border px-2.5 py-1.5 text-sm ${
             editMode ? 'border-accent bg-accent-soft text-accent' : 'border-border bg-surface text-primary'
           }`}
           title="분류 편집 모드"
         >
-          ✎ 편집
+          <Icon name="pencil" size={16} />
+          편집
         </button>
       </div>
 
@@ -107,9 +109,10 @@ export default function CurriculumPage() {
                 <button
                   type="button"
                   onClick={() => setModal({ kind: 'rename-category', node })}
-                  className="rounded border border-border bg-bg px-2 py-1 text-xs text-primary hover:bg-surface-raised"
+                  className="inline-flex items-center gap-1 rounded border border-border bg-bg px-2 py-1 text-xs text-primary hover:bg-surface-raised"
                 >
-                  ✎ 수정
+                  <Icon name="pencil" size={16} />
+                  수정
                 </button>
                 <button
                   type="button"
@@ -121,9 +124,10 @@ export default function CurriculumPage() {
                 <button
                   type="button"
                   onClick={() => setModal({ kind: 'delete-category', node })}
-                  className="rounded border border-border bg-bg px-2 py-1 text-xs text-wrong hover:bg-surface-raised"
+                  className="inline-flex items-center gap-1 rounded border border-border bg-bg px-2 py-1 text-xs text-wrong hover:bg-surface-raised"
                 >
-                  🗑 삭제
+                  <Icon name="trash" size={16} />
+                  삭제
                 </button>
               </div>
             )}

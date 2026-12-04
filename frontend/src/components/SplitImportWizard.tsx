@@ -602,7 +602,7 @@ export default function SplitImportWizard({
                             ? `합치면 조각당 상한(${MAX_CHUNK_CHARS.toLocaleString()}자)을 넘습니다.`
                             : '다음 조각과 합치기'
                         }
-                        className="rounded border border-border px-2 py-0.5 text-[11px] text-primary hover:bg-surface disabled:opacity-40"
+                        className="rounded border border-border px-2 py-0.5 text-xs text-primary hover:bg-surface disabled:opacity-40"
                       >
                         다음과 합치기
                       </button>
@@ -617,7 +617,7 @@ export default function SplitImportWizard({
                       onChange={(e) => updateSuffix(i, e.target.value)}
                       className="rounded border border-border bg-surface px-2 py-1 text-xs text-primary outline-none focus:border-accent"
                     />
-                    <span className="text-[11px] text-muted">{pathForGroup(g) || '분류 경로 지정 안 함'}</span>
+                    <span className="text-xs text-muted">{pathForGroup(g) || '분류 경로 지정 안 함'}</span>
                   </label>
                 </div>
               )

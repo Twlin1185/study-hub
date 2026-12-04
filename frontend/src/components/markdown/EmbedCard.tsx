@@ -135,10 +135,10 @@ export default function EmbedCard({ docNo, alias, renderContent }: EmbedCardProp
       {/* 출처 배지 — DOC-번호 · 제목(별칭 우선) + 원문 열기 */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1.5">
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
-          <span className="shrink-0 rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+          <span className="shrink-0 rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
             임베드
           </span>
-          <span className="shrink-0 text-[11px] text-muted">{docNo}</span>
+          <span className="shrink-0 text-xs text-muted">{docNo}</span>
           <span className="truncate text-xs text-primary" title={item.title ?? docNo}>
             {displayTitle}
           </span>
@@ -147,7 +147,7 @@ export default function EmbedCard({ docNo, alias, renderContent }: EmbedCardProp
           type="button"
           onClick={open}
           disabled={documentId == null}
-          className="shrink-0 rounded border border-border px-2 py-0.5 text-[11px] text-primary hover:bg-bg disabled:opacity-50 print:hidden"
+          className="shrink-0 rounded border border-border px-2 py-0.5 text-xs text-primary hover:bg-bg disabled:opacity-50 print:hidden"
         >
           원문 열기
         </button>

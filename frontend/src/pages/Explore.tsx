@@ -21,6 +21,7 @@ import DocEditor from '../components/DocEditor'
 import DeleteCategoryModal from '../components/DeleteCategoryModal'
 import ConfirmDialog from '../components/ConfirmDialog'
 import BulkSelectionBar from '../components/BulkSelectionBar'
+import { Icon } from '../components/ui'
 import { ApiError } from '../api/client'
 import { collectDescendantIds, findCategory } from '../utils/tree'
 import type { CategoryNode } from '../api/types'
@@ -197,9 +198,10 @@ export default function ExplorePage() {
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
+                aria-label="분류 닫기"
                 className="rounded p-1 text-muted hover:bg-bg"
               >
-                ✕
+                <Icon name="close" size={16} />
               </button>
             </div>
             <TreePanel
@@ -225,8 +227,14 @@ export default function ExplorePage() {
             to="/suggestions"
             className="mb-3 flex items-center justify-between rounded-lg border border-accent bg-accent-soft px-3 py-2 text-sm text-accent hover:opacity-90"
           >
-            <span>📮 분류 제안 {suggestionCount}건 대기 중</span>
-            <span>제안함 열기 ›</span>
+            <span className="inline-flex items-center gap-1.5">
+              <Icon name="inbox" size={16} />
+              분류 제안 {suggestionCount}건 대기 중
+            </span>
+            <span className="inline-flex items-center gap-0.5">
+              제안함 열기
+              <Icon name="chevron-right" size={16} />
+            </span>
           </Link>
         )}
 
@@ -234,9 +242,10 @@ export default function ExplorePage() {
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="rounded border border-border bg-surface px-3 py-1.5 text-sm text-primary"
+            className="inline-flex items-center gap-1.5 rounded border border-border bg-surface px-3 py-1.5 text-sm text-primary"
           >
-            {selectedNode ? selectedNode.name : '전체 문서'} 🗂️
+            {selectedNode ? selectedNode.name : '전체 문서'}
+            <Icon name="folders" size={16} />
           </button>
           <button
             type="button"
@@ -288,7 +297,8 @@ export default function ExplorePage() {
               checked={bookmarkedOnly}
               onChange={(e) => setBookmarkedOnly(e.target.checked)}
             />
-            ★ 북마크만
+            <Icon name="star-filled" size={16} />
+            북마크만
           </label>
 
           {selectedCategoryId != null && (
@@ -300,8 +310,12 @@ export default function ExplorePage() {
 
           {/* 휴지통 진입 ⓑ(stage-53, FB-27) — 데스크톱은 "+ 새 문서" 왼쪽, 모바일은 이 행 끝
               (아래 버튼이 hidden md:block이라 자연히 마지막 표시 항목이 된다). */}
-          <Link to="/trash?tab=documents" className="ml-auto text-xs text-muted hover:text-primary">
-            🗑️ 휴지통
+          <Link
+            to="/trash?tab=documents"
+            className="ml-auto inline-flex items-center gap-1 text-xs text-muted hover:text-primary"
+          >
+            <Icon name="trash" size={16} />
+            휴지통
           </Link>
 
           <button

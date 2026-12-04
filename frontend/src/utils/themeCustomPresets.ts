@@ -85,8 +85,19 @@ export function findPresetId(palette: ThemeCustomPalette | undefined, tab: Theme
 // CONTRAST_MIN_MUTED) 프론트 즉시 피드백도 같은 값으로 계산한다 — hex·임계값 동기는 백엔드
 // pytest로 봉인됨.
 export const DEFAULT_TOKEN_VALUES: Record<ThemeTab, { bg: string; surface: string; text: string; textMuted: string }> = {
-  light: { bg: '#f5f6f8', surface: '#ffffff', text: '#14161a', textMuted: '#6b7280' },
-  dark: { bg: '#0f1115', surface: '#17191f', text: '#e7e9ee', textMuted: '#9aa1ae' },
+  light: { bg: '#f3f4f1', surface: '#fdfdfb', text: '#17223b', textMuted: '#5d6678' },
+  dark: { bg: '#12151c', surface: '#1a1e27', text: '#e1e4ea', textMuted: '#a1a7b3' },
+}
+
+// 라이트 계열 테마별 기준값(stage-60 F-T3) — 라이트 탭 커스텀은 시험지·독서실 어느 쪽 위에
+// 덧씌워져도 대비를 만족해야 하므로 두 기준을 모두 검증한다. paper = DEFAULT_TOKEN_VALUES.light ·
+// reading = tokens.css [data-theme='reading'] 사본.
+export const LIGHT_THEME_TOKEN_VALUES: Record<
+  'paper' | 'reading',
+  { bg: string; surface: string; text: string; textMuted: string }
+> = {
+  paper: DEFAULT_TOKEN_VALUES.light,
+  reading: { bg: '#eef0ec', surface: '#fafbf8', text: '#1d2a26', textMuted: '#566660' },
 }
 
 export function emptyTheme(): ThemeCustom {

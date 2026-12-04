@@ -91,7 +91,7 @@ function ExamNodeItem({
         <button type="button" onClick={() => onSelect(node.id)} className="min-w-0 flex-1 truncate text-left">
           {node.name}
         </button>
-        <span className="shrink-0 text-[11px] text-muted">{subjectExamCount(node)}</span>
+        <span className="shrink-0 text-xs text-muted">{subjectExamCount(node)}</span>
       </div>
       {expanded && hasChildren && (
         <div>
@@ -335,7 +335,7 @@ export default function ExamPage() {
                     </label>
                     {/* 완화 문구는 hover 툴팁이 아니라 항상 노출되는 소문구로(모바일에서는 hover가 없다). */}
                     {isSelfEntry && (
-                      <p className="pl-6 text-[11px] text-muted">
+                      <p className="pl-6 text-xs text-muted">
                         {anyChildSelected
                           ? '다른 과목이 선택되어 있어 비활성화됨 — 하위 전체를 다시 포함해 문항이 중복됩니다.'
                           : '하위 전체(자식 과목 포함)를 한 과목으로 출제합니다. 선택 시 아래 자식 과목은 선택할 수 없습니다.'}
@@ -387,7 +387,7 @@ export default function ExamPage() {
             </label>
 
             <label className="flex flex-col gap-1 text-xs text-muted">
-              제한 시간(분) <span className="text-[11px]">— 자동 계산(총 문항×1.5분), 수정 가능</span>
+              제한 시간(분) <span className="text-xs">— 자동 계산(총 문항×1.5분), 수정 가능</span>
               <input
                 type="number"
                 min={1}

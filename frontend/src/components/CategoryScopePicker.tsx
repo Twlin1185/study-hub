@@ -62,7 +62,7 @@ function ScopeNode({
         <button type="button" onClick={() => onSelect(node.id)} className="min-w-0 flex-1 truncate text-left">
           {node.name}
         </button>
-        <span className="shrink-0 text-[11px] text-muted">{node.doc_count}</span>
+        <span className="shrink-0 text-xs text-muted">{node.doc_count}</span>
       </div>
       {expanded && hasChildren && (
         <div>

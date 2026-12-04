@@ -16,6 +16,7 @@ import type { FontScale } from '../api/types'
 import { FLASHCARD_Q_DONT_KNOW, FLASHCARD_Q_KNOW } from '../stores/flashcardSession'
 import type { AttemptResponse, DdayBoostInfo, DocumentType, SrsQueueItem } from '../api/types'
 import { CIRCLED_DIGITS, formatAnswer } from '../utils/answerFormat'
+import { Icon } from '../components/ui'
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
@@ -217,8 +218,13 @@ function ReviewSession({ items: itemsProp, ddayBoost }: { items: SrsQueueItem[];
   return (
     <div className="mx-auto max-w-xl p-4 pb-24">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <button type="button" onClick={() => setExitConfirm(true)} className="text-sm text-muted hover:text-primary">
-          ✕ 종료
+        <button
+          type="button"
+          onClick={() => setExitConfirm(true)}
+          className="inline-flex items-center gap-1 text-sm text-muted hover:text-primary"
+        >
+          <Icon name="close" size={16} />
+          종료
         </button>
         <span className="text-sm text-muted">남은 {items.length - index}개</span>
       </div>

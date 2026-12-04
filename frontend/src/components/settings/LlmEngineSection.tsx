@@ -13,6 +13,7 @@ import { useSettings, useUpdateSettings } from '../../api/settings'
 import { ApiError } from '../../api/client'
 import type { LlmEngineId, LlmEngineStatus, LlmFallbackPolicy, LlmLimitInfo } from '../../api/types'
 import ConfirmDialog from '../ConfirmDialog'
+import { Icon } from '../ui'
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
@@ -217,7 +218,7 @@ export default function LlmEngineSection() {
 
 function LimitBanner({ limit }: { limit: LlmLimitInfo }) {
   return (
-    <p className="mb-3 rounded border border-warning bg-accent-soft px-2 py-1 text-[11px] text-primary">
+    <p className="mb-3 rounded border border-warning bg-accent-soft px-2 py-1 text-xs text-primary">
       {LIMIT_KIND_LABEL[limit.kind] ?? limit.kind} 한도 초과 — {formatDateTime(limit.resets_at)} 리셋 예정
     </p>
   )
@@ -254,15 +255,15 @@ function EngineCard({
     <div className="rounded border border-border bg-bg p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">
+          <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent">
             {rank}
           </span>
           <h4 className="text-sm font-semibold text-primary">{engine.label}</h4>
-          <span className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted">
+          <span className="rounded border border-border px-1.5 py-0.5 text-xs text-muted">
             {engine.billing === 'subscription' ? '구독형' : '종량 과금'}
           </span>
           {!engine.enabled && (
-            <span className="rounded-full bg-warning px-2 py-0.5 text-[11px] font-medium text-on-accent">
+            <span className="rounded-full bg-warning px-2 py-0.5 text-xs font-medium text-on-accent">
               사용 안 함
             </span>
           )}
@@ -354,7 +355,7 @@ const STEP_ITEMS: { key: OnboardingStep; label: string }[] = [
 function StepIndicator({ step }: { step: OnboardingStep }) {
   const currentIdx = STEP_ITEMS.findIndex((it) => it.key === step)
   return (
-    <div className="mb-2 flex flex-wrap items-center gap-1 text-[11px]">
+    <div className="mb-2 flex flex-wrap items-center gap-1 text-xs">
       {STEP_ITEMS.map((it, idx) => {
         const isDone = idx < currentIdx
         const isCurrent = idx === currentIdx
@@ -369,7 +370,7 @@ function StepIndicator({ step }: { step: OnboardingStep }) {
                     : 'rounded-full border border-border px-2 py-0.5 text-muted'
               }
             >
-              {isDone ? '✓' : `${idx + 1}`} {it.label}
+              {isDone ? <Icon name="check" size={16} className="inline-block align-text-bottom" /> : `${idx + 1}`} {it.label}
             </span>
             {idx < STEP_ITEMS.length - 1 && <span className="text-muted">→</span>}
           </span>
@@ -512,7 +513,7 @@ function CliDiagnosis({ engine }: { engine: LlmEngineStatus }) {
   }
 
   const privacyNotice = engine.installable && (
-    <p className="mt-2 rounded border border-border bg-surface px-2 py-1.5 text-[11px] text-muted">
+    <p className="mt-2 rounded border border-border bg-surface px-2 py-1.5 text-xs text-muted">
       {engine.label} 실행 시 변환 원문이 이 PC의{' '}
       <code className="rounded bg-bg px-1">{engine.id === 'claude-cli' ? '~/.claude' : '~/.codex'}</code>{' '}
       {engine.id === 'claude-cli' ? 'Claude Code 세션 기록' : '로그·세션 기록'}에 남습니다.
@@ -689,7 +690,7 @@ function DoneStep({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <p className="font-medium text-correct">✓ 설정 완료 — 바로 변환·재생성에 쓸 수 있습니다</p>
+        <p className="font-medium text-correct"><Icon name="check" size={16} className="inline-block align-text-bottom" /> 설정 완료 — 바로 변환·재생성에 쓸 수 있습니다</p>
         {formatDateTime(engine.last_success_at) && (
           <p className="mt-1 text-muted">마지막 성공: {formatDateTime(engine.last_success_at)}</p>
         )}
@@ -734,7 +735,7 @@ function ApiKeyDiagnosis({ engine }: { engine: LlmEngineStatus }) {
   return engine.key_registered ? (
     <div className="flex flex-col gap-2 text-xs">
       <p className="text-correct">
-        ✓ 등록됨 — <code className="rounded bg-surface px-1">sk-…{engine.key_suffix}</code>
+        <Icon name="check" size={16} className="inline-block align-text-bottom" /> 등록됨 — <code className="rounded bg-surface px-1">sk-…{engine.key_suffix}</code>
       </p>
       {formatDateTime(engine.last_success_at) && (
         <p className="text-muted">마지막 성공: {formatDateTime(engine.last_success_at)}</p>
@@ -767,7 +768,7 @@ function ApiKeyDiagnosis({ engine }: { engine: LlmEngineStatus }) {
         {setApiKey.isPending ? '연결 테스트 중…' : keySaved ? '저장됨' : '연결 테스트 후 저장'}
       </button>
       {keyError && <p className="text-xs text-wrong">{keyError}</p>}
-      <p className="text-[11px] text-muted">
+      <p className="text-xs text-muted">
         키는 서버의 secrets.json에만 저장되며(DB·백업 제외) 이 화면에는 다시 표시되지 않습니다.
       </p>
     </div>

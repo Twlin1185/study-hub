@@ -248,7 +248,7 @@ export default function ExamRunPage() {
         <h1 className="text-base font-semibold text-primary">
           모의고사 응시 중
           {applied && (
-            <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+            <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent">
               AI 생성 모의고사
             </span>
           )}
@@ -470,7 +470,7 @@ function ResultRow({
       >
         <span className="min-w-0 flex-1 truncate text-sm text-primary">
           {item && (
-            <span className="mr-1.5 rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+            <span className="mr-1.5 rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
               {item.doc_no}
             </span>
           )}

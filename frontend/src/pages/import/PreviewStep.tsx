@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { previewJsonUrl } from '../../api/convert'
 import MarkdownView from '../../components/MarkdownView'
 import CategoryPathField, { categoryPathError } from '../../components/CategoryPathField'
+import { Icon } from '../../components/ui'
 import type {
   ImportAction,
   ImportItem,
@@ -165,7 +166,7 @@ function WarningBadges({ warnings }: { warnings: ImportItemWarning[] | undefined
         const conf = WARNING_BADGE[w]
         if (!conf) return null
         return (
-          <span key={w} className={`rounded px-2 py-0.5 text-[11px] font-medium ${conf.className}`}>
+          <span key={w} className={`rounded px-2 py-0.5 text-xs font-medium ${conf.className}`}>
             {conf.label}
           </span>
         )
@@ -237,14 +238,14 @@ function ItemRow({ item, state, onUpdateDecision }: ItemRowProps) {
     <div className="rounded-lg border border-border bg-surface p-3">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <StatusBadge status={item.status} />
-        <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+        <span className="rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
           {TYPE_LABEL[item.type] ?? item.type}
         </span>
         <span className="text-sm font-medium text-primary">
           #{item.index} {effectiveTitle}
         </span>
         {hasOverride && (
-          <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">편집됨</span>
+          <span className="rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">편집됨</span>
         )}
         <WarningBadges warnings={item.warnings} />
       </div>
@@ -363,7 +364,7 @@ function ItemRow({ item, state, onUpdateDecision }: ItemRowProps) {
       )}
 
       {item.status !== 'error' && hasExclusionWarning(item.warnings) && (
-        <p className="mb-2 text-[11px] text-warning">
+        <p className="mb-2 text-xs text-warning">
           경고 항목이라 기본적으로 반입에서 제외됩니다 — 포함하려면 아래에서 명시적으로
           선택하세요.
         </p>
@@ -464,9 +465,12 @@ function ItemRow({ item, state, onUpdateDecision }: ItemRowProps) {
               </div>
             )}
             {item.suggest_categories.some((sc) => sc.container) && (
-              <p className="mb-1 text-[11px] text-warning">
-                ⚠ 자식이 있는 중간 노드 제안은 기본 미체크입니다. 하위 분류(회차·과목)에 연결하는
-                편이 커리큘럼·모의고사·인쇄에서 다루기 쉽습니다(막지는 않습니다).
+              <p className="mb-1 flex items-start gap-1 text-xs text-warning">
+                <Icon name="alert" size={16} className="shrink-0" />
+                <span>
+                  자식이 있는 중간 노드 제안은 기본 미체크입니다. 하위 분류(회차·과목)에 연결하는
+                  편이 커리큘럼·모의고사·인쇄에서 다루기 쉽습니다(막지는 않습니다).
+                </span>
               </p>
             )}
 
@@ -490,7 +494,7 @@ function ItemRow({ item, state, onUpdateDecision }: ItemRowProps) {
                       className="text-accent hover:opacity-70 disabled:opacity-50"
                       aria-label={`${path} 분류 추가 취소`}
                     >
-                      ✕
+                      <Icon name="close" size={16} />
                     </button>
                   </span>
                 ))}

@@ -5,7 +5,6 @@ import { useSuggestions } from '../api/suggestions'
 import { useSettings, useUpdateSettings } from '../api/settings'
 import { ApiError } from '../api/client'
 import {
-  containerMaxWidthClass,
   distributeColumns,
   effectiveColumns,
   parseHomeLayout,
@@ -15,6 +14,8 @@ import type { HomeLayout } from '../utils/homeLayout'
 import { useContentWidth } from '../hooks/useContentWidth'
 import { WIDGET_COMPONENTS } from '../components/home/registry'
 import HomeEditor from '../components/home/HomeEditor'
+import { homeContainerWidthClass } from '../components/home/homeContainer'
+import { Button, Card, Icon, PageContainer, Skeleton } from '../components/ui'
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
@@ -34,7 +35,14 @@ export default function HomePage() {
   const layout = parseHomeLayout(settingsQuery.data?.['home.layout'])
 
   if (dashboardQuery.isLoading || settingsQuery.isLoading) {
-    return <p className="p-4 text-sm text-muted">불러오는 중…</p>
+    return (
+      <PageContainer width="wide">
+        <div className="flex flex-col gap-5">
+          <Skeleton variant="card" />
+          <Skeleton variant="card" />
+        </div>
+      </PageContainer>
+    )
   }
   if (dashboardQuery.isError || !dashboardQuery.data) {
     return (
@@ -76,31 +84,24 @@ export default function HomePage() {
   return (
     // 바깥 w-full 래퍼를 관측한다 — max-w 적용된 안쪽 div를 재면 자기 자신에 되먹임(설계 §5.1 v1.6).
     <div ref={contentRef} className="w-full">
-    <div className={`mx-auto ${containerMaxWidthClass(cols)} p-4`}>
+    <PageContainer width="wide" className={homeContainerWidthClass(cols)}>
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-xl font-semibold text-primary">홈</h1>
-        <button
-          type="button"
-          onClick={() => setEditing(true)}
-          className="rounded border border-border px-3 py-1.5 text-sm text-primary hover:bg-bg print:hidden"
-        >
+        <Button variant="secondary" size="sm" className="print:hidden" onClick={() => setEditing(true)}>
           편집
-        </button>
+        </Button>
       </div>
 
       {saveError && <p className="mb-3 text-sm text-wrong">{saveError}</p>}
 
       {hasNoData && (
-        <div className="mb-5 flex flex-col items-start gap-2 rounded-lg border border-border bg-surface p-5">
+        <Card padding="none" className="mb-5 flex flex-col items-start gap-2 p-5">
           <p className="text-sm font-medium text-primary">아직 학습 데이터가 없습니다.</p>
           <p className="text-sm text-muted">기출 원본 파일(PDF·이미지 등)이나 URL을 반입해 시작하세요.</p>
-          <Link
-            to="/import"
-            className="mt-1 rounded bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:opacity-90"
-          >
+          <Button as={Link} to="/import" variant="primary" size="sm" className="mt-1">
             반입하러 가기
-          </Link>
-        </div>
+          </Button>
+        </Card>
       )}
 
       {suggestionCount > 0 && (
@@ -108,8 +109,14 @@ export default function HomePage() {
           to="/suggestions"
           className="mb-5 flex items-center justify-between rounded-lg border border-accent bg-accent-soft px-3 py-2.5 text-sm text-accent hover:opacity-90"
         >
-          <span>📮 분류 제안 {suggestionCount}건 대기 중</span>
-          <span>제안함 열기 ›</span>
+          <span className="inline-flex items-center gap-1.5">
+            <Icon name="inbox" size={16} />
+            분류 제안 {suggestionCount}건 대기 중
+          </span>
+          <span className="inline-flex items-center gap-0.5">
+            제안함 열기
+            <Icon name="chevron-right" size={16} />
+          </span>
         </Link>
       )}
 
@@ -124,7 +131,7 @@ export default function HomePage() {
           </div>
         ))}
       </div>
-    </div>
+    </PageContainer>
     </div>
   )
 }

@@ -407,7 +407,7 @@ export default function DocumentDetailPage() {
                     className="flex w-full items-center gap-2 rounded border border-border bg-bg px-3 py-2 text-left text-sm text-primary hover:underline"
                     title={rel.title}
                   >
-                    <span className="shrink-0 rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+                    <span className="shrink-0 rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
                       임베드
                     </span>
                     <span className="shrink-0 text-xs text-muted">{rel.doc_no}</span>
@@ -453,7 +453,7 @@ export default function DocumentDetailPage() {
                   className="min-w-0 flex-1 truncate text-left text-primary hover:underline"
                   title={rel.title}
                 >
-                  <span className="mr-1.5 rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+                  <span className="mr-1.5 rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
                     {RELATION_LABEL[rel.relation as RelationType] ?? rel.relation}
                   </span>
                   <span className="mr-1 text-xs text-muted">{rel.doc_no}</span>
@@ -471,7 +471,7 @@ export default function DocumentDetailPage() {
                     연결 해제
                   </button>
                 ) : (
-                  <span className="shrink-0 text-[11px] text-muted" title="상대 문서에서 선언한 관계">
+                  <span className="shrink-0 text-xs text-muted" title="상대 문서에서 선언한 관계">
                     상대측 연결
                   </span>
                 )}

@@ -71,7 +71,7 @@ export default function AddRelationModal({
                 selectedId === d.id ? 'bg-accent-soft text-accent' : 'text-primary hover:bg-bg'
               }`}
             >
-              <span className="shrink-0 text-[11px] text-muted">{d.doc_no}</span>
+              <span className="shrink-0 text-xs text-muted">{d.doc_no}</span>
               <span className="truncate">{d.title}</span>
             </button>
           ))}

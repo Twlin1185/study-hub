@@ -376,7 +376,7 @@ export default function FetchImportWizard({
                     {cert.sources.map((s) => (
                       <span
                         key={s.adapter}
-                        className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent"
+                        className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent"
                       >
                         {adapterName(s.adapter)}
                       </span>
@@ -423,26 +423,26 @@ export default function FetchImportWizard({
                           가공·재구성하지 않는다(S14 실측 6). */}
                       <span className="font-medium">{exam.label}</span>
                       {exam.is_notice && (
-                        <span className="rounded-full bg-warning px-2 py-0.5 text-[11px] font-medium text-on-accent">
+                        <span className="rounded-full bg-warning px-2 py-0.5 text-xs font-medium text-on-accent">
                           안내문
                         </span>
                       )}
                       {adopted ? (
-                        <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-on-accent">
+                        <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-on-accent">
                           {adapterName(exam.adapter)} 채택
                         </span>
                       ) : (
-                        <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+                        <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent">
                           {adapterName(exam.adapter)}
                         </span>
                       )}
                       {exam.also_on.length > 0 && (
-                        <span className="text-[11px] text-muted">
+                        <span className="text-xs text-muted">
                           ({exam.also_on.map(adapterName).join(', ')}에도 있음)
                         </span>
                       )}
                       {exam.imported && (
-                        <span className="rounded-full bg-correct px-2 py-0.5 text-[11px] font-medium text-on-accent">
+                        <span className="rounded-full bg-correct px-2 py-0.5 text-xs font-medium text-on-accent">
                           이미 반입됨
                         </span>
                       )}

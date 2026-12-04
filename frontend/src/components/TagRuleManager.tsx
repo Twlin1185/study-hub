@@ -176,7 +176,7 @@ export default function TagRuleManager() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="truncate text-primary">
-                  <span className="mr-1.5 rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+                  <span className="mr-1.5 rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
                     {MODE_LABEL[rule.mode]}
                   </span>
                   {rule.tag_query}

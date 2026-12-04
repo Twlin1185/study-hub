@@ -1,4 +1,5 @@
 import { Fragment } from 'react'
+import { Icon } from './ui'
 
 // 공용 Stepper (설계 §5.9, F36-⑪ + F37 3단 진도·완료 화면).
 // 지나온 ✓=클릭 복귀 · 현재 ●=강조 · 미래 ○=흐림+비클릭+점선 연결 — 전부 토큰 기반.
@@ -20,7 +21,7 @@ interface StepperProps {
 }
 
 export default function Stepper({ steps, onStepClick, size = 'md', className = '' }: StepperProps) {
-  const circle = size === 'sm' ? 'h-6 w-6 text-[11px]' : 'h-8 w-8 text-sm'
+  const circle = size === 'sm' ? 'h-6 w-6 text-xs' : 'h-8 w-8 text-sm'
 
   return (
     <ol className={`flex items-start ${className}`} aria-label="진행 단계">
@@ -52,7 +53,7 @@ export default function Stepper({ steps, onStepClick, size = 'md', className = '
                       : 'border-dashed border-border bg-surface text-muted opacity-60'
                 } ${clickable ? 'cursor-pointer hover:opacity-80' : 'cursor-default'}`}
               >
-                {step.status === 'done' ? '✓' : step.status === 'current' ? '●' : '○'}
+                {step.status === 'done' ? <Icon name="check" size={16} /> : step.status === 'current' ? '●' : '○'}
               </button>
               <span
                 className={`max-w-[7rem] truncate text-center text-xs ${
@@ -63,7 +64,7 @@ export default function Stepper({ steps, onStepClick, size = 'md', className = '
                 {step.label}
               </span>
               {step.sublabel && (
-                <span className="text-[11px] text-muted" title={step.sublabel}>
+                <span className="text-xs text-muted" title={step.sublabel}>
                   {step.sublabel}
                 </span>
               )}

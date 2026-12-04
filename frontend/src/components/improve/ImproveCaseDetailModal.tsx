@@ -15,13 +15,13 @@ export default function ImproveCaseDetailModal({ caseId, onClose }: { caseId: st
       {c && (
         <div className="flex flex-col gap-3 text-sm">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent">
               {kindLabel(c.kind)}
             </span>
-            <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted">
+            <span className="rounded border border-border px-1.5 py-0.5 text-xs text-muted">
               {ORIGIN_LABEL[c.origin] ?? c.origin}
             </span>
-            <span className="text-[11px] text-muted">{c.count}회 · 최근 {formatDate(c.last_seen_at)}</span>
+            <span className="text-xs text-muted">{c.count}회 · 최근 {formatDate(c.last_seen_at)}</span>
           </div>
 
           {c.document && (
@@ -40,7 +40,7 @@ export default function ImproveCaseDetailModal({ caseId, onClose }: { caseId: st
           {c.detail && Object.keys(c.detail).length > 0 && (
             <div>
               <p className="mb-1 text-xs font-semibold text-muted">상세</p>
-              <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded border border-border bg-bg p-2 text-[11px] text-primary">
+              <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded border border-border bg-bg p-2 text-xs text-primary">
                 {JSON.stringify(c.detail, null, 2)}
               </pre>
             </div>

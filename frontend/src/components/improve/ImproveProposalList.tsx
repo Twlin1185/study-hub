@@ -41,15 +41,15 @@ export default function ImproveProposalList() {
               className="flex w-full flex-col items-start gap-1 rounded-lg border border-border bg-surface p-3 text-left hover:bg-surface-raised"
             >
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${PROPOSAL_KIND_BADGE_CLASS[p.kind]}`}>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${PROPOSAL_KIND_BADGE_CLASS[p.kind]}`}>
                   {PROPOSAL_KIND_LABEL[p.kind]}
                 </span>
-                <span className="text-[11px] text-muted">{formatDate(p.created_at)}</span>
+                <span className="text-xs text-muted">{formatDate(p.created_at)}</span>
               </div>
               <p className="text-sm font-medium text-primary">{p.title}</p>
               <p className="line-clamp-2 text-xs text-muted">{p.rationale}</p>
               {p.case_ids.length > 0 && (
-                <p className="text-[11px] text-muted">근거 사례 {p.case_ids.length}건</p>
+                <p className="text-xs text-muted">근거 사례 {p.case_ids.length}건</p>
               )}
             </button>
           </li>

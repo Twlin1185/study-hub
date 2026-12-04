@@ -20,7 +20,7 @@ export default function DDayBadge({ name, dDay, kind }: DDayBadgeProps) {
       <span className={`font-semibold ${urgent ? 'text-warning' : 'text-accent'}`}>{label}</span>
       <span className="truncate text-primary">{name}</span>
       {kind && (
-        <span className="ml-auto shrink-0 rounded-full bg-bg px-1.5 py-0.5 text-[10px] text-muted">
+        <span className="ml-auto shrink-0 rounded-full bg-bg px-1.5 py-0.5 text-xs text-muted">
           {kind === 'category' ? '시험' : '일정'}
         </span>
       )}

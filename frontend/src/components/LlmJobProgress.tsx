@@ -121,7 +121,7 @@ export default function LlmJobProgress({
         )}
         {progress.eta_ms != null && <span>ETA {formatEta(progress.eta_ms)}</span>}
         {stale && (
-          <span className="rounded bg-warning px-1.5 py-0.5 text-[11px] font-medium text-on-accent">응답 지연</span>
+          <span className="rounded bg-warning px-1.5 py-0.5 text-xs font-medium text-on-accent">응답 지연</span>
         )}
       </div>
 

@@ -96,7 +96,7 @@ export default function RunTimeline({
           <p className="text-xs font-semibold text-accent">
             분할 조각 {previews.length}/{splitTotal ?? previews.length}
             {chunksFailed > 0 && (
-              <span className="ml-2 rounded-full bg-wrong px-2 py-0.5 text-[11px] font-medium text-on-accent">
+              <span className="ml-2 rounded-full bg-wrong px-2 py-0.5 text-xs font-medium text-on-accent">
                 실패 {chunksFailed}
               </span>
             )}
@@ -140,7 +140,7 @@ export default function RunTimeline({
                   {d.doc_no} — {d.title}
                 </Link>
                 {!d.is_active && (
-                  <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted">휴지통</span>
+                  <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted">휴지통</span>
                 )}
               </li>
             ))}

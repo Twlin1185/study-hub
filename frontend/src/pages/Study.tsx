@@ -17,6 +17,7 @@ import { useFontScale } from '../hooks/useFontScale'
 import { useDocStyle } from '../hooks/useDocStyle'
 import { findCategory, findNextSiblingId } from '../utils/tree'
 import ReportErrorButton from '../components/ReportErrorButton'
+import { Button, Card, Icon, Skeleton } from '../components/ui'
 import { CIRCLED_DIGITS, formatAnswer } from '../utils/answerFormat'
 import type {
   AttemptResponse,
@@ -175,25 +176,9 @@ export default function StudyPage() {
   const track = trackQuery.data
   const categoryName = track?.category_name ?? ''
 
-  // 연결된 문서가 없는 챕터 안내 (설계 §5.5 엣지 케이스).
+  // 개념 트랙이 빈 챕터 — S60 FB-46ⓐ(§2 L): 문제·기출이 있으면 그 단계로 직행, 없으면 기존 안내.
   if (items.length === 0) {
-    return (
-      <div className="mx-auto max-w-xl p-4">
-        <Link to="/curriculum" className="mb-3 inline-block text-sm text-muted hover:text-primary">
-          ← 커리큘럼
-        </Link>
-        <div className="flex flex-col items-start gap-2 rounded-lg border border-border bg-surface p-5">
-          <p className="text-sm font-medium text-primary">{categoryName || '이 챕터'}에 연결된 문서가 없습니다.</p>
-          <p className="text-sm text-muted">탐색에서 개념·문제를 이 분류에 연결해 학습을 시작하세요.</p>
-          <Link
-            to={`/explore?category_id=${categoryId}`}
-            className="mt-1 rounded bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:opacity-90"
-          >
-            탐색으로 이동
-          </Link>
-        </div>
-      </div>
-    )
+    return <EmptyTrackGate categoryId={categoryId} categoryName={categoryName} />
   }
 
   const doneCount = items.filter((it) => it.status === 'done' || session[it.document_id] != null).length
@@ -221,8 +206,13 @@ export default function StudyPage() {
       <div className="mx-auto max-w-xl p-4 pb-28">
         <div className="mb-3 flex items-center justify-between gap-2">
           {focus ? (
-            <button type="button" onClick={() => setFocus(false)} className="text-sm text-muted hover:text-primary">
-              ✕ 집중 모드 종료
+            <button
+              type="button"
+              onClick={() => setFocus(false)}
+              className="inline-flex items-center gap-1 text-sm text-muted hover:text-primary"
+            >
+              <Icon name="close" size={16} />
+              집중 모드 종료
             </button>
           ) : (
             <Link to="/curriculum" className="text-sm text-muted hover:text-primary">
@@ -237,10 +227,11 @@ export default function StudyPage() {
               type="button"
               onClick={() => setFocus((v) => !v)}
               aria-pressed={focus}
+              aria-label={focus ? '집중 모드 종료' : '집중 모드'}
               title={focus ? '집중 모드 종료 (Esc)' : '집중 모드'}
               className="shrink-0 rounded border border-border px-2 py-1 text-xs text-muted hover:bg-bg hover:text-primary"
             >
-              ⛶
+              <Icon name="maximize" size={16} />
             </button>
           </div>
         </div>
@@ -492,6 +483,57 @@ function NextButton({
   )
 }
 
+// ---- 개념 트랙이 빈 챕터의 3갈래 (S60 FB-46ⓐ, stage-60 §2 L) ----
+// 개념 트랙이 0건일 때만 마운트된다(기존 경로는 이 컴포넌트를 거치지 않는다).
+// ① 파이프라인 조회 중 → 로딩 ② 문제·기출 중 하나라도 있으면 ChapterJourney 직행 모드
+// ③ 둘 다 0 · 노드 없음 · 조회 실패 → 기존 "연결된 문서가 없습니다" 안내.
+const EMPTY_TRACK_ITEMS: StudyTrackItem[] = []
+const EMPTY_TRACK_SESSION: Record<number, SessionAnswer> = {}
+
+function EmptyTrackGate({ categoryId, categoryName }: { categoryId: number; categoryName: string }) {
+  const navigate = useNavigate()
+  const pipelineQuery = useCategoryTreePipeline()
+
+  if (pipelineQuery.isLoading) {
+    return (
+      <div className="mx-auto max-w-xl p-4">
+        <Skeleton variant="card" />
+      </div>
+    )
+  }
+
+  const node = pipelineQuery.data ? findCategory(pipelineQuery.data, categoryId) : null
+  const sp = node?.stage_progress ?? null
+  if (sp && (sp.question.total > 0 || sp.past_question.total > 0)) {
+    return (
+      <ChapterJourney
+        entry="direct"
+        categoryId={categoryId}
+        categoryName={categoryName}
+        conceptItems={EMPTY_TRACK_ITEMS}
+        conceptSession={EMPTY_TRACK_SESSION}
+        onReviewConcept={() => navigate('/curriculum')}
+      />
+    )
+  }
+
+  // 연결된 문서가 없는 챕터 안내 (설계 §5.5 엣지 케이스).
+  return (
+    <div className="mx-auto max-w-xl p-4">
+      <Link to="/curriculum" className="mb-3 inline-block text-sm text-muted hover:text-primary">
+        ← 커리큘럼
+      </Link>
+      <Card padding="none" className="flex flex-col items-start gap-2 p-5">
+        <p className="text-sm font-medium text-primary">{categoryName || '이 챕터'}에 연결된 문서가 없습니다.</p>
+        <p className="text-sm text-muted">탐색에서 개념·문제를 이 분류에 연결해 학습을 시작하세요.</p>
+        <Button as={Link} to={`/explore?category_id=${categoryId}`} variant="primary" size="sm" className="mt-1">
+          탐색으로 이동
+        </Button>
+      </Card>
+    </div>
+  )
+}
+
 // ---- 챕터 3단계 여정 (설계 §5.5, F37) ----
 type JourneyStage = 'concept_done' | 'practice' | 'practice_done' | 'past' | 'final'
 
@@ -513,13 +555,17 @@ function accuracyPct(r: StageResult): number | null {
 }
 
 // 개념 트랙 완료 → 문제 → 기출 → 최종 완료. 단계 건너뛰기 가능, 문서 0개 단계 자동 생략.
+// entry='direct'(S60 FB-46ⓐ) = 개념 트랙이 빈 챕터에서 문제(없으면 기출) 단계로 바로 시작 —
+// 첫 단계 [돌아가기]는 커리큘럼으로, 최종 화면에서 개념 단계·[개념 다시 보기]를 숨긴다.
 function ChapterJourney({
+  entry = 'after_concept',
   categoryId,
   categoryName,
   conceptItems,
   conceptSession,
   onReviewConcept,
 }: {
+  entry?: 'after_concept' | 'direct'
   categoryId: number
   categoryName: string
   conceptItems: StudyTrackItem[]
@@ -531,8 +577,16 @@ function ChapterJourney({
   const pipelineQuery = useCategoryTreePipeline()
   const createSession = useCreateQuizSession()
   const startQuiz = useQuizSessionStore((s) => s.start)
+  const direct = entry === 'direct'
 
-  const [stage, setStage] = useState<JourneyStage>('concept_done')
+  const [stage, setStage] = useState<JourneyStage>(() => {
+    if (!direct) return 'concept_done'
+    // 직행 모드는 EmptyTrackGate가 파이프라인 로드를 확인한 뒤 마운트한다(같은 캐시).
+    const node = pipelineQuery.data ? findCategory(pipelineQuery.data, categoryId) : null
+    const sp = node?.stage_progress
+    if (sp && sp.question.total === 0 && sp.past_question.total > 0) return 'past'
+    return 'practice'
+  })
   const [practiceResult, setPracticeResult] = useState<StageResult | null>(null)
   const [pastResult, setPastResult] = useState<StageResult | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -610,7 +664,7 @@ function ChapterJourney({
         categoryId={categoryId}
         types={['question']}
         heading="챕터 연습문제"
-        onExit={() => setStage('concept_done')}
+        onExit={() => (direct ? navigate('/curriculum') : setStage('concept_done'))}
         onComplete={afterPractice}
         onEmpty={() => {
           setPracticeResult({ answered: 0, correct: 0, wrong: [] })
@@ -627,7 +681,15 @@ function ChapterJourney({
         categoryId={categoryId}
         types={['past_question']}
         heading="챕터 기출문제"
-        onExit={() => setStage(practiceResult ? 'practice_done' : 'concept_done')}
+        onExit={() => {
+          if (!direct) {
+            setStage(practiceResult ? 'practice_done' : 'concept_done')
+            return
+          }
+          // 직행 모드: 문제 단계를 실제로 풀었으면 그 요약으로, 기출이 첫 단계였으면(문제 0건·자동 생략) 커리큘럼으로.
+          if (practiceResult && practiceResult.answered > 0) setStage('practice_done')
+          else navigate('/curriculum')
+        }}
         onComplete={(r) => {
           setPastResult(r)
           setStage('final')
@@ -725,9 +787,10 @@ function ChapterJourney({
   }
 
   // ---- 최종 완료 화면: 단계별 정답률 Stepper + 틀린 문제 재도전 + 다음 챕터 ----
-  const steps: StepperStep[] = [
-    { key: 'concept', label: '개념', sublabel: conceptAcc != null ? `${conceptAcc}%` : '—', status: 'done' },
-  ]
+  // 직행 모드는 개념 단계를 거치지 않았으므로 개념 정답률 단계를 싣지 않는다.
+  const steps: StepperStep[] = direct
+    ? []
+    : [{ key: 'concept', label: '개념', sublabel: conceptAcc != null ? `${conceptAcc}%` : '—', status: 'done' }]
   if (practiceResult) {
     const acc = accuracyPct(practiceResult)
     steps.push({ key: 'practice', label: '문제', sublabel: acc != null ? `${acc}%` : '—', status: 'done' })
@@ -748,10 +811,12 @@ function ChapterJourney({
       <h1 className="mb-1 text-xl font-semibold text-primary">챕터 완료 🎉</h1>
       <p className="mb-4 text-sm text-muted">{categoryName}</p>
 
-      <div className="mb-4 rounded-lg border border-border bg-surface p-4">
-        <p className="mb-3 text-sm font-semibold text-primary">단계별 정답률</p>
-        <Stepper steps={steps} />
-      </div>
+      {steps.length > 0 && (
+        <div className="mb-4 rounded-lg border border-border bg-surface p-4">
+          <p className="mb-3 text-sm font-semibold text-primary">단계별 정답률</p>
+          <Stepper steps={steps} />
+        </div>
+      )}
 
       {allWrong.length > 0 && (
         <div className="mb-4">
@@ -789,13 +854,15 @@ function ChapterJourney({
         >
           {nextSiblingId != null ? '다음 챕터 ▶' : '커리큘럼으로 ▶'}
         </button>
-        <button
-          type="button"
-          onClick={onReviewConcept}
-          className="w-full rounded border border-border bg-surface px-4 py-2.5 text-sm font-medium text-primary hover:bg-bg"
-        >
-          개념 다시 보기
-        </button>
+        {!direct && (
+          <button
+            type="button"
+            onClick={onReviewConcept}
+            className="w-full rounded border border-border bg-surface px-4 py-2.5 text-sm font-medium text-primary hover:bg-bg"
+          >
+            개념 다시 보기
+          </button>
+        )}
       </div>
     </div>
   )

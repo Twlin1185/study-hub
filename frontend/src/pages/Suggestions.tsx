@@ -167,10 +167,10 @@ export default function SuggestionsPage() {
                   <p className="truncate text-sm font-medium text-primary">{s.title}</p>
                   <p className="truncate text-xs text-muted">→ {s.category_path}</p>
                   {s.tag_rule_query ? (
-                    <p className="mt-0.5 truncate text-[11px] text-muted">규칙: {s.tag_rule_query}</p>
+                    <p className="mt-0.5 truncate text-xs text-muted">규칙: {s.tag_rule_query}</p>
                   ) : (
                     s.tag_rule_id == null && (
-                      <p className="mt-0.5 truncate text-[11px] text-muted">규칙: (삭제됨)</p>
+                      <p className="mt-0.5 truncate text-xs text-muted">규칙: (삭제됨)</p>
                     )
                   )}
                 </button>

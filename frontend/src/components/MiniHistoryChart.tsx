@@ -1,3 +1,5 @@
+import { Icon } from './ui'
+
 interface MiniHistoryChartProps {
   recent: boolean[] // 오래된 → 최신
 }
@@ -18,7 +20,7 @@ export default function MiniHistoryChart({ recent }: MiniHistoryChartProps) {
           }`}
           title={correct ? '정답' : '오답'}
         >
-          {correct ? '○' : '✕'}
+          {correct ? '○' : <Icon name="close" size={16} />}
         </span>
       ))}
     </div>

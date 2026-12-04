@@ -184,18 +184,18 @@ export default function ImproveRegressionWizard({ proposal, onClose, onDone, res
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+                          <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent">
                             {kindLabel(c.kind)}
                           </span>
-                          <span className="text-[11px] text-muted">{ORIGIN_LABEL[c.origin] ?? c.origin}</span>
+                          <span className="text-xs text-muted">{ORIGIN_LABEL[c.origin] ?? c.origin}</span>
                           {proposal?.case_ids.includes(c.case_id) && (
-                            <span className="rounded border border-accent px-1.5 py-0.5 text-[11px] text-accent">
+                            <span className="rounded border border-accent px-1.5 py-0.5 text-xs text-accent">
                               근거 사례
                             </span>
                           )}
                         </div>
                         {c.document && (
-                          <p className="truncate text-[11px] text-muted">
+                          <p className="truncate text-xs text-muted">
                             {c.document.doc_no} — {c.document.title}
                           </p>
                         )}
@@ -320,7 +320,7 @@ export default function ImproveRegressionWizard({ proposal, onClose, onDone, res
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-xs text-muted">{r.case_id}</span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${REGRESSION_OUTCOME_BADGE_CLASS[r.outcome]}`}
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${REGRESSION_OUTCOME_BADGE_CLASS[r.outcome]}`}
                         >
                           {REGRESSION_OUTCOME_LABEL[r.outcome]}
                         </span>
@@ -328,7 +328,7 @@ export default function ImproveRegressionWizard({ proposal, onClose, onDone, res
                       {r.detail && <p className="mt-1 text-xs text-muted">{r.detail}</p>}
                       {/* 사례 레코드의 regressions 이력 소표기(§4.22 ④-3) */}
                       {caseRecord && caseRecord.regressions.length > 0 && (
-                        <p className="mt-1 text-[11px] text-muted">
+                        <p className="mt-1 text-xs text-muted">
                           이 사례 누적 이력: {caseRecord.regressions.length}회
                           {' · '}
                           {caseRecord.regressions

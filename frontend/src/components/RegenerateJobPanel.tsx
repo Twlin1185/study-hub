@@ -254,7 +254,7 @@ function CompareField({
       </p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div>
-          <p className="mb-0.5 text-[11px] font-semibold text-muted">기존</p>
+          <p className="mb-0.5 text-xs font-semibold text-muted">기존</p>
           {markdown ? (
             <MarkdownView content={oldValue} />
           ) : (
@@ -262,7 +262,7 @@ function CompareField({
           )}
         </div>
         <div>
-          <p className="mb-0.5 text-[11px] font-semibold text-accent">신규 초안</p>
+          <p className="mb-0.5 text-xs font-semibold text-accent">신규 초안</p>
           {markdown ? (
             <MarkdownView content={newValue} />
           ) : (

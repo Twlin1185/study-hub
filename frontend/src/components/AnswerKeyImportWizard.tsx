@@ -569,7 +569,7 @@ function MatchedRow({
         <input type="checkbox" checked={checked} onChange={onToggle} className="mt-1" />
         <div className="min-w-0 flex-1">
           <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-            <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+            <span className="rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
               {item.no}번
             </span>
             <span className="text-xs text-muted">{item.doc_no}</span>
@@ -578,7 +578,7 @@ function MatchedRow({
               const conf = WARNING_BADGE[w]
               if (!conf) return null
               return (
-                <span key={w} className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${conf.className}`}>
+                <span key={w} className={`rounded px-1.5 py-0.5 text-xs font-medium ${conf.className}`}>
                   {conf.label}
                 </span>
               )
@@ -586,7 +586,7 @@ function MatchedRow({
             {/* 두 필드 모두 이미 채워져 있거나 답지에 값이 없어 실제로 채울 내용이 없는 항목 —
                 선택해도 apply가 항상 skip한다(빈 필드만 병합). 수동 선택은 막지 않는다(무해). */}
             {!fillable && (
-              <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted">
+              <span className="rounded border border-border px-1.5 py-0.5 text-xs text-muted">
                 채울 내용 없음
               </span>
             )}
@@ -632,7 +632,7 @@ function FieldPreview({
         {label}
         <span className={hasCurrent ? 'text-muted' : 'text-warning'}>({hasCurrent ? '있음' : '없음'})</span>
         {conflict && (
-          <span className="rounded border border-border px-1 py-0.5 text-[10px] text-muted">이미 있음</span>
+          <span className="rounded border border-border px-1 py-0.5 text-xs text-muted">이미 있음</span>
         )}
       </p>
       {proposed ? (

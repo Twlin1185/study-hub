@@ -249,7 +249,7 @@ export default function ExplainJobPanel({ doc }: ExplainJobPanelProps) {
     <div className="rounded-lg border border-accent bg-surface p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h2 className="text-sm font-semibold text-primary">AI 풀이 초안</h2>
-        <span className="rounded bg-warning px-2 py-0.5 text-[11px] font-medium text-on-accent">
+        <span className="rounded bg-warning px-2 py-0.5 text-xs font-medium text-on-accent">
           AI 생성 — 오개념 가능
         </span>
       </div>

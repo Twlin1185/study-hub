@@ -8,6 +8,7 @@ import ConfirmDialog from './ConfirmDialog'
 import JobCenterRunGroup from './JobCenterRunGroup'
 import LlmJobProgress from './LlmJobProgress'
 import type { LlmJobItem } from '../api/types'
+import { Icon } from './ui'
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
@@ -151,7 +152,7 @@ export default function JobCenterPanel({ open, onClose }: JobCenterPanelProps) {
       <li key={item.job_id} className="rounded-lg border border-border bg-surface p-3">
         <div className="mb-1.5 flex flex-wrap items-center gap-2">
           <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(item.status)}`}
+            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${statusBadgeClass(item.status)}`}
           >
             {statusLabel(item.status, queuePos.get(item.job_id) ?? null)}
           </span>
@@ -245,7 +246,7 @@ export default function JobCenterPanel({ open, onClose }: JobCenterPanelProps) {
         role="presentation"
       >
       <div
-        className="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-xl border border-border bg-surface-raised shadow-xl md:h-full md:max-h-none md:w-[420px] md:rounded-none md:rounded-l-xl"
+        className="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-xl border border-border bg-surface-overlay shadow-overlay md:h-full md:max-h-none md:w-[420px] md:rounded-none md:rounded-l-xl"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -259,7 +260,7 @@ export default function JobCenterPanel({ open, onClose }: JobCenterPanelProps) {
             aria-label="닫기"
             className="rounded p-1 text-muted hover:bg-bg hover:text-primary"
           >
-            ✕
+            <Icon name="close" />
           </button>
         </div>
 
