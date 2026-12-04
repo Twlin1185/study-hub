@@ -132,15 +132,26 @@ export default function CurriculumDetailPage() {
   if (treeQuery.isLoading) {
     return (
       <PageContainer>
+        <h1 className="ui-sr-only">커리큘럼</h1>
         <Skeleton variant="card" />
       </PageContainer>
     )
   }
   if (treeQuery.isError) {
-    return <p className="p-4 text-sm text-wrong">{errMsg(treeQuery.error, '분류를 불러오지 못했습니다.')}</p>
+    return (
+      <div>
+        <h1 className="ui-sr-only">커리큘럼</h1>
+        <p className="p-4 text-sm text-wrong">{errMsg(treeQuery.error, '분류를 불러오지 못했습니다.')}</p>
+      </div>
+    )
   }
   if (!node) {
-    return <p className="p-4 text-sm text-wrong">분류를 찾을 수 없습니다.</p>
+    return (
+      <div>
+        <h1 className="ui-sr-only">커리큘럼</h1>
+        <p className="p-4 text-sm text-wrong">분류를 찾을 수 없습니다.</p>
+      </div>
+    )
   }
 
   return (
@@ -160,7 +171,7 @@ export default function CurriculumDetailPage() {
           iconLeft="pencil"
           onClick={() => setEditMode((v) => !v)}
           aria-pressed={editMode}
-          className={`shrink-0 ${editMode ? '!border-accent !bg-accent-soft !text-accent' : ''}`}
+          className={`shrink-0 ${editMode ? '!border-accent !bg-accent-soft !text-accent hover:opacity-90' : ''}`}
           title="분류 편집 모드"
         >
           편집
@@ -491,15 +502,16 @@ function NodeStageRow({
   ) {
     const status = stageStatus(c, next, self)
     const statusText = status === 'done' ? '완료' : status === 'current' ? '진행 중' : '시작 전'
+    const empty = c.total === 0
     return (
       <Button
         variant={next === self ? 'primary' : 'secondary'}
         size="sm"
         disabled={disabled}
         onClick={onClick}
-        aria-label={`${label} ${c.done}/${c.total}, ${statusText}`}
+        aria-label={empty ? `${label} 문서 없음` : `${label} ${c.done}/${c.total}, ${statusText}`}
       >
-        {status === 'done' ? (
+        {empty ? null : status === 'done' ? (
           <Icon name="check" size={16} />
         ) : (
           <span
@@ -509,7 +521,7 @@ function NodeStageRow({
             }`}
           />
         )}
-        {label} {c.done}/{c.total}
+        {empty ? `${label} 없음` : `${label} ${c.done}/${c.total}`}
       </Button>
     )
   }
@@ -633,7 +645,7 @@ function NodeDocPanel({
         variant="secondary"
         size="sm"
         fullWidth
-        className="mt-2 !border-dashed !text-accent"
+        className="mt-2 !border-dashed !text-accent hover:opacity-90"
         onClick={() => onAddDoc(node, activeTab)}
       >
         + 문서 추가

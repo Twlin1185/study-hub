@@ -27,9 +27,9 @@ def test_light_passes_both_bases_is_accepted() -> None:
     ss._validate_theme_custom({"light": {"bg": "#f3f4f1", "text": "gray"}})
 
 
-def test_light_fails_only_reading_base_reports_reading() -> None:
-    # 독서실 글자(#1d2a26)·시험지 글자(#17223b)는 둘 다 짙어 어두운 배경에서 갈린다.
-    # 시험지 글자 #17223b 는 통과하고 독서실 글자 #1d2a26 는 미달인 배경 = 아래에서 탐색.
+def test_light_bg_failing_one_base_only_reports_that_base() -> None:
+    # 배경만 바꾸는 격자에서 한 기준만 미달인 색을 찾아, detail.base가 그 미달 기준인지 단언한다
+    # (실측상 이 격자에서는 시험지만 미달인 색이 나온다 — 독서실만 미달인 경우는 아래 text 테스트).
     found = None
     grid = [
         f"#{r:02x}{g:02x}{b:02x}"
@@ -54,6 +54,14 @@ def test_light_fails_only_reading_base_reports_reading() -> None:
     color, paper_ok = found
     err = _fails({"light": {"bg": color}})
     assert err.detail["base"] == ("reading" if paper_ok else "paper")
+
+
+def test_light_text_green_fails_only_reading_base() -> None:
+    # green(#15803d) 글자는 시험지 배경(#f3f4f1)에서는 통과, 독서실 배경(#eef0ec)에서는 4.5:1 미달.
+    err = _fails({"light": {"text": "green"}})
+    assert err.status_code == 422
+    assert err.detail["base"] == "reading"
+    assert "독서실" in err.message
 
 
 def test_light_fails_reports_base_in_detail_and_message() -> None:

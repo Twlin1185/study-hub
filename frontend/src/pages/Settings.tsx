@@ -60,7 +60,7 @@ export default function SettingsPage() {
     setActive(id)
     setCollapsed(false)
     // 스크롤 점프·이력 누적 없이 해시만 맞춘다.
-    window.history.replaceState(null, '', `#${id}`)
+    window.history.replaceState(window.history.state, '', `#${id}`)
   }
 
   function handleHeaderClick(id: string) {

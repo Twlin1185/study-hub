@@ -45,7 +45,24 @@ _LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 _TAIL_IMAGE_RE = re.compile(r"!\[[^\]]*(?:\]\([^)]*)?$")  # 끝에서 끊긴 `![…` · `![…](주소`
 _TAIL_LINK_RE = re.compile(r"\[([^\[\]]*)\]\([^)]*$")  # 끝에서 끊긴 `[글자](주소`
 _HEAD_CUT_RE = re.compile(r"\]\([^)]*\)")  # 앞에서 끊긴 `…글자](주소)`
-_HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+", re.MULTILINE)
+# URL 한가운데에서 잘려 시작한 조각 `…ng) ` — 머리(선행 `…` 허용)부터 첫 `)`까지가 공백·`(` 없이 이어진다.
+_HEAD_URL_TAIL_RE = re.compile(r"^(…?)([^\s()]+)\)")
+_URL_EXT_TAIL_RE = re.compile(r"(?:png|jpe?g|gif|webp|svg|pdf)$", re.IGNORECASE)
+_SHORT_ASCII_RE = re.compile(r"^[A-Za-z]{2,4}$")
+
+
+def _drop_url_tail(m: "re.Match[str]") -> str:
+    fragment = m.group(2).replace(_MARK_OPEN, "").replace(_MARK_CLOSE, "")
+    looks_like_url = (
+        "/" in fragment
+        or "." in fragment
+        or _URL_EXT_TAIL_RE.search(fragment) is not None
+        or _SHORT_ASCII_RE.match(fragment) is not None
+    )
+    return m.group(1) if looks_like_url else m.group(0)
+
+
+_HEADING_RE =re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+", re.MULTILINE)
 _QUOTE_RE = re.compile(r"^[ \t]{0,3}>+[ \t]?", re.MULTILINE)
 _FENCE_RE = re.compile(r"^[ \t]*:{3,}[ \t]*[\w-]*", re.MULTILINE)
 
@@ -72,6 +89,7 @@ def clean_snippet(snippet: str) -> str:
     s = _TAIL_IMAGE_RE.sub("", s)  # ⑤
     s = _TAIL_LINK_RE.sub(r"\1", s)
     s = _HEAD_CUT_RE.sub("", s)
+    s = _HEAD_URL_TAIL_RE.sub(_drop_url_tail, s)
     s = _HEADING_RE.sub("", s)  # ⑥
     s = _QUOTE_RE.sub("", s)
     s = _FENCE_RE.sub("", s)

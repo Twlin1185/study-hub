@@ -132,9 +132,20 @@ export default function ExplorePage() {
     if (categoryParamApplied.current || !treeQuery.data) return
     categoryParamApplied.current = true
     const raw = searchParams.get('category_id')
-    if (raw == null || !/^\d+$/.test(raw)) return
-    const id = Number(raw)
-    if (findCategory(treeQuery.data, id)) setSelectedCategoryId(id)
+    if (raw == null) return
+    if (/^\d+$/.test(raw)) {
+      const id = Number(raw)
+      if (findCategory(treeQuery.data, id)) setSelectedCategoryId(id)
+    }
+    // 적용한 뒤에는 쿼리에서 지운다 — 남겨 두면 분류를 바꾼 뒤 새로고침할 때 처음 분류로 되돌아간다.
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('category_id')
+        return next
+      },
+      { replace: true },
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [treeQuery.data])
 

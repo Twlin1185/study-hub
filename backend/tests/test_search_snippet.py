@@ -36,6 +36,26 @@ def test_cut_head_keeps_text() -> None:
     assert clean_snippet("…글자](https://x.y/z) 뒤") == "…글자 뒤"
 
 
+def test_mid_url_head_cut_fts_style() -> None:
+    out = clean_snippet("…ng) <mark>교락법</mark> 은 실험…")
+    assert out == "… <mark>교락법</mark> 은 실험…"
+
+
+def test_mid_url_head_cut_like_style() -> None:
+    out = clean_snippet("…s://example.com/uploads/2026/very/long/path/image-0001.png) 교락 설명")
+    assert out == "… 교락 설명"
+
+
+def test_paren_and_hangul_fragments_not_removed() -> None:
+    assert clean_snippet("…(최대값) 설명") == "…(최대값) 설명"
+    assert clean_snippet("…다) 설명") == "…다) 설명"
+
+
+def test_tail_cut_url_removed() -> None:
+    assert clean_snippet("앞 ![](https://exam…") == "앞"
+    assert clean_snippet("앞 [글자](https://exam…") == "앞 글자"
+
+
 def test_mark_inside_url_vanishes_with_url() -> None:
     out = clean_snippet("[글자](https://x.y/<mark>정규</mark>형) 뒤")
     assert out == "글자 뒤"

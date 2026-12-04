@@ -142,20 +142,31 @@ export default function DocumentDetailPage() {
     setMoveError(null)
   }, [documentId])
 
-  if (!documentId) return <p className="p-4 text-sm text-wrong">잘못된 문서 ID입니다.</p>
+  if (!documentId) {
+    return (
+      <div>
+        <h1 className="ui-sr-only">문서</h1>
+        <p className="p-4 text-sm text-wrong">잘못된 문서 ID입니다.</p>
+      </div>
+    )
+  }
 
   if (docQuery.isLoading) {
     return (
       <PageContainer>
+        <h1 className="ui-sr-only">문서</h1>
         <Skeleton variant="card" />
       </PageContainer>
     )
   }
   if (docQuery.isError || !doc) {
     return (
-      <p className="p-4 text-sm text-wrong">
-        {errMsg(docQuery.error, '문서를 찾을 수 없습니다.')}
-      </p>
+      <div>
+        <h1 className="ui-sr-only">문서</h1>
+        <p className="p-4 text-sm text-wrong">
+          {errMsg(docQuery.error, '문서를 찾을 수 없습니다.')}
+        </p>
+      </div>
     )
   }
 

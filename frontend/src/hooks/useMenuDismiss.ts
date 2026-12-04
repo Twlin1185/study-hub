@@ -31,6 +31,9 @@ export function useMenuDismiss({ open, onClose, triggerRef }: Options) {
       return
     }
     if (e.key === 'Tab') {
+      // 먼저 ⋯로 포커스를 돌려놓는다 — 메뉴가 사라지며 포커스가 body로 떨어지면 바깥 오버레이의
+      // Tab 순환이 첫 항목으로 보내 버린다. preventDefault는 하지 않아 기본 Tab이 ⋯ 다음으로 간다.
+      triggerRef.current?.focus()
       onClose()
       return
     }

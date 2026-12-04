@@ -59,15 +59,19 @@ export default function CurriculumPage() {
   if (treeQuery.isLoading) {
     return (
       <PageContainer>
+        <h1 className="ui-sr-only">커리큘럼</h1>
         <Skeleton variant="card" />
       </PageContainer>
     )
   }
   if (treeQuery.isError) {
     return (
-      <p className="p-4 text-sm text-wrong">
-        {errMsg(treeQuery.error, '분류를 불러오지 못했습니다. 백엔드가 실행 중인지 확인하세요.')}
-      </p>
+      <div>
+        <h1 className="ui-sr-only">커리큘럼</h1>
+        <p className="p-4 text-sm text-wrong">
+          {errMsg(treeQuery.error, '분류를 불러오지 못했습니다. 백엔드가 실행 중인지 확인하세요.')}
+        </p>
+      </div>
     )
   }
 
@@ -85,7 +89,7 @@ export default function CurriculumPage() {
           iconLeft="pencil"
           onClick={() => setEditMode((v) => !v)}
           aria-pressed={editMode}
-          className={`shrink-0 ${editMode ? '!border-accent !bg-accent-soft !text-accent' : ''}`}
+          className={`shrink-0 ${editMode ? '!border-accent !bg-accent-soft !text-accent hover:opacity-90' : ''}`}
           title="분류 편집 모드"
         >
           편집
@@ -97,7 +101,7 @@ export default function CurriculumPage() {
           variant="secondary"
           fullWidth
           onClick={() => setModal({ kind: 'add-category' })}
-          className="mb-4 !border-dashed !border-accent !bg-accent-soft !text-accent"
+          className="mb-4 !border-dashed !border-accent !bg-accent-soft !text-accent hover:opacity-90"
         >
           + 시험 추가
         </Button>
