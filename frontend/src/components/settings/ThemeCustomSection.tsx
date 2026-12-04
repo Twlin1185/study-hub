@@ -75,16 +75,19 @@ export default function ThemeCustomSection() {
   let minTextContrast = Infinity
   let minMutedContrast = Infinity
   for (const base of bases) {
+    // 배경·표면도 기준별로 — 지정하지 않은 값은 그 테마의 기본 배경이 실제로 깔린다.
+    const baseBg = isValidHex(draft.bg) ? draft.bg : base.bg
+    const baseSurface = isValidHex(draft.surface) ? draft.surface : base.surface
     const textHex = draft.text ? INK_HEX[tab][draft.text] : base.text
     minTextContrast = Math.min(
       minTextContrast,
-      contrastRatio(effectiveBg, textHex),
-      contrastRatio(effectiveSurface, textHex),
+      contrastRatio(baseBg, textHex),
+      contrastRatio(baseSurface, textHex),
     )
     minMutedContrast = Math.min(
       minMutedContrast,
-      contrastRatio(effectiveBg, base.textMuted),
-      contrastRatio(effectiveSurface, base.textMuted),
+      contrastRatio(baseBg, base.textMuted),
+      contrastRatio(baseSurface, base.textMuted),
     )
   }
   const textOk = minTextContrast >= CONTRAST_MIN

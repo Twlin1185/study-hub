@@ -94,7 +94,13 @@ const Button = forwardRef<HTMLElement, ButtonProps>(function Button(props, ref) 
   const isDisabled = !!disabled || loading
   const cls = [
     'ui-btn inline-flex items-center justify-center rounded font-medium whitespace-nowrap select-none transition-colors',
-    VARIANT[variant],
+    // 비활성(disabled·loading)일 때는 hover 표현을 뺀다 — 링크형(as={Link})에도 같게 적용.
+    isDisabled
+      ? VARIANT[variant]
+          .split(' ')
+          .filter((c) => !c.startsWith('hover:'))
+          .join(' ')
+      : VARIANT[variant],
     iconOnly ? ICON_ONLY_SIZE[size] : SIZE[size],
     fullWidth ? 'w-full' : '',
     isDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer',
