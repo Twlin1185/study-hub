@@ -80,7 +80,7 @@ export default function Heatmap({ entries, weeks = 12 }: HeatmapProps) {
           {WEEKDAY_LABELS.map((label, i) => (
             <span
               key={label}
-              className={`h-3 w-4 text-xs leading-3 text-muted ${i % 2 === 0 ? 'invisible' : ''}`}
+              className={`h-3 w-4 overflow-hidden text-xs leading-3 text-muted ${i % 2 === 0 ? 'invisible' : ''}`}
             >
               {label}
             </span>

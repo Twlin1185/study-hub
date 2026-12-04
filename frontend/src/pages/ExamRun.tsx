@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Icon } from '../components/ui'
 import { useNavigate, Link } from 'react-router-dom'
 import MarkdownView from '../components/MarkdownView'
 import ExplanationBlock from '../components/ExplanationBlock'
@@ -254,8 +255,8 @@ export default function ExamRunPage() {
           )}
         </h1>
         <div className="flex items-center gap-3">
-          <span className={`text-lg font-semibold tabular-nums ${warn ? 'text-warning' : 'text-primary'}`}>
-            ⏱ {formatCountdown(remainingSec)}
+          <span className={`inline-flex items-center gap-1 text-lg font-semibold tabular-nums ${warn ? 'text-warning' : 'text-primary'}`}>
+            <Icon name="clock" size={20} /> {formatCountdown(remainingSec)}
           </span>
           <button
             type="button"

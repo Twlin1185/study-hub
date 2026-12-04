@@ -247,7 +247,7 @@ function ReviewSession({ items: itemsProp, ddayBoost }: { items: SrsQueueItem[];
           onClick={handleUndoFlip}
           className="mb-3 w-full rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:bg-bg"
         >
-          ↩ 이전 판정 되돌리기
+          <Icon name="undo" size={16} className="mr-1 inline-block align-[-3px]" />이전 판정 되돌리기
         </button>
       )}
 
@@ -494,7 +494,7 @@ function FlipReviewCard({
           onClick={onUndo}
           className="mt-3 w-full rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:bg-bg"
         >
-          ↩ 직전 판정 되돌리기
+          <Icon name="undo" size={16} className="mr-1 inline-block align-[-3px]" />직전 판정 되돌리기
         </button>
       )}
     </>
@@ -589,7 +589,7 @@ function ReviewSummary({
           onClick={onUndo}
           className="mb-3 w-full rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:bg-bg"
         >
-          ↩ 마지막 판정 되돌리기
+          <Icon name="undo" size={16} className="mr-1 inline-block align-[-3px]" />마지막 판정 되돌리기
         </button>
       )}
 

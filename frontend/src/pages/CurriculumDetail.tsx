@@ -380,7 +380,7 @@ function RowActions({
         onClick={onMove}
         className="rounded border border-border bg-surface px-2 py-1 text-xs text-primary hover:bg-bg"
       >
-        ⇄ 이동
+        <Icon name="swap" size={16} className="mr-1 inline-block align-[-3px]" />이동
       </button>
       <button
         type="button"

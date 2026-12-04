@@ -21,8 +21,8 @@ function SwatchBody() {
   return (
     <div className="flex h-full flex-col justify-center bg-bg p-2">
       <div className="rounded border border-border bg-surface p-2">
-        <p className="text-xs font-semibold text-primary">본문 글자</p>
-        <p className="text-xs text-muted">보조 글자</p>
+        <p className="truncate text-xs font-semibold text-primary">본문 글자</p>
+        <p className="truncate text-xs text-muted">보조 글자</p>
         <div className="mt-1 flex gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-accent" />
           <span className="h-2.5 w-2.5 rounded-full border bg-cta border-cta-border" />
