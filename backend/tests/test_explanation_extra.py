@@ -409,3 +409,84 @@ def test_collect_referenced_filenames_includes_extra(db):
     name = "a1b2c3d4e5f60718.png"
     _doc(db, extra=f"> [AI 추가 해설] x\n\n![](/images/{name})")
     assert name in trash_service.collect_referenced_filenames(db)
+
+
+# ---------------------------------------------------------------------------
+# 검토 반영 — 동시 시작 경합 · extra_exists 오류 안내 · 응용 모의고사 결과 항목 값
+# ---------------------------------------------------------------------------
+def test_concurrent_start_registers_exactly_one(tmp_path, quiet_queue, monkeypatch):
+    import threading
+    import time
+
+    # 스레드별 커넥션이 필요 — StaticPool 인메모리는 단일 커넥션 공유라 파일 DB를 쓴다.
+    file_engine = create_engine(f"sqlite:///{(tmp_path / 'c.db').as_posix()}")
+    Base.metadata.create_all(file_engine)
+    session_factory = sessionmaker(bind=file_engine, autoflush=False, autocommit=False)
+    setup = session_factory()
+    doc = _doc(setup)
+    setup.close()
+    orig = cs._build_explain_extra_prompt
+
+    def slow_prompt(document, choices):  # 검사와 등록 사이 지연 주입 — 경합 창 확대
+        time.sleep(0.2)
+        return orig(document, choices)
+
+    monkeypatch.setattr(cs, "_build_explain_extra_prompt", slow_prompt)
+    outcomes: list = []
+
+    def worker():
+        s = None
+        try:
+            s = session_factory()  # 스레드별 세션
+            outcomes.append(("ok", cs.start_explain_extra_job(s, doc.id, engine="claude-cli")))
+        except ConflictError as exc:
+            outcomes.append(("conflict", exc.detail["reason"]))
+        except BaseException as exc:  # noqa: BLE001
+            outcomes.append(("other", repr(exc)))
+        finally:
+            if s is not None:
+                try:
+                    s.close()
+                except Exception:  # noqa: BLE001
+                    pass
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert sorted(o[0] for o in outcomes) == ["conflict", "ok"], outcomes
+    assert [o[1] for o in outcomes if o[0] == "conflict"] == ["job_active"]
+    with cs._JOBS_LOCK:
+        active = [j for j in cs._JOBS.values() if j["kind"] == "explain_extra" and j["document_id"] == doc.id]
+    assert len(active) == 1
+    file_engine.dispose()
+
+
+def test_extra_exists_error_info_action():
+    exc = ConflictError("이미", detail={"reason": "extra_exists", "document_id": 1})
+    info = cs._fallback_error_info(exc, job_kind="explain_extra")
+    assert "[다시 생성]" in info["action"]
+    other = cs._fallback_error_info(exc, job_kind="explain")
+    assert other["action"] == "잠시 후 다시 시도하세요."
+
+
+def test_applied_exam_result_item_carries_extra(db):
+    from schemas.exam import ExamAnswerItem, ExamSubmitRequest
+    from services import applied_exam_service, settings_service
+
+    root = models.Category(name="응용 루트")
+    db.add(root)
+    db.commit()
+    sub = models.Category(name="응용 과목", parent_id=root.id)
+    db.add(sub)
+    db.commit()
+    doc = _doc(db, extra="> [AI 추가 해설] x\n\n응용본문")
+    db.add(models.CategoryDocument(category_id=sub.id, document_id=doc.id))
+    db.commit()
+    settings_service.update_settings(db, {applied_exam_service.ROOT_CATEGORY_SETTING_KEY: root.id})
+    report = applied_exam_service.submit_applied_exam(
+        db,
+        ExamSubmitRequest(
+            answers=[ExamAnswerItem(document_id=doc.id, subject_category_id=sub.id, my_answer="2")]
+        ),
+    )
+    assert report.results[0].explanation_extra.endswith("응용본문")

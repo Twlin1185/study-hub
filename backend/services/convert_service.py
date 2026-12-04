@@ -1243,6 +1243,13 @@ def _fallback_error_info(exc: Exception, *, job_kind: str = "convert") -> dict:
         if job_kind == "improve_proposal"
         else "잠시 후 다시 시도하세요."
     )
+    # S59 — 저장 시점 재검사(extra_exists)로 실패한 추가 해설 잡: 재시도가 아니라 [다시 생성] 안내.
+    if (
+        job_kind == "explain_extra"
+        and isinstance(exc, ConflictError)
+        and (getattr(exc, "detail", None) or {}).get("reason") == "extra_exists"
+    ):
+        action = "이미 추가 해설이 저장돼 있습니다 — 화면을 새로 고친 뒤 [다시 생성]으로 요청하세요."
     return {
         "kind": "other",
         "limit_kind": None,
@@ -3492,6 +3499,20 @@ def _build_explain_extra_marker(*, engine: str) -> str:
     )
 
 
+def _raise_if_extra_job_active(document_id: int) -> None:
+    """호출자가 `_JOBS_LOCK`을 쥔 상태에서 호출한다."""
+    for existing_id, existing in _JOBS.items():
+        if (
+            existing.get("kind") == "explain_extra"
+            and existing.get("document_id") == document_id
+            and existing.get("status") == "running"
+        ):
+            raise ConflictError(
+                "이 문서의 추가 해설이 이미 생성 중입니다",
+                detail={"reason": "job_active", "job_id": existing_id},
+            )
+
+
 def start_explain_extra_job(
     db: Session,
     document_id: int,
@@ -3514,16 +3535,7 @@ def start_explain_extra_job(
             detail={"reason": "extra_exists", "document_id": document_id},
         )
     with _JOBS_LOCK:
-        for existing_id, existing in _JOBS.items():
-            if (
-                existing.get("kind") == "explain_extra"
-                and existing.get("document_id") == document_id
-                and existing.get("status") == "running"
-            ):
-                raise ConflictError(
-                    "이 문서의 추가 해설이 이미 생성 중입니다",
-                    detail={"reason": "job_active", "job_id": existing_id},
-                )
+        _raise_if_extra_job_active(document_id)
     choices = json.loads(document.choices) if document.choices else None
 
     resolved_engine, selected_model, pre_fallback = _resolve_engine_and_model(db, engine, model)
@@ -3546,6 +3558,8 @@ def start_explain_extra_job(
         }
     )
     with _JOBS_LOCK:
+        # 검사 + 등록을 한 락 구간에서(동시 요청 2건이 둘 다 등록되는 경합 차단)
+        _raise_if_extra_job_active(document_id)
         _JOBS[job_id] = job
     _ensure_worker()
     _QUEUE.put(job_id)

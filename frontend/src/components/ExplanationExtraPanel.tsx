@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { ReactNode, SyntheticEvent } from 'react'
+import type { KeyboardEvent, ReactNode, SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../api/client'
@@ -8,6 +8,7 @@ import { documentKeys } from '../api/documents'
 import {
   useDeleteExplanationExtra,
   useExplanationExtraCache,
+  refreshExplanationExtraFromDocument,
   useExplanationExtraJob,
   useStartExplanationExtra,
   writeExplanationExtraCache,
@@ -38,16 +39,22 @@ const BILLING_LABEL: Record<string, string> = {
 const sessionJobs = new Map<number, string>()
 
 // 패널 안의 포인터 제스처를 조상(FlipCard 뒤집기·스와이프 판정)으로 전파하지 않는다(규약 L).
-// 포털로 띄운 모달도 React 트리상 조상으로 버블링되므로 같은 차단을 건다. 키 이벤트는 막지 않는다
-// (Modal의 Esc 닫기가 window 리스너 — 페이지 단축키는 각 페이지의 열린 dialog 가드가 거른다).
+// 포털로 띄운 모달도 React 트리상 조상으로 버블링되므로 같은 차단을 건다.
+// 키 이벤트는 Space·Enter만 막는다(검토 반영) — 패널 버튼에 포커스가 있을 때 그 키는 버튼 활성화
+// 몫이고, window의 페이지 단축키(뒤집기·다음)로 새지 않게 한다(React의 stopPropagation은 네이티브
+// 전파도 끊어 window 리스너에 닿지 않는다). Esc 등 다른 키는 그대로 — Modal의 Esc 닫기 유지.
 function stop(e: SyntheticEvent) {
   e.stopPropagation()
+}
+function stopActivationKeys(e: KeyboardEvent<HTMLDivElement>) {
+  if (e.key === ' ' || e.key === 'Enter' || e.code === 'Space') e.stopPropagation()
 }
 const gestureGuard = {
   onPointerDown: stop,
   onPointerUp: stop,
   onPointerMove: stop,
   onPointerCancel: stop,
+  onKeyDown: stopActivationKeys,
 }
 
 // 모달은 body로 포털한다 — FlipCard 뒷면처럼 transform이 걸린 조상 안에서는 position:fixed가
@@ -132,15 +139,27 @@ export default function ExplanationExtraPanel({
       setRecoveredNotice(false)
     } else if (job.status === 'cancelled' || job.status === 'error') {
       sessionJobs.delete(documentId)
+      if (job.status === 'error') {
+        // 검토 반영 — 저장 시점 재검사(다른 경로가 먼저 저장) 등으로 실패했어도 서버에 값이 있으면
+        // 표시로 전환한다. 화면에 추가 해설이 없던 경우만 오류 표기를 걷는다([다시 생성] 실패는 오류 유지).
+        const hadExtra = hasExtra
+        const failedJobId = jobId
+        void refreshExplanationExtraFromDocument(qc, documentId).then((value) => {
+          if (value != null && !hadExtra) {
+            setJobIdState((cur) => (cur === failedJobId ? null : cur))
+          }
+        })
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId, job?.status])
 
-  // 404(만료·서버 재시작) = 추적 초기화(규약 K).
+  // 404(만료·서버 재시작) = 추적 초기화(규약 K) + 서버 값 재확인(완료 후 만료됐을 수 있음 — 검토 반영).
   useEffect(() => {
     if (unavailable === 'lost') {
       setJob(null)
       setRecoveredNotice(false)
+      void refreshExplanationExtraFromDocument(qc, documentId)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unavailable])
@@ -172,6 +191,12 @@ export default function ExplanationExtraPanel({
               setJob(detail.job_id)
               setRecoveredNotice(true)
               setConfirmMode(null)
+            } else if (detail && detail.reason === 'extra_exists') {
+              // 검토 반영 — 다른 탭·경로에서 이미 생성됨: 서버 값을 가져와 표시([다시 생성]으로 전환)
+              // 하고 모달을 닫는다. 값을 못 가져오면 모달의 오류 문구를 그대로 둔다.
+              void refreshExplanationExtraFromDocument(qc, documentId).then((value) => {
+                if (value != null) setConfirmMode(null)
+              })
             }
           }
         },
@@ -200,14 +225,14 @@ export default function ExplanationExtraPanel({
           <button
             type="button"
             onClick={() => jobQuery.refetch()}
-            className="inline-flex min-h-9 items-center text-xs text-accent hover:underline"
+            className="inline-flex min-h-9 min-w-11 items-center justify-center px-1 text-xs text-accent hover:underline"
           >
             다시 확인
           </button>
           <button
             type="button"
             onClick={() => setJob(null)}
-            className="inline-flex min-h-9 items-center text-xs text-muted hover:text-primary"
+            className="inline-flex min-h-9 min-w-11 items-center justify-center px-1 text-xs text-muted hover:text-primary"
           >
             닫기
           </button>
@@ -229,7 +254,7 @@ export default function ExplanationExtraPanel({
             <button
               type="button"
               onClick={() => openConfirm(hasExtra ? 'regenerate' : 'create')}
-              className={`inline-flex min-h-9 items-center hover:underline ${
+              className={`inline-flex min-h-9 min-w-11 items-center justify-center px-1 hover:underline ${
                 hasExtra && !errored ? 'text-xs text-muted hover:text-primary' : 'text-sm text-accent'
               }`}
             >
@@ -244,7 +269,7 @@ export default function ExplanationExtraPanel({
                 deleteMutation.reset()
                 setDeleteOpen(true)
               }}
-              className="inline-flex min-h-9 items-center text-xs text-muted hover:text-primary hover:underline"
+              className="inline-flex min-h-9 min-w-11 items-center justify-center px-1 text-xs text-muted hover:text-primary hover:underline"
             >
               삭제
             </button>
@@ -267,7 +292,7 @@ export default function ExplanationExtraPanel({
                 setExpanded((v) => !v)
               }}
               aria-expanded={expanded}
-              className="inline-flex min-h-9 items-center text-xs text-muted hover:text-primary"
+              className="inline-flex min-h-9 min-w-11 items-center justify-center px-1 text-xs text-muted hover:text-primary"
             >
               {expanded ? '접기' : '펼치기'}
             </button>

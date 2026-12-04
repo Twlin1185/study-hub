@@ -3,7 +3,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import { documentKeys } from './documents'
 import { llmJobsKey } from './llm'
-import type { ConvertJobStartResponse, ExplanationExtraJobResponse, LlmEngine } from './types'
+import type { ConvertJobStartResponse, DocumentDetail, ExplanationExtraJobResponse, LlmEngine } from './types'
 
 const POLL_INTERVAL_MS = 2000
 
@@ -18,6 +18,27 @@ export const explanationExtraKey = (documentId: number) => ['explanation-extra',
 
 export function writeExplanationExtraCache(qc: QueryClient, documentId: number, value: string | null) {
   qc.setQueryData<string | null>(explanationExtraKey(documentId), value)
+}
+
+// 문서 상세를 새로 조회해(staleTime 0) 서버의 추가 해설이 있으면 표시값 캐시에 기록하고 그 값을
+// 돌려준다(없으면 null · 캐시 무변). 낡은 화면 state 때문에 생기는 막다른 상태 해소용 — 시작 409
+// extra_exists · 잡 error 종료 · 잡 조회 404(만료)에서만 부른다(검토 반영).
+export async function refreshExplanationExtraFromDocument(qc: QueryClient, documentId: number): Promise<string | null> {
+  try {
+    const doc = await qc.fetchQuery({
+      queryKey: documentKeys.detail(documentId),
+      queryFn: () => api.get<DocumentDetail>(`/documents/${documentId}`),
+      staleTime: 0,
+    })
+    const value = doc.explanation_extra
+    if (typeof value === 'string' && value.trim() !== '') {
+      writeExplanationExtraCache(qc, documentId, value)
+      return value
+    }
+  } catch {
+    // 조회 실패 = 종전 오류 표시 유지.
+  }
+  return null
 }
 
 export function useExplanationExtraCache(documentId: number) {
