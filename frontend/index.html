@@ -1,13 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Study Hub</title>
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#7e14ff" />
+    <meta name="theme-color" content="#1f3a8a" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <script>
+      // FOUC 방지 — stores/theme.ts와 동기(판정·이행 규칙 동일). 저장 실패는 무시.
+      try {
+        var s = localStorage, t = s.getItem('theme'), l = s.getItem('theme_light')
+        if (t === 'light') { t = 'paper'; s.setItem('theme', t) }
+        if (l !== 'paper' && l !== 'reading') { l = 'paper'; s.setItem('theme_light', l) }
+        if (t !== 'paper' && t !== 'reading' && t !== 'dark') t = 'system'
+        var d = matchMedia('(prefers-color-scheme: dark)').matches
+        var r = t === 'system' ? (d ? 'dark' : l) : t
+        document.documentElement.classList.toggle('dark', r === 'dark')
+        document.documentElement.setAttribute('data-theme', r)
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

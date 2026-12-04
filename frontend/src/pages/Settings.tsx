@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useThemeStore } from '../stores/theme'
-import type { ThemeMode } from '../stores/theme'
+import type { ThemeChoice } from '../stores/theme'
 import { useSettings, useUpdateSettings } from '../api/settings'
 import { srsKeys } from '../api/srs'
 import { streakKeys } from '../api/stats'
@@ -23,8 +23,9 @@ const FONT_SCALE_OPTIONS: { value: FontScale; label: string }[] = [
   { value: 'large', label: '크게' },
 ]
 
-const OPTIONS: { value: ThemeMode; label: string; icon: string }[] = [
-  { value: 'light', label: '라이트', icon: '☀️' },
+// 임시 연결(F-T가 ThemePickerSection으로 교체) — 옛 '라이트' 버튼은 시험지(paper)에 연결.
+const OPTIONS: { value: ThemeChoice; label: string; icon: string }[] = [
+  { value: 'paper', label: '라이트', icon: '☀️' },
   { value: 'dark', label: '다크', icon: '🌙' },
   { value: 'system', label: '시스템', icon: '🖥️' },
 ]
@@ -41,8 +42,8 @@ const GROUPS = [
 ]
 
 export default function SettingsPage() {
-  const mode = useThemeStore((s) => s.mode)
-  const setMode = useThemeStore((s) => s.setMode)
+  const mode = useThemeStore((s) => s.theme)
+  const setMode = useThemeStore((s) => s.setTheme)
 
   const settingsQuery = useSettings()
   const updateSettings = useUpdateSettings()

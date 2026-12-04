@@ -1,9 +1,20 @@
 @import './styles/tokens.css';
 @import './styles/print.css';
+@import './styles/ui.css';
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* 전역 포커스 링(stage-60 §2 H) — @tailwind utilities 뒤 비계층 규칙. 특정도 (0,2,0)·후순위라
+   기존 focus:outline-none(0,2,0)을 클래스 수정 없이 이긴다. 편집 표면 본문은 캐럿이 포커스 표시. */
+:root :focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+:root [contenteditable]:focus-visible {
+  outline: none;
+}
 
 html,
 body,

@@ -256,13 +256,13 @@
 
 파일 범위: `styles/tokens.css` · `styles/ui.css`(신설) · `tailwind.config.js` · `index.css` · `index.html` · `components/ui/**`(신설) · `stores/theme.ts` · `hooks/useChartColors.ts` · `editor2/blocknote/schema.ts`(`useEditorTheme`만) · `editor2/poc/PocPage.tsx`(명암 판정만) · `pages/Settings.tsx`(스토어 필드 이름 변경에 따른 컴파일 유지 최소 수정만 — 화면 교체는 F-T).
 
-- [ ] F-A1 `tokens.css` — §2 C 블록 순서·선택자대로 재작성: §2 E 색 표(시험지·다크 전체 · 독서실 고유) · 공통 의미색 · 파생 2개(+`@supports not` 폴백) · 비색 토큰 · 인쇄 블록(선택자에 `[data-theme]` 추가 · 기존 인쇄 값 불변 · 신규 5토큰 인쇄 값 · 그림자 `none`). `--ink-*`·`--mark-*`·`--doc-bg-*`·`--hex-*`·`--font-base`·`.u-ink`/`.u-mark` 규칙은 **글자 그대로 유지**.
-- [ ] F-A2 `tailwind.config.js` — §2 G 매핑(`borderRadius`·`boxShadow`·`colors` 6개 추가).
-- [ ] F-A3 `index.css` — §2 H 전역 포커스 링 2규칙(`@tailwind utilities` 뒤) · `styles/ui.css` import.
-- [ ] F-A4 `stores/theme.ts` — §2 C·D ⑥: `ThemeChoice`(`paper|reading|dark|system`) · `theme`/`setTheme` · `lastLight` · `resolved` · `useIsDark()` · 읽기 시 이행(`light` → `paper` 되쓰기 · `theme_light` 기본 기록) · `setTheme`이 시험지/독서실일 때 `theme_light` 갱신 · DOM 적용(`dark` 클래스 + `data-theme`) · 시스템 변경 구독(현행 유지). `useEditorTheme`·`PocPage`·`useChartColors`를 `useIsDark()`/`resolved`로 교체(차트 재계산 트리거 = `resolved`).
-- [ ] F-A5 `index.html` — `lang="ko"` · `theme-color` · FOUC 인라인 스크립트(§2 C — 스토어와 같은 판정·이행 · 색 리터럴 0 · `try/catch`).
-- [ ] F-A6 `components/ui/` — `icons.ts`(§2 I 38개) · `Icon.tsx` · `Button.tsx` · `Card.tsx` · `Input.tsx` · `Select.tsx` · `Textarea.tsx` · `Badge.tsx` · `Skeleton.tsx` · `PageContainer.tsx` · `index.ts`(§2 K 규격 · 색 리터럴 0 · 의존 0).
-- [ ] F-A7 `npx tsc --noEmit` 0 · `npm run build` 성공 확인 후 F-B·F-C·F-T에 인계(부품 import 경로 `components/ui` 고정 · 스토어 API 확정).
+- [x] F-A1 `tokens.css` — §2 C 블록 순서·선택자대로 재작성: §2 E 색 표(시험지·다크 전체 · 독서실 고유) · 공통 의미색 · 파생 2개(+`@supports not` 폴백) · 비색 토큰 · 인쇄 블록(선택자에 `[data-theme]` 추가 · 기존 인쇄 값 불변 · 신규 5토큰 인쇄 값 · 그림자 `none`). `--ink-*`·`--mark-*`·`--doc-bg-*`·`--hex-*`·`--font-base`·`.u-ink`/`.u-mark` 규칙은 **글자 그대로 유지**.
+- [x] F-A2 `tailwind.config.js` — §2 G 매핑(`borderRadius`·`boxShadow`·`colors` 6개 추가).
+- [x] F-A3 `index.css` — §2 H 전역 포커스 링 2규칙(`@tailwind utilities` 뒤) · `styles/ui.css` import.
+- [x] F-A4 `stores/theme.ts` — §2 C·D ⑥: `ThemeChoice`(`paper|reading|dark|system`) · `theme`/`setTheme` · `lastLight` · `resolved` · `useIsDark()` · 읽기 시 이행(`light` → `paper` 되쓰기 · `theme_light` 기본 기록) · `setTheme`이 시험지/독서실일 때 `theme_light` 갱신 · DOM 적용(`dark` 클래스 + `data-theme`) · 시스템 변경 구독(현행 유지). `useEditorTheme`·`PocPage`·`useChartColors`를 `useIsDark()`/`resolved`로 교체(차트 재계산 트리거 = `resolved`).
+- [x] F-A5 `index.html` — `lang="ko"` · `theme-color` · FOUC 인라인 스크립트(§2 C — 스토어와 같은 판정·이행 · 색 리터럴 0 · `try/catch`).
+- [x] F-A6 `components/ui/` — `icons.ts`(§2 I 38개) · `Icon.tsx` · `Button.tsx` · `Card.tsx` · `Input.tsx` · `Select.tsx` · `Textarea.tsx` · `Badge.tsx` · `Skeleton.tsx` · `PageContainer.tsx` · `index.ts`(§2 K 규격 · 색 리터럴 0 · 의존 0).
+- [x] F-A7 `npx tsc --noEmit` 0 · `npm run build` 성공 확인 후 F-B·F-C·F-T에 인계(부품 import 경로 `components/ui` 고정 · 스토어 API 확정).
 
 ### 묶음 F-B — 셸·공용 컴포넌트(frontend-dev 2 · F-A 뒤 병렬)
 

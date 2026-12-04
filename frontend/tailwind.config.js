@@ -4,11 +4,35 @@ export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      // stage-60 §2 G — 반경·그림자를 토큰에 결선(기존 rounded·shadow 유틸이 클래스 무접촉으로 따른다).
+      borderRadius: {
+        sm: 'var(--radius-sm)',
+        DEFAULT: 'var(--radius-control)',
+        md: 'var(--radius-control)',
+        lg: 'var(--radius-card)',
+        xl: 'var(--radius-card)',
+        '2xl': 'var(--radius-card)',
+      },
+      boxShadow: {
+        sm: 'var(--shadow-card)',
+        DEFAULT: 'var(--shadow-card)',
+        card: 'var(--shadow-card)',
+        md: 'var(--shadow-overlay)',
+        lg: 'var(--shadow-overlay)',
+        xl: 'var(--shadow-overlay)',
+        overlay: 'var(--shadow-overlay)',
+      },
       colors: {
         bg: 'var(--bg)',
         surface: 'var(--surface)',
         'surface-raised': 'var(--surface-raised)',
+        'surface-overlay': 'var(--surface-overlay)',
         border: 'var(--border)',
+        'border-strong': 'var(--border-strong)',
+        'accent-hover': 'var(--accent-hover)',
+        cta: 'var(--cta)',
+        'on-cta': 'var(--on-cta)',
+        'cta-border': 'var(--cta-border)',
         primary: 'var(--text)',
         muted: 'var(--text-muted)',
         accent: 'var(--accent)',

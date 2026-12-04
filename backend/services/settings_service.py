@@ -61,10 +61,10 @@ _INK_HEX = {
 }
 # --bg/--surface/--text/--text-muted 토큰 기본값(styles/tokens.css :root/.dark) — 오버라이드가
 # 없는 항목의 대비 검증 기준(muted는 오버라이드 키 자체가 없어 항상 기본값을 쓴다).
-_DEFAULT_BG_HEX = {"light": "#f5f6f8", "dark": "#0f1115"}
-_DEFAULT_SURFACE_HEX = {"light": "#ffffff", "dark": "#17191f"}
-_DEFAULT_TEXT_HEX = {"light": "#14161a", "dark": "#e7e9ee"}
-_DEFAULT_MUTED_HEX = {"light": "#6b7280", "dark": "#9aa1ae"}
+_DEFAULT_BG_HEX = {"light": "#f3f4f1", "dark": "#12151c"}
+_DEFAULT_SURFACE_HEX = {"light": "#fdfdfb", "dark": "#1a1e27"}
+_DEFAULT_TEXT_HEX = {"light": "#17223b", "dark": "#e1e4ea"}
+_DEFAULT_MUTED_HEX = {"light": "#5d6678", "dark": "#a1a7b3"}
 
 # WCAG AA 본문 텍스트 기준(4.5:1) — 배경/서피스 위에 일반 크기 본문·UI 텍스트가 얹히므로
 # "큰 텍스트"(3:1) 완화 기준이 아니라 표준 본문 기준을 채택(stage-28 구현 실측 채택).
