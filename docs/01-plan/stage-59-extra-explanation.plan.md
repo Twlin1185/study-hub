@@ -72,7 +72,7 @@
 **신규 엔드포인트의 경계**: 상태 조회 응답은 완료 시 `explanation_extra` 본문을 싣는다 — 문서 상세와 같은 **관리 경로 응답**(§4.20 초안 응답 전례). 채점 전 우회는 **진입점 배치로 막는다**(§4.20 "진입점" 규정 상속): [추가 해설] 버튼은 **해설이 화면에 드러난 뒤에만**(채점 결과·뒤집은 뒷면·[정답·해설 보기] 펼침) 렌더 — 문제 풀이 중·시험 응시 중 화면에 진입점 0(구현·검토 확인 항목).
 `DocumentUpdate`·`DocumentCreate`(요청 스키마)에는 **가산 0** — PATCH로 쓸 수 없다(쓰기 = 잡 저장 · DELETE 2경로뿐).
 
-### E. 프롬프트 = "왜 → 원리 → 적용" 4부 규격 (결정 ⓔ · R7·R21)
+### E. 프롬프트 = "왜 → 원리 → 적용"을 **이어지는 서술형**으로 (결정 ⓔ · R7·R21 · **2026-12-04 개정 — 사용자 피드백**)
 
 - 코드 내 조립(`_build_explain_extra_prompt(document, choices)` 신설 — `_build_explain_prompt` 전례 · `prompts/` 파일 무접촉). 입력 = 문서의 `title`·`content`·`choices`·`answer`·**`explanation`(원 해설)**. `source_note`·원본 파일 대조 지시는 **넣지 않는다**(과업 = 기존 해설 풀어 쓰기 — 원본 재독 불요 · 입력 수 KB).
 - 원 해설을 프롬프트에 넣을 때 **서두의 마커 인용구 줄(`> [AI 생성 해설` 접두)은 제거**하고 넣는다(헬퍼 `_strip_explain_marker(text)` — 첫 줄이 `> [AI 생성 해설`로 시작하면 그 줄과 뒤따르는 빈 줄 제거).
@@ -94,13 +94,15 @@
 {마커 줄을 제거한 explanation}
 
 ## 추가 해설 작성 규격(explanation_extra 필드 — Markdown · 엄수)
-explanation_extra는 아래 네 부분을 이 순서로 쓴다. 각 부분은 굵은 라벨 한 줄로 시작한다(라벨 문구 고정).
-**단계별로 왜 그런가** — 풀이(또는 정답 판단)를 단계로 나누고, 단계마다 "무엇을 했는가"가 아니라 "왜 그렇게 해도 되는가"를 쓴다. 기존 해설이 한 줄로 넘어간 조작(이항·약분·공식 대입·용어 적용 등)을 하나도 건너뛰지 않는다. 예: "x+5=7에서 5를 넘기면 -5가 된다"가 아니라 "양변에서 똑같이 5를 빼도 등식은 유지되므로 x+5-5=7-5이고, 그래서 +5가 반대편에서 -5로 보인다".
-**쓰인 공식·개념과 원리** — 이 문제에 쓰인 공식·정의·규칙을 이름과 함께 적고, 그것이 왜 성립하는지(어디서 나오는지)를 쉬운 말로 설명한다. 외울 문장만 적지 않는다.
-**언제·어떻게 적용하나** — 이 공식·개념을 쓰는 상황의 신호(문제에 어떤 조건·표현이 보이면 쓰는지)와 적용 순서를 적고, 같은 원리를 쓰는 비슷한 상황을 1~2개 든다. 쓰면 안 되는 헷갈리기 쉬운 경우가 있으면 1개 덧붙인다.
-**한 줄 정리** — 다음에 비슷한 문제를 만났을 때 떠올릴 한 문장.
-수준: 이 과목을 처음 배우는 사람이 읽는다고 가정한다. 전문 용어는 처음 나올 때 한 구절로 풀어 쓴다. 수식은 한 줄에 한 단계씩 쓴다.
-분량: 전체 600~1,200자. 채우려고 같은 말을 반복하지 않는다. 계산·절차가 없는 암기형 문제는 첫 부분을 "정답이 그렇게 정해지는 이유"로 써도 되고 전체 400~800자로 한다.
+옆자리에서 과외 선생님이 말로 풀어 주듯, 처음부터 끝까지 자연스럽게 이어지는 글로 쓴다. 소제목·굵은 라벨·번호 목록·글머리표·"항목 — 설명" 꼴의 메모식 나열로 토막 내지 않는다.
+문단은 2~4개로 나누고, 앞 문단의 결론이 다음 문단의 출발점이 되도록 "그래서", "그런데", "이 말은 곧", "그러면"처럼 이어 주는 말로 문장과 문단을 연결한다. 문장은 "~합니다" 체의 설명하는 말투로 통일하고, 명사나 "~함", "~이다"로 끊어지는 요약체를 쓰지 않는다.
+글은 다음 흐름을 따른다. 순서만 지키고, 아래 흐름의 이름이나 번호를 글에 드러내지 않는다.
+먼저 풀이(또는 정답 판단)를 처음부터 따라가며 단계마다 "무엇을 했는가"가 아니라 "왜 그렇게 해도 되는가"를 설명한다. 기존 해설이 한 줄로 넘어간 조작(이항·약분·공식 대입·용어 적용 등)을 하나도 건너뛰지 않는다. 예: "x+5=7에서 5를 넘기면 -5가 된다"로 끝내지 않고 "등식은 양쪽 무게가 같은 저울과 같아서, 양쪽에서 똑같이 5를 덜어내도 균형이 그대로 유지됩니다. 그래서 x+5-5=7-5라고 쓸 수 있고, 왼쪽에는 x만 남아 x=2가 됩니다. 우리가 흔히 '+5를 넘기면 -5가 된다'고 말하는 것은 사실 이 과정을 줄여 부르는 말입니다."처럼 쓴다.
+이어서 방금 따라간 풀이에 쓰인 공식·정의·규칙의 이름을 밝히고, 그것이 왜 성립하는지(어디서 나오는지)를 그 풀이와 연결해 쉬운 말로 풀어 준다. 외울 문장만 던지지 않는다.
+그다음 이 원리를 언제 꺼내 쓰는지로 자연스럽게 넘어간다. 문제에 어떤 조건·표현이 보이면 쓰는지와 적용 순서를 말하고, 같은 원리가 통하는 비슷한 상황을 1~2개 덧붙인다. 헷갈려서 잘못 쓰기 쉬운 경우가 있으면 하나 짚어 준다.
+마지막 문장은 다음에 비슷한 문제를 만났을 때 떠올릴 한마디로 맺는다.
+수준: 이 과목을 처음 배우는 사람이 읽는다고 가정한다. 전문 용어는 처음 나올 때 한 구절로 풀어 쓴다. 수식은 문장 사이에 한 줄에 한 단계씩 넣고, 수식 앞뒤 문장으로 그 단계의 이유를 이어 준다.
+분량: 전체 600~1,200자. 채우려고 같은 말을 반복하지 않는다. 계산·절차가 없는 암기형 문제는 풀이 대신 "정답이 그렇게 정해지는 이유"부터 풀어 가도 되고 전체 400~800자로 한다.
 창작 금지: 교과서·표준 정의 수준의 사실만 쓴다. 확신할 수 없는 내용은 추측하지 말고 "근거 부족 — 원본 확인 필요"라고만 적는다. 문제·기존 해설에 없는 수치·출처·실제 사례(사건·통계·법 조문 번호 등)를 만들어 넣지 않는다. 비슷한 상황의 예는 원리를 보여 주는 단순한 가상 예로만 든다.
 기존 해설·정답이 틀렸다고 판단되면 고쳐 쓰지 말고 첫 줄에 "기존 해설 확인 필요 — (이유 한 줄)"만 적은 뒤 기존 정답 기준으로 설명한다.
 형식 제한: 이미지·임베드(![[ ]])·링크를 새로 넣지 않는다. 기존 해설의 "> [AI 생성 해설" 인용구 줄은 옮겨 적지 않는다.
@@ -117,7 +119,7 @@ explanation_extra는 아래 네 부분을 이 순서로 쓴다. 각 부분은 �
 |---|---|---|
 | ⓑ 사용자가 "어디가 이해 안 되는지" 자유 입력 | 질문 기반 맞춤 | 입력 UI·프롬프트 인젝션면 추가 · 원문 요구는 1탭 요청 — 실수요 회신 시 후속 FB |
 | ⓒ 깊이 3단 선택 | 쉬움/보통/깊게 | FB-35 ⓑ(자동 등급) 영역 — 잔류분 |
-| ⓓ 라벨 없는 자유 서술 | 형식 자유 | 표본 검증(DoD 6) 기준이 사라짐 — 회신 시 교체 가능 |
+| ⓓ 굵은 라벨 4부(종전 확정안 — `**단계별로 왜 그런가**` 등 라벨로 시작하는 4토막) | 표본 검증 기준이 명확 | **기각(2026-12-04 사용자 피드백 "자연스럽게 문장으로 연결되어야지")** — 라벨·줄표 메모식 나열은 읽는 글이 아니라 요약 메모가 된다 |
 
 ### F. 대상 = `explanation`이 비어 있지 않은 문서(타입 무관) (결정 ⓔ 후단 · ⓕ)
 
@@ -232,7 +234,7 @@ explanation_extra는 아래 네 부분을 이 순서로 쓴다. 각 부분은 �
 - [x] B-6 (규약 I·C·F) `services/convert_service.py` — `start_explain_extra_job` · `_do_explain_extra_job` · `get_explain_extra_job` · `delete_explanation_extra` · `_process_job`에 `elif job["kind"] == "explain_extra"`(explain `else` 앞) · `_job_ref` 튜플에 `"explain_extra"` · 오류 안내 분기 1개. 에러 = `ValidationAppError(detail={"reason": "explanation_required"})` · `ConflictError(detail={"reason": "extra_exists"})` · `ConflictError(detail={"reason": "job_active", "job_id": …})`.
 - [x] B-7 (규약 I) `schemas/explain.py`에 `ExplanationExtraRequest{engine: EngineChoice = "auto", model: Optional[str] = None, overwrite: bool = False}` · `ExplanationExtraJobStatus{job_id, status: Literal["running","done","error","cancelled"], explanation_extra: Optional[str] = None, error, error_info, progress}`(시작 응답은 기존 `ExplainJobStart` 재사용) + `routers/documents.py` explain 블록 아래 3라우트: `POST /{document_id}/explanation-extra`(202) · `GET /{document_id}/explanation-extra/{job_id}` · `DELETE /{document_id}/explanation-extra`(204). 잡 kind가 Literal로 선언된 곳(`schemas/llm.py` 등)이 있으면 `'explain_extra'` 추가.
 - [x] B-8 (규약 G·H) `services/trash_service.py` `collect_referenced_filenames`의 documents select에 `models.Document.explanation_extra` 추가 · `convert_service.apply_regenerate_job`에서 `document.explanation = …` 다음 줄에 `document.explanation_extra = None`.
-- [x] B-9 테스트(LLM 0) — `tests/test_explanation_extra.py` 신설: ⓐ 프롬프트에 4라벨("단계별로 왜 그런가"·"쓰인 공식·개념과 원리"·"언제·어떻게 적용하나"·"한 줄 정리")·"600~1,200자"·"창작 금지"·"기존 해설 확인 필요"·출력 형식 줄 `{"explanation_extra": "..."}` 포함 ⓑ 원 해설의 `> [AI 생성 해설` 마커 줄이 프롬프트에 없음 ⓒ 정규화 — 비 dict·빈 값 = 예외 ⓓ start: 해설 없음 = 422 `explanation_required` · 이미 있음 + overwrite 없음 = 409 `extra_exists` · 같은 문서 진행 중 잡 = 409 `job_active`(+`job_id`) · concept 타입 + 해설 있음 = 통과 ⓔ `_run_text_prompt`를 monkeypatch한 `_do_explain_extra_job` → DB에 `> [AI 추가 해설] ` 접두 + 본문 저장 · `explanation`·`answer`·블록 3컬럼 무변 ⓕ overwrite=True = 교체 · 저장 시점에 값이 생겼고 overwrite=False = 저장 안 함 + 예외 ⓖ 취소 플래그가 선 잡 = 저장 0 ⓗ DELETE 멱등(없어도 통과) ⓘ 응답 가산: `AttemptResult`·`DocumentDetail`·`ExamResultItem`·응용 결과 항목에 값 · `SrsCardOut`은 flashcard만(문제 타입 null) ⓙ **유출 단언**: 퀴즈 세션 문항 스키마·`EmbedResolveItem.model_fields`·잡 목록 항목에 `explanation_extra` 키 없음 ⓚ `apply_regenerate_job` 후 `explanation_extra is None` ⓛ `collect_referenced_filenames`가 `explanation_extra` 안의 `/images/<name>`을 참조로 잡음. 기존 `tests/test_answer_key_explain.py`·`test_job_center.py`·`test_explanation_spec.py`·`test_engine_controls.py` 무회귀(B-4 리팩터 검증) — 시작 진입점 전수 테스트(`test_job_center.py:521~527`·`test_engine_controls.py:451~457` 표)에 `explain_extra` 1행 추가.
+- [x] B-9 테스트(LLM 0) — `tests/test_explanation_extra.py` 신설: ⓐ 프롬프트에 서술형 규격 문구("자연스럽게 이어지는 글로 쓴다"·"소제목·굵은 라벨·번호 목록·글머리표" 금지·"이어 주는 말로 문장과 문단을 연결한다"·흐름 4구)·"600~1,200자"(2026-12-04 규약 E 개정 반영)·"창작 금지"·"기존 해설 확인 필요"·출력 형식 줄 `{"explanation_extra": "..."}` 포함 ⓑ 원 해설의 `> [AI 생성 해설` 마커 줄이 프롬프트에 없음 ⓒ 정규화 — 비 dict·빈 값 = 예외 ⓓ start: 해설 없음 = 422 `explanation_required` · 이미 있음 + overwrite 없음 = 409 `extra_exists` · 같은 문서 진행 중 잡 = 409 `job_active`(+`job_id`) · concept 타입 + 해설 있음 = 통과 ⓔ `_run_text_prompt`를 monkeypatch한 `_do_explain_extra_job` → DB에 `> [AI 추가 해설] ` 접두 + 본문 저장 · `explanation`·`answer`·블록 3컬럼 무변 ⓕ overwrite=True = 교체 · 저장 시점에 값이 생겼고 overwrite=False = 저장 안 함 + 예외 ⓖ 취소 플래그가 선 잡 = 저장 0 ⓗ DELETE 멱등(없어도 통과) ⓘ 응답 가산: `AttemptResult`·`DocumentDetail`·`ExamResultItem`·응용 결과 항목에 값 · `SrsCardOut`은 flashcard만(문제 타입 null) ⓙ **유출 단언**: 퀴즈 세션 문항 스키마·`EmbedResolveItem.model_fields`·잡 목록 항목에 `explanation_extra` 키 없음 ⓚ `apply_regenerate_job` 후 `explanation_extra is None` ⓛ `collect_referenced_filenames`가 `explanation_extra` 안의 `/images/<name>`을 참조로 잡음. 기존 `tests/test_answer_key_explain.py`·`test_job_center.py`·`test_explanation_spec.py`·`test_engine_controls.py` 무회귀(B-4 리팩터 검증) — 시작 진입점 전수 테스트(`test_job_center.py:521~527`·`test_engine_controls.py:451~457` 표)에 `explain_extra` 1행 추가.
 
 **F. 프론트 (`frontend/src/`)**
 - [x] F-1 `api/types.ts` — `DocumentDetail`·`AttemptResponse`·`ExamResultItem`·`SrsQueueItem`에 `explanation_extra?: string | null` · `LlmJobKind`에 `'explain_extra'` · `ExplanationExtraJobResponse` 타입. `utils/jobRoutes.ts`에 `explain_extra` 1행(규약 I). `LlmJobKind`를 키로 쓰는 전수 `Record`가 있으면 `tsc`가 알려 주는 곳에 라벨 추가("추가 해설").
@@ -276,7 +278,7 @@ explanation_extra는 아래 네 부분을 이 순서로 쓴다. 각 부분은 �
 5. API 스모크 V-2 ⓐ~ⓔ + 브라우저 V-3 ⓐ~ⓗ 통과(LLM 실호출 0 · 임시 서버 종료 + 리스너 부재 확인) · 문서 묶음 D-1~D-5.
 
 **사용자 확인(게이트 본체):**
-6. **추가 해설 표본 5문항 실생성**(계산·절차형 2문항 이상 포함) — 기준 4: ⓐ 원 해설이 건너뛴 "왜"를 실제로 설명한다(원 해설 되풀이 아님) ⓑ 쓰인 공식·개념의 원리와 적용 상황이 들어 있다 ⓒ 창작 의심(없는 수치·출처·틀린 원리) 0 ⓓ 분량·난이도가 읽을 만하다. **부적합 1건 이하 회신 = 통과** · 2건 이상 = 규약 E 문구 보정 후 재표본(발행 보류). 굵은 라벨 4부 형식 유지 여부(규약 E 대안 ⓓ) 회신.
+6. **추가 해설 표본 5문항 실생성**(계산·절차형 2문항 이상 포함) — 기준 4: ⓐ 원 해설이 건너뛴 "왜"를 실제로 설명한다(원 해설 되풀이 아님) ⓑ 쓰인 공식·개념의 원리와 적용 상황이 들어 있다 ⓒ 창작 의심(없는 수치·출처·틀린 원리) 0 ⓓ 분량·난이도가 읽을 만하다. **부적합 1건 이하 회신 = 통과** · 2건 이상 = 규약 E 문구 보정 후 재표본(발행 보류). ⓔ **끊기지 않고 자연스럽게 이어지는 설명 글**이다(라벨·목록 토막 0 — 2026-12-04 규약 E 개정 기준).
 7. **실사용** — ⓐ 퀴즈·복습 중 [추가 해설] 요청 → 다음 문제로 넘어갔다 돌아오거나 다음 날 다시 풀었을 때 그 해설에 추가 해설이 계속 보인다 ⓑ 매번 뜨는 확인 모달이 번거로운지(**규약 J 대안 ⓒ 채택 여부 회신**) ⓒ 기본 펼침이 화면을 과하게 차지하는지(접힘 기본으로 바꿀지 회신) ⓓ [다시 생성]·[삭제]·재생성 [교체] 시 삭제가 기대대로 ⓔ 노트 임베드 카드 제외가 불편한지(요구 원문 "노트" — §4 · 해설을 표시하지 않는 표면이라 제외했음) ⓕ **폰 실기기** — 버튼 터치·모달·뒤집기 카드 뒷면 스크롤·오조작 0 · **치명 결함 0 회신** = 발행 게이트.
 
 **게이트**: 1~5 전건 + 6 통과 + 7 치명 0 → 발행(§6 ①). **착수 게이트: 없음**(사용자 확정 대기 0 — 권고안 확정 · 이견 시 해당 규약만 교체).
