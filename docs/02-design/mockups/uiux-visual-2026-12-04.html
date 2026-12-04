@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study Hub 비주얼 시안 3종</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Pretendard','Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',system-ui,sans-serif;background:#e9eaec;color:#1a1a1a;line-height:1.5}
+.top{position:sticky;top:0;z-index:5;display:flex;gap:16px;align-items:center;padding:12px 24px;background:#fff;border-bottom:1px solid #d5d7db}
+.top h1{font-size:16px;margin:0;flex:1}
+.top button{font:inherit;font-size:14px;padding:6px 14px;border:1px solid #b9bcc2;background:#fff;border-radius:6px;cursor:pointer}
+.top button[aria-pressed=true]{background:#1a1a1a;color:#fff;border-color:#1a1a1a}
+.dir{padding:32px 24px 48px;max-width:1560px;margin:0 auto}
+.dir>h2{font-size:22px;margin:0 0 4px}
+.dir>p{margin:0 0 16px;max-width:70ch;color:#444;font-size:14px}
+.row{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+.swatches{display:flex;gap:6px;margin:0 0 16px}
+.swatches span{width:56px;height:28px;border-radius:4px;border:1px solid rgba(0,0,0,.15);font-size:10px;display:flex;align-items:flex-end;padding:2px 4px}
+
+/* ---------- 공통 프레임 ---------- */
+.frame{background:var(--bg);color:var(--text);border:1px solid #b9bcc2;overflow:hidden;font-family:var(--font);font-size:15px}
+.pc{width:1040px;height:660px;display:flex;border-radius:10px}
+.ph{width:340px;height:660px;display:flex;flex-direction:column;border-radius:28px;border-width:6px;border-color:#2a2a2a}
+.side{width:196px;flex-shrink:0;background:var(--side);border-right:1px solid var(--line);padding:16px 10px;display:flex;flex-direction:column;gap:2px}
+.brand{font-weight:800;font-size:17px;padding:4px 10px 14px;letter-spacing:-.02em;color:var(--brand)}
+.grp{font-size:12px;color:var(--muted);padding:12px 10px 4px}
+.nav{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-s);color:var(--muted);font-size:14.5px}
+.nav svg,.tab svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.nav.on{color:var(--nav-on-text);background:var(--nav-on-bg);font-weight:650}
+.main{flex:1;min-width:0;padding:24px 28px;overflow:hidden}
+.main h3{font-size:24px;margin:0 0 2px;letter-spacing:-.02em;font-weight:var(--h-w);font-family:var(--font-h)}
+.sub{color:var(--muted);font-size:14px;margin:0 0 18px}
+.grid{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
+.card{background:var(--surface);border:var(--card-b);border-radius:var(--r);box-shadow:var(--shadow);padding:16px}
+.card h4{margin:0 0 10px;font-size:14px;font-weight:650;color:var(--h4)}
+.btn{font:inherit;font-size:14.5px;font-weight:650;border:0;border-radius:var(--r-s);padding:10px 16px;min-height:42px;background:var(--accent);color:var(--on-accent);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line-strong)}
+.btn.big{width:100%;min-height:48px;font-size:15.5px}
+.today{background:var(--today-bg);color:var(--today-text);border:var(--today-b)}
+.today h4{color:inherit;opacity:.8}
+.today .n{font-size:30px;font-weight:800;letter-spacing:-.03em;font-family:var(--font-h)}
+.today .n small{font-size:14px;font-weight:500;opacity:.8;margin-left:6px}
+.today .btn{background:var(--today-btn);color:var(--today-btn-text);margin-top:12px}
+.cont{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.cont:first-of-type{border-top:0;padding-top:0}
+.cont b{font-weight:600;font-size:14.5px;display:block}
+.cont span{font-size:12.5px;color:var(--muted)}
+.bar{height:6px;background:var(--track);border-radius:99px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.heat{display:grid;grid-template-columns:repeat(20,1fr);gap:3px}
+.heat i{aspect-ratio:1;border-radius:var(--r-heat);background:var(--track)}
+.heat i.h1{background:var(--heat1)}.heat i.h2{background:var(--heat2)}.heat i.h3{background:var(--accent)}
+.weak{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.weak:first-of-type{border-top:0}
+.weak em{font-style:normal;color:var(--wrong);font-weight:700;font-size:13px;margin-left:auto;white-space:nowrap}
+
+/* ---------- 폰: 풀이 화면 ---------- */
+.phead{display:flex;align-items:center;gap:10px;padding:12px 16px 8px;font-size:13.5px;color:var(--muted)}
+.phead .bar{flex:1;margin:0}
+.pbody{flex:1;padding:8px 16px;overflow:hidden}
+.q{font-size:16.5px;line-height:1.65;margin:8px 0 14px;font-family:var(--font-q);font-weight:var(--q-w)}
+.q small{display:block;font-family:var(--font);font-size:12.5px;color:var(--muted);font-weight:400;margin-bottom:4px}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;margin-bottom:8px;border:var(--opt-b);border-radius:var(--r-s);background:var(--surface);font-size:14.5px;min-height:46px}
+.opt .no{width:24px;height:24px;flex-shrink:0;border-radius:var(--no-r);border:1.5px solid var(--line-strong);display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:650}
+.opt.ok{border-color:var(--correct);background:var(--correct-soft)}
+.opt.ok .no{background:var(--correct);border-color:var(--correct);color:#fff}
+.opt.bad{border-color:var(--wrong);background:var(--wrong-soft)}
+.opt.bad .no{background:var(--wrong);border-color:var(--wrong);color:#fff}
+.fb{border-left:3px solid var(--wrong);padding:2px 0 2px 12px;margin:12px 0;font-size:13.5px}
+.fb b{color:var(--wrong);display:block;font-size:14.5px}
+.pfoot{padding:8px 16px 10px}
+.tabs{display:flex;border-top:1px solid var(--line);background:var(--side);padding:6px 4px 10px}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11.5px;color:var(--muted);padding:5px 0;border-radius:var(--r-s)}
+.tab.on{color:var(--tab-on);font-weight:700}
+
+/* ---------- A. 시험지 ---------- */
+.A{--font:'Pretendard','Malgun Gothic','Apple SD Gothic Neo',sans-serif;--font-h:var(--font);--font-q:'Noto Serif KR','Batang','바탕','AppleMyungjo',serif;--q-w:500;--h-w:800;
+ --bg:#f3f4f1;--side:#fbfbf9;--surface:#fdfdfb;--text:#17223b;--muted:#5d6678;--line:#dcdfd8;--line-strong:#9aa3b5;--brand:#17223b;
+ --accent:#1f3a8a;--on-accent:#fff;--nav-on-bg:transparent;--nav-on-text:#1f3a8a;--tab-on:#1f3a8a;--h4:#17223b;
+ --r:3px;--r-s:3px;--r-heat:1px;--no-r:50%;--shadow:none;--card-b:1px solid #c9cec6;--opt-b:1px solid #c9cec6;
+ --track:#e3e6df;--heat1:#c3cdea;--heat2:#7f93d1;--correct:#1f7a4d;--correct-soft:#eaf4ee;--wrong:#cf2e2e;--wrong-soft:#fbeeee;
+ --today-bg:#fdfdfb;--today-text:#17223b;--today-b:2px solid #17223b;--today-btn:#1f3a8a;--today-btn-text:#fff}
+.A .nav.on{box-shadow:inset 3px 0 0 #1f3a8a;border-radius:0}
+.A .card h4{border-bottom:1px solid var(--line);padding-bottom:8px}
+.A .opt.bad .no{background:transparent;color:var(--wrong);position:relative}
+.A .opt.bad .no::after{content:'';position:absolute;inset:-3px;border-top:2px solid var(--wrong);transform:rotate(-45deg) translateY(13px)}
+.A.dark{--bg:#12161f;--side:#161b26;--surface:#1a2030;--text:#e6e9f0;--muted:#98a2b6;--line:#2a3244;--line-strong:#56617a;--brand:#e6e9f0;
+ --accent:#8ea6f0;--on-accent:#101522;--nav-on-text:#a9bcf5;--tab-on:#a9bcf5;--h4:#e6e9f0;--card-b:1px solid #2f384c;--opt-b:1px solid #2f384c;
+ --track:#252c3c;--heat1:#2c3b6b;--heat2:#4e66b3;--correct:#4cc38a;--correct-soft:#16291f;--wrong:#f0716e;--wrong-soft:#2e1a1c;
+ --today-bg:#1a2030;--today-text:#e6e9f0;--today-b:2px solid #8ea6f0;--today-btn:#8ea6f0;--today-btn-text:#101522}
+
+/* ---------- B. 형광펜 ---------- */
+.B{--font:'Pretendard','Malgun Gothic','Apple SD Gothic Neo',sans-serif;--font-h:var(--font);--font-q:var(--font);--q-w:600;--h-w:850;
+ --bg:#ffffff;--side:#ffffff;--surface:#ffffff;--text:#101010;--muted:#666;--line:#e6e6e6;--line-strong:#101010;--brand:#101010;
+ --accent:#101010;--on-accent:#fff;--nav-on-bg:#e4ff5c;--nav-on-text:#101010;--tab-on:#101010;--h4:#101010;
+ --r:14px;--r-s:10px;--r-heat:4px;--no-r:8px;--shadow:none;--card-b:1.5px solid #101010;--opt-b:1.5px solid #d0d0d0;
+ --track:#eee;--heat1:#eef9b0;--heat2:#d6f04a;--correct:#0a8f4f;--correct-soft:#e3f9ec;--wrong:#e5342b;--wrong-soft:#ffe9e7;
+ --today-bg:#e4ff5c;--today-text:#101010;--today-b:1.5px solid #101010;--today-btn:#101010;--today-btn-text:#fff}
+.B .heat i.h3{background:#101010}
+.B .main h3{background:linear-gradient(transparent 58%,#e4ff5c 58%);display:inline-block;padding:0 4px;margin-left:-4px}
+.B .tab.on svg{background:#e4ff5c;border-radius:8px;padding:3px;width:28px;height:25px}
+.B .bar i{background:#101010}
+.B.dark{--bg:#111;--side:#111;--surface:#191919;--text:#f4f4f4;--muted:#a3a3a3;--line:#2c2c2c;--line-strong:#f4f4f4;--brand:#f4f4f4;
+ --accent:#e4ff5c;--on-accent:#111;--nav-on-bg:#e4ff5c;--nav-on-text:#111;--tab-on:#e4ff5c;--h4:#f4f4f4;--card-b:1.5px solid #3a3a3a;--opt-b:1.5px solid #3a3a3a;
+ --track:#2a2a2a;--heat1:#4d5620;--heat2:#98aa3c;--correct:#43d68a;--correct-soft:#12281c;--wrong:#ff6b61;--wrong-soft:#331614;
+ --today-btn:#111;--today-btn-text:#fff}
+.B.dark .main h3{background:linear-gradient(transparent 58%,#5a6621 58%)}
+.B.dark .heat i.h3,.B.dark .bar i{background:#e4ff5c}
+.B.dark .tab.on svg{color:#111}
+
+/* ---------- C. 독서실 ---------- */
+.C{--font:'Pretendard','Malgun Gothic','Apple SD Gothic Neo',sans-serif;--font-h:var(--font);--font-q:var(--font);--q-w:500;--h-w:700;
+ --bg:#eef0ec;--side:#e6e9e3;--surface:#fafbf8;--text:#1d2a26;--muted:#5f6f69;--line:#d5dad2;--line-strong:#9aa8a1;--brand:#1f4d43;
+ --accent:#1f4d43;--on-accent:#fff;--nav-on-bg:#fafbf8;--nav-on-text:#1f4d43;--tab-on:#1f4d43;--h4:#5f6f69;
+ --r:18px;--r-s:12px;--r-heat:50%;--no-r:50%;--shadow:0 1px 0 #cfd5cc,0 8px 20px -14px rgba(31,77,67,.45);--card-b:0;--opt-b:1px solid transparent;
+ --track:#dfe4dc;--heat1:#bcd6c8;--heat2:#6fa58f;--correct:#1f7a5a;--correct-soft:#e2f1ea;--wrong:#b8442f;--wrong-soft:#f7e8e3;
+ --today-bg:#1f4d43;--today-text:#f3f6f1;--today-b:0;--today-btn:#f2c14e;--today-btn-text:#2a2205}
+.C .opt{box-shadow:0 1px 0 #cfd5cc}
+.C .card h4{font-weight:600}
+.C.dark{--bg:#141a18;--side:#111715;--surface:#1c2421;--text:#e4ebe6;--muted:#93a39c;--line:#2a3531;--line-strong:#55665f;--brand:#f2c14e;
+ --accent:#f2c14e;--on-accent:#2a2205;--nav-on-bg:#1c2421;--nav-on-text:#f2c14e;--tab-on:#f2c14e;--h4:#93a39c;
+ --shadow:0 1px 0 #0c100f;--track:#26302c;--heat1:#2f4a40;--heat2:#4f8872;--correct:#5cc79d;--correct-soft:#16291f;--wrong:#e8836f;--wrong-soft:#2f1c18;
+ --today-bg:#22302b;--today-text:#e4ebe6}
+.C.dark .opt{box-shadow:none}
+.C.dark .heat i.h3{background:#8fd1b5}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Study Hub 비주얼 시안 3종 — 홈(PC)과 풀이 화면(모바일)</h1>
+  <button id="l" aria-pressed="true">라이트</button>
+  <button id="d" aria-pressed="false">다크</button>
+</div>
+<div id="root"></div>
+
+<script>
+const I={
+ home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
+ book:'<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 19V5"/><path d="M9 7h6"/>',
+ quiz:'<path d="M5 3h14v18H5z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+ repeat:'<path d="M4 12a8 8 0 0114-5l2-2v6h-6"/><path d="M20 12a8 8 0 01-14 5l-2 2v-6h6"/>',
+ wrong:'<path d="M6 3h12v18l-6-4-6 4z"/><path d="M10 8l4 4M14 8l-4 4"/>',
+ folder:'<path d="M3 6h7l2 3h9v10H3z"/>',
+ inbox:'<path d="M12 3v10M8 9l4 4 4-4"/><path d="M4 15v5h16v-5"/>',
+ note:'<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'};
+const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const nav=(n,t,on)=>`<div class="nav${on?' on':''}">${ic(n)}${t}</div>`;
+const heat=()=>{let s='';const p=[0,0,1,0,0,2,0,0,0,3,1,0,0,0,2,0,1,0,0,3,0,0,0,1,0,2,3,0,0,0,1,0,0,0,0,2,0,0,1,0,0,3,0,0,0,0,1,2,0,0,0,0,3,0,1,0,0,0,2,0,0,1,0,0,0,3,2,0,0,0,1,0,0,0,2,0,3,1,0,0,0,0,1,0,2,0,0,3,0,0,1,0,0,2,0,0,0,1,3,2];
+ for(const v of p)s+=`<i class="${v?'h'+v:''}"></i>`;return s};
+const pc=`<div class="frame pc">
+ <div class="side">
+  <div class="brand">Study Hub</div>
+  ${nav('home','홈',1)}${nav('book','커리큘럼')}${nav('quiz','퀴즈')}${nav('repeat','복습')}${nav('wrong','오답노트')}
+  <div class="grp">자료</div>
+  ${nav('folder','탐색')}${nav('inbox','반입')}${nav('note','노트')}
+  <div style="margin-top:auto"></div>${nav('gear','설정')}
+ </div>
+ <div class="main">
+  <h3>오늘 공부</h3>
+  <p class="sub">품질경영기사 필기까지 87일 남았습니다.</p>
+  <div class="grid">
+   <div style="display:grid;gap:16px;align-content:start">
+    <div class="card today">
+     <h4>오늘 복습할 문제</h4>
+     <div class="n">3<small>문제, 약 4분</small></div>
+     <button class="btn big">복습 시작</button>
+    </div>
+    <div class="card">
+     <h4>이어서 풀기</h4>
+     <div class="cont"><div style="flex:1"><b>2020년 4회 기출</b><span>100문제 중 5문제 풀었습니다</span><div class="bar"><i style="width:5%"></i></div></div><button class="btn ghost">이어서</button></div>
+     <div class="cont"><div style="flex:1"><b>실험계획법</b><span>40문제 중 12문제 풀었습니다</span><div class="bar"><i style="width:30%"></i></div></div><button class="btn ghost">이어서</button></div>
+    </div>
+   </div>
+   <div style="display:grid;gap:16px;align-content:start">
+    <div class="card"><h4>최근 20주 학습</h4><div class="heat">${heat()}</div></div>
+    <div class="card"><h4>자주 틀리는 문제</h4>
+     <div class="weak">분할법<em>4번 모두 오답</em></div>
+     <div class="weak">교락법의 특징<em>6번 중 3번 오답</em></div>
+     <div class="weak">병렬 평균수명<em>4번 중 2번 오답</em></div>
+    </div>
+   </div>
+  </div>
+ </div>
+</div>`;
+const ph=`<div class="frame ph">
+ <div class="phead"><span>닫기</span><div class="bar"><i style="width:20%"></i></div><span>3 / 15</span></div>
+ <div class="pbody">
+  <div class="q"><small>2020년 4회 3번</small>품질보증의 의의로 가장 적합한 것은?</div>
+  <div class="opt bad"><span class="no">1</span>품질이 규격한계에 있는지 조사하는 것이다.</div>
+  <div class="opt"><span class="no">2</span>품질특성을 조사하여 합·부 판정을 내리는 것이다.</div>
+  <div class="opt ok"><span class="no">3</span>품질이 고객의 요구수준에 있음을 보증하는 것이다.</div>
+  <div class="opt"><span class="no">4</span>검사를 중심으로 안정된 품질을 확보하는 것이다.</div>
+  <div class="fb"><b>틀렸습니다. 정답은 3번입니다.</b>규격 내 검사를 넘어, 고객이 요구하는 수준을 만족함을 확신시키는 활동입니다.</div>
+ </div>
+ <div class="pfoot"><button class="btn big">다음 문제</button></div>
+ <div class="tabs">
+  <div class="tab">${ic('home')}홈</div><div class="tab">${ic('book')}커리큘럼</div><div class="tab on">${ic('quiz')}퀴즈</div><div class="tab">${ic('repeat')}복습</div><div class="tab">${ic('wrong')}오답노트</div>
+ </div>
+</div>`;
+const dirs=[
+ ['A','A. 시험지','실제 시험지와 OMR 답안지에서 가져왔습니다. 문제 본문은 명조, 화면 글자는 고딕입니다. 잉크 남색 한 가지만 쓰고 빨강은 채점에만 씁니다. 모서리는 거의 각지고 그림자가 없어 화면이 조용합니다. 오래 풀어도 눈이 덜 피곤한 쪽입니다.',['#f3f4f1','#fdfdfb','#17223b','#1f3a8a','#cf2e2e']],
+ ['B','B. 형광펜','흰 종이에 검은 글씨, 그 위에 형광펜 한 줄입니다. 형광 연두는 "지금 여기"와 "오늘 할 일"에만 칠합니다. 굵은 제목과 검은 테두리로 버튼이 또렷합니다. 세 안 중 가장 활기차고 대비가 강합니다.',['#ffffff','#101010','#e4ff5c','#0a8f4f','#e5342b']],
+ ['C','C. 독서실','칸막이 책상의 짙은 녹색과 스탠드 불빛에서 가져왔습니다. 큰 둥근 모서리와 옅은 그림자로 부드럽고, 주 행동 하나만 스탠드 노랑으로 켭니다. 다크 모드가 가장 잘 어울리는 안입니다.',['#eef0ec','#fafbf8','#1d2a26','#1f4d43','#f2c14e']]];
+document.getElementById('root').innerHTML=dirs.map(([k,t,p,sw])=>`<section class="dir"><h2>${t}</h2><p>${p}</p>
+ <div class="swatches">${sw.map(c=>`<span style="background:${c}"></span>`).join('')}</div>
+ <div class="row ${k}" data-k="${k}">${pc}${ph}</div></section>`).join('');
+// 테마 클래스는 프레임에 직접 건다
+document.querySelectorAll('.row').forEach(r=>{const k=r.dataset.k;r.classList.remove(k);r.querySelectorAll('.frame').forEach(f=>f.classList.add(k))});
+const set=d=>{document.querySelectorAll('.frame').forEach(f=>f.classList.toggle('dark',d));
+ document.getElementById('l').setAttribute('aria-pressed',!d);document.getElementById('d').setAttribute('aria-pressed',d)};
+document.getElementById('l').onclick=()=>set(false);document.getElementById('d').onclick=()=>set(true);
+</script>
+</body>
+</html>
