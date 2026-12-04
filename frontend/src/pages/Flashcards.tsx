@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import MarkdownView from '../components/MarkdownView'
+import ExplanationBlock from '../components/ExplanationBlock'
 import FlipCard from '../components/FlipCard'
 import ProgressBar from '../components/ProgressBar'
 import { useSrsToday } from '../api/srs'
@@ -60,6 +61,7 @@ export default function FlashcardsPage() {
           content: it.content,
           answer: it.answer,
           explanation: it.explanation,
+          explanation_extra: it.explanation_extra,
         }))
 
   const status = useFlashcardSessionStore((s) => s.status)
@@ -147,6 +149,7 @@ function FlashcardSession() {
   const content = card?.embedded ? card.content : docQuery.data?.content
   const answer = card?.embedded ? card.answer : docQuery.data?.answer
   const explanation = card?.embedded ? card.explanation : docQuery.data?.explanation
+  const explanationExtra = card?.embedded ? card.explanation_extra : docQuery.data?.explanation_extra
   const cardLoading = needsFetch && docQuery.isLoading
   // S28(F53 ①·⑤, 설계 §4.26) — embedded 큐 항목(SRS 큐가 콘텐츠를 직접 실어줌)은 documents 조회
   // 자체를 하지 않으므로 style도 알 수 없다(전역 상속). 범위 경로만 문서 지정 스타일을 적용한다.
@@ -188,6 +191,8 @@ function FlashcardSession() {
   useEffect(() => {
     if (status !== 'active') return
     function onKey(e: KeyboardEvent) {
+      // S59 규약 L — 모달(추가 해설 확인·삭제 등)이 열려 있으면 뒤집기·판정 단축키 무시.
+      if (document.querySelector('[role="dialog"]')) return
       if (e.key === ' ' || e.code === 'Space') {
         e.preventDefault()
         flip()
@@ -275,7 +280,19 @@ function FlashcardSession() {
             {formatAnswer(answer)}
           </p>
         )}
-        <MarkdownView content={explanation ?? content ?? '내용 없음'} scale={docScale} />
+        {/* S59(§5.3 [S59]) — 해설이 표시될 때만 공용 블록(라벨 없음). 해설 없으면 본문 폴백 종전 그대로.
+            영역 안 제스처는 패널이 카드(뒤집기·스와이프)로 전파하지 않는다. */}
+        {(explanation ?? '').trim() !== '' ? (
+          <ExplanationBlock
+            documentId={card.document_id}
+            explanation={explanation}
+            explanationExtra={explanationExtra}
+            scale={docScale}
+            showLabel={false}
+          />
+        ) : (
+          <MarkdownView content={explanation ?? content ?? '내용 없음'} scale={docScale} />
+        )}
       </div>
       <p className="mt-3 text-center text-xs text-muted">← 모른다 · 안다 →</p>
     </>

@@ -138,6 +138,8 @@ export interface DocumentDetail {
   choices: string[] | null
   answer: string | null
   explanation: string | null
+  // stage-59(api §4.35 ②) — 추가 해설(마커 1줄 포함 Markdown). null = 없음. 응답 전용(PATCH 불가).
+  explanation_extra?: string | null
   difficulty: number | null
   source_id: number | null
   source_detail: string | null
@@ -432,6 +434,8 @@ export interface AttemptResponse {
   is_correct: boolean
   answer: string
   explanation: string | null
+  // stage-59(api §4.35 ②) — 제출 이후 응답에만(해설과 같은 경계).
+  explanation_extra?: string | null
   review_note_id: number | null
   srs: AttemptSrs | null
 }
@@ -513,6 +517,8 @@ export interface ExamResultItem {
   // 백엔드 스키마상 Optional — 정상 흐름에선 항상 채워지지만 방어적으로 null 허용.
   answer: string | null
   explanation: string | null
+  // stage-59(api §4.35 ②) — 실전·응용 모의고사 제출 결과 공용.
+  explanation_extra?: string | null
   review_note_id: number | null
   // S19(§4.21) — applied-exam/submit 응답에서만 채워진다(일반 exam/submit엔 없음, undefined).
   // document_relations 'derived_from'에서 파생된 근거 문서 목록 — 사후 검토(R22 ②)의 핵심.
@@ -669,6 +675,8 @@ export interface SrsQueueItem {
   has_review_note: boolean
   answer: string | null
   explanation: string | null
+  // stage-59(api §4.35 ②) — explanation과 같은 조건(flashcard 타입만 · 그 외 null).
+  explanation_extra?: string | null
   // S11(F16) — 선행 복습 카드(임박 시험 대비로 due 전에 당겨온 카드). D≤7에서만 등장, 기본 false.
   // 미발동 시 응답에서 생략될 수 있어 옵셔널로 둔다(§4.14 하위 호환).
   ahead?: boolean
@@ -1452,6 +1460,18 @@ export interface ExplainJobResponse {
   progress?: JobProgress | null
 }
 
+// ---- 추가 해설 (설계 §4.35, F64, S59 — 잡 kind 'explain_extra') ----
+// GET .../explanation-extra/{job_id} — done이면 워커가 이미 documents.explanation_extra에 저장한
+// 전체 문자열(서버 부착 마커 포함)을 싣는다(apply 단계 없음 — 규약 B).
+export interface ExplanationExtraJobResponse {
+  job_id: string
+  status: ConvertJobStatus
+  explanation_extra?: string | null
+  error?: string | null
+  error_info?: LlmErrorInfo | null
+  progress?: JobProgress | null
+}
+
 // ---- 백업 (설계 §4.10, F27, S6 — v1.5 확정) ----
 // id는 타임스탬프 문자열(숫자 PK 아님). restore는 body {confirm: "RESTORE"} 고정 문자열 필요.
 export interface BackupItem {
@@ -1604,6 +1624,8 @@ export type LlmJobKind =
   // S23(§4.25 ㉱, F49) — 대용량 원본 분할 반입의 LLM 정밀 분석 잡(휴리스틱·조각 변환은 잡 kind가
   // 아니다: 전자는 동기 LLM 0, 후자는 기존 'convert' 잡 재사용).
   | 'split_analyze'
+  // S59(§4.35, F64) — 추가 해설 생성 잡(ref.document_id).
+  | 'explain_extra'
 
 // kind별 참조 id(§4.24 ⓓ 표) — [화면으로 이동]·복원 훅 공유 키. 모르는/없는 필드는 생략된다
 // (필드 유무로 렌더를 결정하는 기존 관례, §4.17② 참고).

@@ -13,6 +13,8 @@ export interface FlashcardCard {
   content?: string | null
   answer?: string | null
   explanation?: string | null
+  // S59(api §4.35 ②) — srs 큐 경로의 추가 해설(flashcard 타입만 채워짐). 범위 경로는 documents/{id}.
+  explanation_extra?: string | null
 }
 
 export type FlashcardStatus = 'idle' | 'active' | 'finished'

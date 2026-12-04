@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import MarkdownView from '../components/MarkdownView'
+import ExplanationBlock from '../components/ExplanationBlock'
 import InlineRichText from '../components/markdown/InlineRichText'
 import ProgressBar from '../components/ProgressBar'
 import Stepper from '../components/Stepper'
@@ -67,6 +68,8 @@ export default function StudyPage() {
   useEffect(() => {
     if (!focus) return
     function onKey(e: KeyboardEvent) {
+      // S59 규약 L — 모달이 열려 있으면 Esc는 모달만 닫는다(집중 모드 유지).
+      if (document.querySelector('[role="dialog"]')) return
       if (e.key === 'Escape') setFocus(false)
     }
     window.addEventListener('keydown', onKey)
@@ -391,10 +394,16 @@ function StudyCard({
           <p className={`mb-2 text-sm font-semibold ${lastAttempt.is_correct ? 'text-correct' : 'text-wrong'}`}>
             {lastAttempt.is_correct ? '정답입니다' : '오답입니다'}
           </p>
-          {doc.explanation != null && (
+          {/* S59(§5.3 [S59]) — 해설 + 추가 해설 영역. 원 해설이 비었어도 추가 해설이 남아 있으면
+              표시는 한다(규약 H — [삭제]만 노출). */}
+          {(doc.explanation != null || (doc.explanation_extra ?? '').trim() !== '') && (
             <div className={`text-sm text-primary ${docFontClass}`}>
-              <span className="font-semibold">해설</span>
-              <MarkdownView content={doc.explanation} scale={docScale} />
+              <ExplanationBlock
+                documentId={doc.id}
+                explanation={doc.explanation}
+                explanationExtra={doc.explanation_extra}
+                scale={docScale}
+              />
             </div>
           )}
           <button
@@ -426,8 +435,13 @@ function StudyCard({
             {answered.result.is_correct ? '정답입니다' : '오답입니다'}
           </p>
           <div className={`text-sm text-primary ${docFontClass}`}>
-            <span className="font-semibold">해설</span>
-            <MarkdownView content={answered.result.explanation} scale={docScale} />
+            {/* S59(§5.3 [S59]) — 채점 결과의 해설 + 추가 해설 영역 */}
+            <ExplanationBlock
+              documentId={item.document_id}
+              explanation={answered.result.explanation}
+              explanationExtra={answered.result.explanation_extra}
+              scale={docScale}
+            />
           </div>
         </div>
       )}
@@ -976,8 +990,13 @@ function QuizStage({
             {answered.result.is_correct ? '정답입니다' : '오답입니다'}
           </p>
           <div className="text-sm text-primary">
-            <span className="font-semibold">해설</span>
-            <MarkdownView content={answered.result.explanation} scale={fontScale} />
+            {/* S59(§5.3 [S59]) — 단계 퀴즈 채점 결과의 해설 + 추가 해설 영역 */}
+            <ExplanationBlock
+              documentId={q.document_id}
+              explanation={answered.result.explanation}
+              explanationExtra={answered.result.explanation_extra}
+              scale={fontScale}
+            />
           </div>
         </div>
       )}
