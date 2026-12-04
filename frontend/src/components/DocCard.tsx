@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { DocumentListItem } from '../api/types'
 import TagChip from './TagChip'
 import BookmarkButton from './BookmarkButton'
-import { Icon } from './ui'
+import { Button } from './ui'
+import { useMenuDismiss } from '../hooks/useMenuDismiss'
 
 const TYPE_LABEL: Record<string, string> = {
   concept: '개념',
@@ -23,6 +24,12 @@ interface DocCardProps {
 export default function DocCard({ doc, onRequestLink, selected, onToggleSelect }: DocCardProps) {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
+  const triggerRef = useRef<HTMLElement>(null)
+  const { menuRef, onKeyDown } = useMenuDismiss({
+    open: menuOpen,
+    onClose: () => setMenuOpen(false),
+    triggerRef,
+  })
 
   return (
     <div
@@ -35,48 +42,58 @@ export default function DocCard({ doc, onRequestLink, selected, onToggleSelect }
         e.dataTransfer.effectAllowed = 'link'
       }}
     >
-      <div className="flex items-start justify-between gap-2">
+      {/* 1줄 = 체크박스 · 타입 배지 · (빈칸) · 북마크 · ⋯ */}
+      <div className="flex items-center gap-2">
         {onToggleSelect && (
-          <input
-            type="checkbox"
-            checked={selected ?? false}
-            aria-label={`${doc.title} 선택`}
-            onClick={(e) => e.stopPropagation()}
-            onChange={(e) => {
-              const shiftKey = (e.nativeEvent as MouseEvent).shiftKey
-              onToggleSelect(doc.id, shiftKey)
-            }}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
-          />
+          // 터치(pointer: coarse)에서만 히트 영역을 44×44로 확장 — PC 배치 무변(절대 위치 오버레이)
+          <label className="relative inline-flex h-4 w-4 shrink-0">
+            <span
+              aria-hidden="true"
+              className="absolute left-1/2 top-1/2 hidden h-11 w-11 -translate-x-1/2 -translate-y-1/2 [@media(pointer:coarse)]:block"
+            />
+            <input
+              type="checkbox"
+              checked={selected ?? false}
+              aria-label={`${doc.title} 선택`}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => {
+                const shiftKey = (e.nativeEvent as MouseEvent).shiftKey
+                onToggleSelect(doc.id, shiftKey)
+              }}
+              className="relative h-4 w-4 accent-accent"
+            />
+          </label>
         )}
-        <button
-          type="button"
-          onClick={() => navigate(`/docs/${doc.id}`)}
-          className="flex-1 text-left"
-        >
-          <span className="mb-1 inline-block rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
-            {TYPE_LABEL[doc.type] ?? doc.type}
-          </span>
-          <h3 className="line-clamp-2 text-sm font-medium text-primary">{doc.title}</h3>
-        </button>
+        <span className="inline-block rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
+          {TYPE_LABEL[doc.type] ?? doc.type}
+        </span>
 
-        <div className="flex shrink-0 items-center gap-0.5">
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <BookmarkButton documentId={doc.id} bookmarked={doc.bookmarked} size="sm" />
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setMenuOpen((v) => !v)}
+          <div className="relative" onKeyDown={onKeyDown}>
+            <Button
+              ref={triggerRef}
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon="more"
               aria-label="더보기"
-              className="rounded p-1 text-muted hover:bg-bg hover:text-primary"
-            >
-              <Icon name="more" size={16} />
-            </button>
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((v) => !v)}
+            />
             {menuOpen && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-                <div className="absolute right-0 z-20 mt-1 w-40 rounded-md border border-border bg-surface-overlay py-1 shadow-overlay">
+                <div
+                  ref={menuRef}
+                  role="menu"
+                  aria-label="문서 메뉴"
+                  className="absolute right-0 z-20 mt-1 w-40 rounded-md border border-border bg-surface-overlay py-1 shadow-overlay"
+                >
                   <button
                     type="button"
+                    role="menuitem"
                     className="block w-full px-3 py-1.5 text-left text-sm text-primary hover:bg-bg"
                     onClick={() => {
                       setMenuOpen(false)
@@ -91,6 +108,16 @@ export default function DocCard({ doc, onRequestLink, selected, onToggleSelect }
           </div>
         </div>
       </div>
+
+      {/* 2줄 = 제목(카드 안쪽 폭 전체) */}
+      <button
+        type="button"
+        onClick={() => navigate(`/docs/${doc.id}`)}
+        className="w-full text-left"
+        title={doc.title}
+      >
+        <h3 className="line-clamp-2 break-words text-sm font-medium text-primary">{doc.title}</h3>
+      </button>
 
       {doc.tags.length > 0 && (
         <div className="flex flex-wrap gap-1">

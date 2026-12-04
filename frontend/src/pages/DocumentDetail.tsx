@@ -17,7 +17,7 @@ import type { DocumentDetail, DocumentStyle, DocumentType, RelationType } from '
 import MarkdownView from '../components/MarkdownView'
 import InlineRichText from '../components/markdown/InlineRichText'
 import TagChip from '../components/TagChip'
-import { Icon } from '../components/ui'
+import { Button, Icon, PageContainer, Skeleton } from '../components/ui'
 import ConfirmDialog from '../components/ConfirmDialog'
 import LinkDocumentModal from '../components/LinkDocumentModal'
 import MiniHistoryChart from '../components/MiniHistoryChart'
@@ -144,7 +144,13 @@ export default function DocumentDetailPage() {
 
   if (!documentId) return <p className="p-4 text-sm text-wrong">잘못된 문서 ID입니다.</p>
 
-  if (docQuery.isLoading) return <p className="p-4 text-sm text-muted">불러오는 중…</p>
+  if (docQuery.isLoading) {
+    return (
+      <PageContainer>
+        <Skeleton variant="card" />
+      </PageContainer>
+    )
+  }
   if (docQuery.isError || !doc) {
     return (
       <p className="p-4 text-sm text-wrong">
@@ -186,14 +192,10 @@ export default function DocumentDetailPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl p-4">
-      <button
-        type="button"
-        onClick={() => navigate(-1)}
-        className="mb-3 text-sm text-muted hover:text-primary"
-      >
-        ← 뒤로
-      </button>
+    <PageContainer>
+      <Button variant="ghost" size="sm" iconLeft="arrow-left" className="mb-3" onClick={() => navigate(-1)}>
+        뒤로
+      </Button>
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -203,8 +205,9 @@ export default function DocumentDetailPage() {
           <span className="text-xs text-muted">{doc.doc_no}</span>
           <BookmarkButton documentId={doc.id} bookmarked={doc.bookmarked} />
           {/* [참조 복사](stage-49 F-6, 규약 D ⑤) — 블록 편집 중에도 노출(:192 숨김 그룹 밖). */}
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={async () => {
               const ok = await writeClipboardText(`![[${doc.doc_no}]]`)
               setRefCopyState(ok ? 'copied' : 'failed')
@@ -212,32 +215,27 @@ export default function DocumentDetailPage() {
               refCopyTimer.current = window.setTimeout(() => setRefCopyState('idle'), 1500)
             }}
             title="노트에 붙여넣으면 이 문서의 임베드 블록이 됩니다"
-            className="text-xs text-muted hover:text-primary"
           >
             {refCopyState === 'copied' ? '복사됨' : refCopyState === 'failed' ? '복사 실패' : '참조 복사'}
-          </button>
+          </Button>
         </div>
         {/* 새 편집기 표면이 열려 있는 동안에는 [편집]·[삭제]를 감춘다 — 편집 중 삭제로 들어가는
             경로를 막고, 종료는 표면 안의 [편집 종료](저장 후 닫기)로 단일화한다. */}
         {!blockEditing && (
           <div className="flex gap-2">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 setBlockFallbackReason(null)
                 setBlockEditing(true)
               }}
-              className="min-h-[36px] rounded border border-border px-3 py-1.5 text-sm text-primary hover:bg-bg"
             >
               편집
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(true)}
-              className="min-h-[36px] rounded border border-border px-3 py-1.5 text-sm text-wrong hover:bg-bg"
-            >
+            </Button>
+            <Button variant="secondary" size="sm" className="text-wrong" onClick={() => setConfirmDelete(true)}>
               삭제
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -264,7 +262,7 @@ export default function DocumentDetailPage() {
       )}
 
       {blockEditing ? (
-        <Suspense fallback={<p className="text-sm text-muted">편집기를 불러오는 중…</p>}>
+        <Suspense fallback={<Skeleton variant="text" lines={3} aria-label="편집기를 불러오는 중…" />}>
           <DocBlockEditor
             // key = 문서 id — 다른 문서로 이동하면 편집 표면을 **새로 만든다**(검토 D-1 이중 방어 ①.
             // 위 리셋 이펙트가 먼저 닫지만, 그 이펙트가 도는 순서에 기대지 않는다).
@@ -305,14 +303,14 @@ export default function DocumentDetailPage() {
 
           {hasAnswerSection && (
             <div className="rounded-lg border border-border bg-surface p-4">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => setAnswerRevealed((v) => !v)}
                 aria-expanded={answerRevealed}
-                className="rounded border border-border px-3 py-1.5 text-sm font-medium text-primary hover:bg-bg"
               >
                 {answerRevealed ? '정답·해설 숨기기' : '정답·해설 보기'}
-              </button>
+              </Button>
 
               {answerRevealed && (
                 <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3">
@@ -342,7 +340,7 @@ export default function DocumentDetailPage() {
       {/* 문서 스타일 (S28 — F53 ②, screens §5.3) — DocEditor 편집 모드와 별개로 문서 상세에서도
           바로 지정할 수 있다. 저장은 documents PATCH style 재사용(신규 API 0).
           S35: 새 편집기 표면에도 스타일 폼을 두지 않는다 — 이 카드가 단일 출처다. */}
-      <DocStyleSection doc={doc} />
+      <DocStyleSection key={doc.id} doc={doc} />
 
       {/* 태그 */}
       <div className="mt-4 rounded-lg border border-border bg-surface p-4">
@@ -428,16 +426,16 @@ export default function DocumentDetailPage() {
             {isConceptType(doc.type) ? '확인 문제' : '이 문제의 개념'}
             {manualRelations.length > 0 && ` (${manualRelations.length})`}
           </h2>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => {
               setRelationError(null)
               setAddRelationOpen(true)
             }}
-            className="rounded border border-border px-2.5 py-1 text-xs text-primary hover:bg-bg"
           >
             + 연결 추가
-          </button>
+          </Button>
         </div>
         {manualRelations.length === 0 ? (
           <p className="text-sm text-muted">연결된 관련 문서가 없습니다.</p>
@@ -464,13 +462,14 @@ export default function DocumentDetailPage() {
                     이 from_document_id==현재 문서인 행만 대상으로 한다. 상대가 선언한 관계는
                     해당 문서 상세에서 해제해야 한다. */}
                 {rel.direction === 'from' ? (
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="shrink-0 text-wrong"
                     onClick={() => deleteRelation.mutate({ id: doc.id, toDocumentId: rel.document_id })}
-                    className="shrink-0 rounded border border-border px-2 py-1 text-xs text-wrong hover:bg-surface"
                   >
                     연결 해제
-                  </button>
+                  </Button>
                 ) : (
                   <span className="shrink-0 text-xs text-muted" title="상대 문서에서 선언한 관계">
                     상대측 연결
@@ -499,14 +498,14 @@ export default function DocumentDetailPage() {
         <div className="mt-4 rounded-lg border border-border bg-surface p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-base font-semibold text-primary">{srsHumanText(doc.stats.srs.due_date)}</p>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => setSrsDetailOpen((v) => !v)}
               aria-expanded={srsDetailOpen}
-              className="text-xs text-muted hover:text-primary"
             >
               {srsDetailOpen ? '접기' : '자세히'}
-            </button>
+            </Button>
           </div>
           {srsDetailOpen && (
             <dl className="mt-3 grid grid-cols-3 gap-3 border-t border-border pt-3 text-center">
@@ -621,7 +620,7 @@ export default function DocumentDetailPage() {
           }}
         />
       )}
-    </div>
+    </PageContainer>
   )
 }
 
@@ -637,19 +636,46 @@ function DocStyleSection({ doc }: { doc: DocumentDetail }) {
     setDraft(doc.style)
   }, [doc.id, doc.style])
 
+  // 접힘 상태는 화면 로컬(저장 X) — 부모가 key={doc.id}로 문서 이동 시 접힘으로 초기화한다.
+  // 접어도 draft는 이 컴포넌트 state에 그대로 남는다.
+  const [open, setOpen] = useState(false)
+  const panelId = `doc-style-panel-${doc.id}`
+
   const dirty = JSON.stringify(draft) !== JSON.stringify(doc.style)
 
+  // 현재 저장된 지정 항목 요약(지정 없음 = 전역 설정 따름).
+  const specified: string[] = []
+  if (doc.style?.font) specified.push('폰트')
+  if (doc.style?.size) specified.push('글자 크기')
+  if (doc.style?.bg) specified.push('배경')
+  const summary = specified.length > 0 ? `${specified.join(' · ')} 지정` : '전역 설정 따름'
+
   return (
-    <div className="mt-4 rounded-lg border border-border bg-surface p-4">
-      <h2 className="mb-1 text-sm font-semibold text-primary">문서 스타일</h2>
+    <div className="mt-4 rounded-lg border border-border bg-surface">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls={panelId}
+        className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-4 py-3 text-left"
+      >
+        <span className="shrink-0 text-sm font-semibold text-primary">문서 스타일</span>
+        <span className="min-w-0 flex-1 truncate text-xs text-muted">
+          {summary}
+          {dirty && <span className="ml-2 font-medium text-warning">저장 안 함</span>}
+        </span>
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} className="shrink-0 text-muted" />
+      </button>
+      <div id={panelId} hidden={!open} className="px-4 pb-4">
       <p className="mb-3 text-xs text-muted">
         이 문서의 본문에만 적용됩니다 — 지정하지 않으면 전역 설정을 따르고, 임베드 카드 안·인쇄
         배경에는 적용되지 않습니다(폰트·글자 크기는 인쇄에도 유지됩니다).
       </p>
       <DocStyleFields value={draft} onChange={setDraft} />
       <div className="mt-3 flex items-center gap-2">
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="sm"
           disabled={!dirty || updateDocument.isPending}
           onClick={() => {
             setError(null)
@@ -664,11 +690,11 @@ function DocStyleSection({ doc }: { doc: DocumentDetail }) {
               },
             )
           }}
-          className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-50"
         >
           {saved ? '저장됨' : '저장'}
-        </button>
+        </Button>
         {error && <p className="text-sm text-wrong">{error}</p>}
+      </div>
       </div>
     </div>
   )
@@ -702,16 +728,16 @@ function UsageRow({
               onChange={(e) => setNote(e.target.value)}
               className="flex-1 rounded border border-border bg-surface px-2 py-1 text-xs text-primary outline-none focus:border-accent"
             />
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               onClick={() => {
                 onSaveNote(note)
                 setEditing(false)
               }}
-              className="rounded bg-accent px-2 py-1 text-xs text-on-accent"
             >
               저장
-            </button>
+            </Button>
           </div>
         ) : (
           <button
@@ -724,20 +750,12 @@ function UsageRow({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          onClick={onMove}
-          className="rounded border border-border px-2 py-1 text-xs text-primary hover:bg-surface"
-        >
+        <Button variant="secondary" size="sm" onClick={onMove}>
           이동
-        </button>
-        <button
-          type="button"
-          onClick={onUnlink}
-          className="rounded border border-border px-2 py-1 text-xs text-wrong hover:bg-surface"
-        >
+        </Button>
+        <Button variant="secondary" size="sm" className="text-wrong" onClick={onUnlink}>
           연결 해제
-        </button>
+        </Button>
       </div>
     </li>
   )

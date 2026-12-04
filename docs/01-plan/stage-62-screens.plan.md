@@ -222,62 +222,62 @@
 
 소유 파일: `backend/services/search_service.py` · `backend/services/settings_service.py` · `backend/tests/test_search_snippet.py`(신설) · `backend/tests/test_theme_custom_validation.py`(신설) · `backend/tests/test_theme_custom_tokens_sync.py`.
 
-- [ ] B-1 `search_service.py` — §2 E 정리 함수 신설(규칙 ①~⑨) + FTS 경로·LIKE 폴백 양쪽 응답 직전에 적용. 쿼리·색인·정렬·페이지네이션 무변.
-- [ ] B-2 `test_search_snippet.py` — §2 E 테스트 목록(단위 + 통합 1건).
-- [ ] B-3 `settings_service.py` — §2 H(독서실 기본값 사본 4 · 라이트 = 두 기준 검사 · `detail.base`). `dark`·그 밖 settings 키 검증 무변.
-- [ ] B-4 `test_theme_custom_tokens_sync.py` — 독서실 블록 ↔ 서버 상수 ↔ 프론트 `reading` 사본 일치 단언 추가(기존 단언 무변).
-- [ ] B-5 `test_theme_custom_validation.py` — §2 H 테스트 목록.
-- [ ] B-6 `scripts/run-tests.ps1 -Path` 두 신설 파일 + 동기 테스트 통과 · 스키마·라우터·모델·Alembic 무접촉 확인(DDL 0).
+- [x] B-1 `search_service.py` — §2 E 정리 함수 신설(규칙 ①~⑨) + FTS 경로·LIKE 폴백 양쪽 응답 직전에 적용. 쿼리·색인·정렬·페이지네이션 무변.
+- [x] B-2 `test_search_snippet.py` — §2 E 테스트 목록(단위 + 통합 1건).
+- [x] B-3 `settings_service.py` — §2 H(독서실 기본값 사본 4 · 라이트 = 두 기준 검사 · `detail.base`). `dark`·그 밖 settings 키 검증 무변.
+- [x] B-4 `test_theme_custom_tokens_sync.py` — 독서실 블록 ↔ 서버 상수 ↔ 프론트 `reading` 사본 일치 단언 추가(기존 단언 무변).
+- [x] B-5 `test_theme_custom_validation.py` — §2 H 테스트 목록.
+- [x] B-6 `scripts/run-tests.ps1 -Path` 두 신설 파일 + 동기 테스트 통과 · 스키마·라우터·모델·Alembic 무접촉 확인(DDL 0).
 
 ### 묶음 F-1 — 탐색·검색(frontend-dev 1)
 
 소유 파일: `pages/Explore.tsx` · `components/DocCard.tsx` · `components/Tree.tsx` · `pages/Search.tsx` · `hooks/useMenuDismiss.ts`(신설).
 
-- [ ] F-1-1 `Explore.tsx` 그리드 — §2 B-1(`auto-fill minmax(14rem,1fr)`).
-- [ ] F-1-2 `DocCard.tsx` — §2 B-1 2줄 배치 · 제목 `title` · ⋯ = `Button ghost sm iconOnly` · 체크박스 터치 히트 44px(§2 A — PC 배치 무변).
-- [ ] F-1-3 `Tree.tsx` — §2 B-2(이름 2줄 · 펼침 아이콘 버튼 + `aria-expanded` · ⋯ 버튼 표시 규칙) · §2 B-3(숫자 `title`만).
-- [ ] F-1-4 `hooks/useMenuDismiss.ts` 신설 + `DocCard`·`Tree` 메뉴에 적용 — §2 B-6 ①~⑥.
-- [ ] F-1-5 `Explore.tsx` — `h1`(§2 A 표) · 트리 패널 `lg:w-72` · 모바일 드로어 표면(§2 B-5) · 태그·북마크 필터 = URL 단일 출처(§2 B-4) · `?category_id=` 수용.
-- [ ] F-1-6 `Explore.tsx` §2 A 치환 — [+ 새 문서] 2곳 = `Button primary` · 분류 열기 = `Button secondary` · 타입·태그 선택 = `Select` · "불러오는 중…" 2곳 = `Skeleton`. 일괄 선택 막대·모달 호출부 무접촉.
-- [ ] F-1-7 `Search.tsx` — 빈 스니펫 줄 숨김(§2 B-7) · `PageContainer` · 검색 입력 `Input` · [검색] `Button primary` · 이전/다음 `Button secondary`. 타입 칩(토글)은 무접촉.
-- [ ] F-1-8 `npx tsc --noEmit` 0.
+- [x] F-1-1 `Explore.tsx` 그리드 — §2 B-1(`auto-fill minmax(14rem,1fr)`).
+- [x] F-1-2 `DocCard.tsx` — §2 B-1 2줄 배치 · 제목 `title` · ⋯ = `Button ghost sm iconOnly` · 체크박스 터치 히트 44px(§2 A — PC 배치 무변).
+- [x] F-1-3 `Tree.tsx` — §2 B-2(이름 2줄 · 펼침 아이콘 버튼 + `aria-expanded` · ⋯ 버튼 표시 규칙) · §2 B-3(숫자 `title`만).
+- [x] F-1-4 `hooks/useMenuDismiss.ts` 신설 + `DocCard`·`Tree` 메뉴에 적용 — §2 B-6 ①~⑥.
+- [x] F-1-5 `Explore.tsx` — `h1`(§2 A 표) · 트리 패널 `lg:w-72` · 모바일 드로어 표면(§2 B-5) · 태그·북마크 필터 = URL 단일 출처(§2 B-4) · `?category_id=` 수용.
+- [x] F-1-6 `Explore.tsx` §2 A 치환 — [+ 새 문서] 2곳 = `Button primary` · 분류 열기 = `Button secondary` · 타입·태그 선택 = `Select` · "불러오는 중…" 2곳 = `Skeleton`. 일괄 선택 막대·모달 호출부 무접촉.
+- [x] F-1-7 `Search.tsx` — 빈 스니펫 줄 숨김(§2 B-7) · `PageContainer` · 검색 입력 `Input` · [검색] `Button primary` · 이전/다음 `Button secondary`. 타입 칩(토글)은 무접촉.
+- [x] F-1-8 `npx tsc --noEmit` 0.
 
 ### 묶음 F-2 — 풀이·학습·복습(frontend-dev 2 · **opus 승격** — 학습 모드 UX)
 
 소유 파일: `pages/QuizRun.tsx` · `pages/Review.tsx` · `pages/Flashcards.tsx` · `pages/Study.tsx` · `components/FlipCard.tsx`.
 
-- [ ] F-2-1 `QuizRun.tsx` — §2 C(판정 줄 + 위 [다음] · 해설 카드 끝 [다음] · `scrollIntoView` + `scroll-margin-bottom` · 카운트다운 글자는 위 버튼만). 제출·자동 다음·단축키·가드 무변.
-- [ ] F-2-2 `Review.tsx` `QuizReviewCard` — 같은 규칙.
-- [ ] F-2-3 `Study.tsx` `QuizStage`(`:1007~`) — 같은 규칙.
-- [ ] F-2-4 `Study.tsx:253` 모바일 [이전]·[다음] 막대 — §2 C 끝 문단: **실측 먼저**(탭바에 가리는지) → 가릴 때만 `bottom`·본문 하단 여백 보정. 실측값을 완료 기록에 남긴다.
-- [ ] F-2-5 `h1` — §2 A 표(`QuizRun` 풀이 중 · `Review` 진행 중 · `Flashcards` 진행 중 = `ui-sr-only` · `Study` 본 화면 분류명 `span` → `h1` · `Study` 그 밖 분기 실측 보강). 기존 완료·결과 화면 `h1`(`QuizRun:420` · `Review:541` · `Flashcards:218` · `Study:811·887`) 무변 — 한 분기에 `h1` 2개가 되지 않게.
-- [ ] F-2-6 `FlipCard.tsx` — §2 J(`role="group"` + `aria-roledescription` · `tabIndex` 제거). 그 밖의 줄 무접촉.
-- [ ] F-2-7 `Flashcards.tsx`·`Review.tsx` — Tab으로 닿는 뒤집기 버튼 유무 확인 → 없으면 §2 J대로 1개 추가.
-- [ ] F-2-8 §2 A 치환(4페이지) — 행동 버튼 → `Button`(보기 버튼 · 판정 버튼의 색 뜻(모른다 = wrong · 안다 = correct)은 무접촉) · "불러오는 중…" → `Skeleton` · `max-w-xl` → `PageContainer narrow`(`max-w-md` 무접촉). `Study.tsx`의 `fixed` 집중 모드 래퍼(`:200~202`)·트랙 로직·이벤트 전송 무접촉.
-- [ ] F-2-9 `npx tsc --noEmit` 0.
+- [x] F-2-1 `QuizRun.tsx` — §2 C(판정 줄 + 위 [다음] · 해설 카드 끝 [다음] · `scrollIntoView` + `scroll-margin-bottom` · 카운트다운 글자는 위 버튼만). 제출·자동 다음·단축키·가드 무변.
+- [x] F-2-2 `Review.tsx` `QuizReviewCard` — 같은 규칙.
+- [x] F-2-3 `Study.tsx` `QuizStage`(`:1007~`) — 같은 규칙.
+- [x] F-2-4 `Study.tsx:253` 모바일 [이전]·[다음] 막대 — §2 C 끝 문단: **실측 먼저**(탭바에 가리는지) → 가릴 때만 `bottom`·본문 하단 여백 보정. 실측값을 완료 기록에 남긴다.
+- [x] F-2-5 `h1` — §2 A 표(`QuizRun` 풀이 중 · `Review` 진행 중 · `Flashcards` 진행 중 = `ui-sr-only` · `Study` 본 화면 분류명 `span` → `h1` · `Study` 그 밖 분기 실측 보강). 기존 완료·결과 화면 `h1`(`QuizRun:420` · `Review:541` · `Flashcards:218` · `Study:811·887`) 무변 — 한 분기에 `h1` 2개가 되지 않게.
+- [x] F-2-6 `FlipCard.tsx` — §2 J(`role="group"` + `aria-roledescription` · `tabIndex` 제거). 그 밖의 줄 무접촉.
+- [x] F-2-7 `Flashcards.tsx`·`Review.tsx` — Tab으로 닿는 뒤집기 버튼 유무 확인 → 없으면 §2 J대로 1개 추가.
+- [x] F-2-8 §2 A 치환(4페이지) — 행동 버튼 → `Button`(보기 버튼 · 판정 버튼의 색 뜻(모른다 = wrong · 안다 = correct)은 무접촉) · "불러오는 중…" → `Skeleton` · `max-w-xl` → `PageContainer narrow`(`max-w-md` 무접촉). `Study.tsx`의 `fixed` 집중 모드 래퍼(`:200~202`)·트랙 로직·이벤트 전송 무접촉.
+- [x] F-2-9 `npx tsc --noEmit` 0.
 
 ### 묶음 F-3 — 문서 상세·커리큘럼(frontend-dev 3)
 
 소유 파일: `pages/DocumentDetail.tsx` · `pages/Curriculum.tsx` · `pages/CurriculumDetail.tsx` · `components/DocEditor.tsx`(`:570` 1줄만).
 
-- [ ] F-3-1 `DocumentDetail.tsx` `DocStyleSection` — §2 D(접힌 한 줄 · 요약 · "저장 안 함" 표시 · 문서 이동 시 접힘 초기화).
-- [ ] F-3-2 `DocumentDetail.tsx` §2 A 치환 — 행동 버튼 → `Button` · "불러오는 중…" 2곳 → `Skeleton` · `PageContainer default`. 블록 편집기 진입·`DocBlockEditor`·해설 블록·관계·임베드 영역 무접촉.
-- [ ] F-3-3 `Curriculum.tsx` — §2 F-1(`useCategoryTreePipeline` 기반 타입별 수 줄 · 로딩·실패 = 줄 생략 · 라벨 `진도 N%`) · 카드 버튼 `Button` · `PageContainer default` · `Skeleton`.
-- [ ] F-3-4 `CurriculumDetail.tsx` `NodeStageRow` — §2 F-2 표(단계 버튼 3개에 상태·개수 통합 · Stepper·칩 제거 · 접근 가능한 이름).
-- [ ] F-3-5 `CurriculumDetail.tsx` `NodeDocPanel` — [편집] = 편집 모드에서만(`editMode` 전달) · 20건 초과 접기 · `Skeleton`.
-- [ ] F-3-6 `CurriculumDetail.tsx` — `RowActions`·머리 [편집] 토글 `Button` 치환 · `PageContainer default` · 아코디언 펼침 글자 `▾▸` → `Icon` + `aria-expanded`. 사용하지 않게 된 `Stepper` import 정리(`Stepper` 컴포넌트 파일은 무접촉 — 다른 화면이 쓴다).
-- [ ] F-3-7 `DocEditor.tsx:570` — `h1` → `h2`(그 줄만).
-- [ ] F-3-8 `npx tsc --noEmit` 0.
+- [x] F-3-1 `DocumentDetail.tsx` `DocStyleSection` — §2 D(접힌 한 줄 · 요약 · "저장 안 함" 표시 · 문서 이동 시 접힘 초기화).
+- [x] F-3-2 `DocumentDetail.tsx` §2 A 치환 — 행동 버튼 → `Button` · "불러오는 중…" 2곳 → `Skeleton` · `PageContainer default`. 블록 편집기 진입·`DocBlockEditor`·해설 블록·관계·임베드 영역 무접촉.
+- [x] F-3-3 `Curriculum.tsx` — §2 F-1(`useCategoryTreePipeline` 기반 타입별 수 줄 · 로딩·실패 = 줄 생략 · 라벨 `진도 N%`) · 카드 버튼 `Button` · `PageContainer default` · `Skeleton`.
+- [x] F-3-4 `CurriculumDetail.tsx` `NodeStageRow` — §2 F-2 표(단계 버튼 3개에 상태·개수 통합 · Stepper·칩 제거 · 접근 가능한 이름).
+- [x] F-3-5 `CurriculumDetail.tsx` `NodeDocPanel` — [편집] = 편집 모드에서만(`editMode` 전달) · 20건 초과 접기 · `Skeleton`.
+- [x] F-3-6 `CurriculumDetail.tsx` — `RowActions`·머리 [편집] 토글 `Button` 치환 · `PageContainer default` · 아코디언 펼침 글자 `▾▸` → `Icon` + `aria-expanded`. 사용하지 않게 된 `Stepper` import 정리(`Stepper` 컴포넌트 파일은 무접촉 — 다른 화면이 쓴다).
+- [x] F-3-7 `DocEditor.tsx:570` — `h1` → `h2`(그 줄만).
+- [x] F-3-8 `npx tsc --noEmit` 0.
 
 ### 묶음 F-4 — 설정·제안함(frontend-dev 4)
 
 소유 파일: `pages/Settings.tsx` · `components/settings/SettingsSection.tsx` · `components/settings/ThemeCustomSection.tsx` · `components/ImproveInbox.tsx`.
 
-- [ ] F-4-1 `Settings.tsx` + `SettingsSection.tsx` — §2 G(`active` 상태 · 해시 연동 · PC = 한 그룹만 · 모바일 = 하나만 열리는 아코디언 · 숨긴 그룹 마운트 유지 · `aria-current`). `SettingsSection`의 props는 필요한 만큼 바꿔도 된다(사용처 = `Settings.tsx`뿐 — Grep으로 확인 후).
-- [ ] F-4-2 `Settings.tsx` 직접 쓴 카드 8개 — §2 A 치환(`Card`·`Button`·`Input`). 저장 핸들러·검증·invalidate 무변.
-- [ ] F-4-3 `ThemeCustomSection.tsx` — 원시 `<button>` → `Button`(고르는 칩 제외 · §2 G 끝).
-- [ ] F-4-4 `ImproveInbox.tsx:38` — §2 I. 이 파일에 `bg-wrong` 0건.
-- [ ] F-4-5 `npx tsc --noEmit` 0.
+- [x] F-4-1 `Settings.tsx` + `SettingsSection.tsx` — §2 G(`active` 상태 · 해시 연동 · PC = 한 그룹만 · 모바일 = 하나만 열리는 아코디언 · 숨긴 그룹 마운트 유지 · `aria-current`). `SettingsSection`의 props는 필요한 만큼 바꿔도 된다(사용처 = `Settings.tsx`뿐 — Grep으로 확인 후).
+- [x] F-4-2 `Settings.tsx` 직접 쓴 카드 8개 — §2 A 치환(`Card`·`Button`·`Input`). 저장 핸들러·검증·invalidate 무변.
+- [x] F-4-3 `ThemeCustomSection.tsx` — 원시 `<button>` → `Button`(고르는 칩 제외 · §2 G 끝).
+- [x] F-4-4 `ImproveInbox.tsx:38` — §2 I. 이 파일에 `bg-wrong` 0건.
+- [x] F-4-5 `npx tsc --noEmit` 0.
 
 ### 묶음 V — 검증
 

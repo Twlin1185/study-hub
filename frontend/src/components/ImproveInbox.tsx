@@ -35,7 +35,11 @@ export default function ImproveInbox() {
           >
             {t.label}
             {t.badge != null && (
-              <span className="rounded-full bg-wrong px-1.5 py-0.5 text-xs font-semibold leading-none text-on-accent">
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-xs font-semibold leading-none ${
+                  section === t.key ? 'bg-on-accent text-accent' : 'bg-accent text-on-accent'
+                }`}
+              >
                 {t.badge}
               </span>
             )}

@@ -170,6 +170,25 @@ def test_frontend_default_token_values_match_settings_service() -> None:
     assert frontend_dark["textMuted"] == settings_service._DEFAULT_MUTED_HEX["dark"]
 
 
+def test_reading_block_matches_settings_service_and_frontend() -> None:
+    """S62 — 독서실 기본값 사본 4개 ↔ tokens.css `[data-theme='reading']` ↔ 프론트 reading 사본."""
+    css_text = TOKENS_CSS_PATH.read_text(encoding="utf-8")
+    reading = _extract_block(css_text, r"\[data-theme='reading'\]")
+    assert settings_service._READING_BG_HEX == reading["bg"]
+    assert settings_service._READING_SURFACE_HEX == reading["surface"]
+    assert settings_service._READING_TEXT_HEX == reading["text"]
+    assert settings_service._READING_MUTED_HEX == reading["text-muted"]
+
+    ts_text = _load_theme_presets_ts()
+    match = re.search(r"reading:\s*\{([^}]*)\}", ts_text)
+    assert match is not None, "themeCustomPresets.ts에서 reading 사본을 찾지 못했습니다"
+    frontend = dict(_TS_KV_RE.findall(match.group(1)))
+    assert frontend["bg"] == settings_service._READING_BG_HEX
+    assert frontend["surface"] == settings_service._READING_SURFACE_HEX
+    assert frontend["text"] == settings_service._READING_TEXT_HEX
+    assert frontend["textMuted"] == settings_service._READING_MUTED_HEX
+
+
 def test_frontend_contrast_thresholds_match_settings_service() -> None:
     color_ts_text = COLOR_TS_PATH.read_text(encoding="utf-8")
 

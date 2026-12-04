@@ -17,7 +17,7 @@ import { useFontScale } from '../hooks/useFontScale'
 import { useDocStyle } from '../hooks/useDocStyle'
 import { findCategory, findNextSiblingId } from '../utils/tree'
 import ReportErrorButton from '../components/ReportErrorButton'
-import { Button, Card, Icon, Skeleton } from '../components/ui'
+import { Button, Card, Icon, PageContainer, Skeleton } from '../components/ui'
 import { CIRCLED_DIGITS, formatAnswer } from '../utils/answerFormat'
 import type {
   AttemptResponse,
@@ -36,6 +36,26 @@ function errMsg(e: unknown, fallback: string) {
 
 function isQuestionType(type: string): boolean {
   return type === 'question' || type === 'past_question'
+}
+
+// stage-62 §2 A — Button이 아닌 작은 컨트롤(토글)의 터치 히트 영역 44px(시각·PC 배치 무변).
+const COARSE_HIT =
+  'relative [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:left-1/2 [@media(pointer:coarse)]:after:top-1/2 [@media(pointer:coarse)]:after:h-11 [@media(pointer:coarse)]:after:w-[max(100%,2.75rem)] [@media(pointer:coarse)]:after:-translate-x-1/2 [@media(pointer:coarse)]:after:-translate-y-1/2'
+
+// stage-62 §2 C — 판정 줄 스크롤 여백: 모바일 = 하단 탭바(56px + 테두리 1px + safe-area) + 8px · PC = 16px.
+const VERDICT_SCROLL_MARGIN = 'scroll-mb-[calc(4rem+1px+env(safe-area-inset-bottom))] md:scroll-mb-4'
+
+// stage-62 §2 C — 판정 줄이 그려진 직후 보이게(block: nearest — 이미 보이면 무이동). 모션 축소면 즉시.
+function useRevealOnAnswer(key: number | null) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (key == null) return
+    const el = ref.current
+    if (!el) return
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    el.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+  }, [key])
+  return ref
 }
 
 // 이번 세션에서 제출한 문제 답안 (완료 화면 정답률·틀린 문제 목록용) — 컴포넌트 로컬 상태.
@@ -161,15 +181,29 @@ export default function StudyPage() {
   }
 
   // ---- 상태 렌더 ----
+  // stage-62 §2 A — 분류 이름을 아직 모르는 분기는 숨김 제목 "학습".
   if (categoryId == null) {
-    return <p className="p-4 text-sm text-wrong">잘못된 접근입니다.</p>
+    return (
+      <div className="p-4">
+        <h1 className="ui-sr-only">학습</h1>
+        <p className="text-sm text-wrong">잘못된 접근입니다.</p>
+      </div>
+    )
   }
   if (trackQuery.isLoading) {
-    return <p className="p-4 text-sm text-muted">불러오는 중…</p>
+    return (
+      <PageContainer width="narrow">
+        <h1 className="ui-sr-only">학습</h1>
+        <Skeleton variant="card" />
+      </PageContainer>
+    )
   }
   if (trackQuery.isError) {
     return (
-      <p className="p-4 text-sm text-wrong">{errMsg(trackQuery.error, '학습 트랙을 불러오지 못했습니다.')}</p>
+      <div className="p-4">
+        <h1 className="ui-sr-only">학습</h1>
+        <p className="text-sm text-wrong">{errMsg(trackQuery.error, '학습 트랙을 불러오지 못했습니다.')}</p>
+      </div>
     )
   }
 
@@ -203,33 +237,30 @@ export default function StudyPage() {
 
   return (
     <div className={wrapperClass}>
-      <div className="mx-auto max-w-xl p-4 pb-28">
+      {/* stage-62 F-2-4 — 모바일 하단 막대가 탭바(57px + safe-area) 위로 올라간 만큼 하단 여백도 더한다
+          (집중 모드 래퍼는 <main>의 탭바 여백 밖이라 같은 값을 쓴다). PC는 막대가 static이라 종전 pb-28. */}
+      <PageContainer width="narrow" className="pb-[calc(7rem+57px+env(safe-area-inset-bottom))] md:pb-28">
         <div className="mb-3 flex items-center justify-between gap-2">
           {focus ? (
-            <button
-              type="button"
-              onClick={() => setFocus(false)}
-              className="inline-flex items-center gap-1 text-sm text-muted hover:text-primary"
-            >
-              <Icon name="close" size={16} />
+            <Button variant="ghost" size="sm" iconLeft="close" onClick={() => setFocus(false)}>
               집중 모드 종료
-            </button>
+            </Button>
           ) : (
             <Link to="/curriculum" className="text-sm text-muted hover:text-primary">
               ← 나가기
             </Link>
           )}
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-sm text-muted" title={categoryName}>
+            <h1 className="truncate text-sm text-muted" title={categoryName}>
               {categoryName}
-            </span>
+            </h1>
             <button
               type="button"
               onClick={() => setFocus((v) => !v)}
               aria-pressed={focus}
               aria-label={focus ? '집중 모드 종료' : '집중 모드'}
               title={focus ? '집중 모드 종료 (Esc)' : '집중 모드'}
-              className="shrink-0 rounded border border-border px-2 py-1 text-xs text-muted hover:bg-bg hover:text-primary"
+              className={`shrink-0 rounded border border-border px-2 py-1 text-xs text-muted hover:bg-bg hover:text-primary ${COARSE_HIT}`}
             >
               <Icon name="maximize" size={16} />
             </button>
@@ -250,20 +281,17 @@ export default function StudyPage() {
           />
         )}
 
-        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface md:static md:mt-6 md:border-0 md:bg-transparent md:p-0 pb-[env(safe-area-inset-bottom)] md:pb-0">
+        {/* stage-62 F-2-4 — 하단 탭바(fixed bottom-0 z-30 · 56px + 테두리 1px + safe-area)가 이 막대(z-10)를
+            덮으므로 막대를 탭바 바로 위에 띄운다. safe-area는 탭바가 이미 흡수해 막대 자체 패딩은 뺀다. */}
+        <div className="fixed inset-x-0 bottom-[calc(57px+env(safe-area-inset-bottom))] z-10 border-t border-border bg-surface md:static md:mt-6 md:border-0 md:bg-transparent md:p-0">
           <div className="mx-auto flex max-w-xl items-center gap-3 p-3 md:p-0">
-            <button
-              type="button"
-              onClick={goPrev}
-              disabled={index === 0}
-              className="rounded border border-border bg-surface px-4 py-2.5 text-sm font-medium text-primary hover:bg-bg disabled:opacity-40"
-            >
+            <Button variant="secondary" onClick={goPrev} disabled={index === 0}>
               ◀ 이전
-            </button>
+            </Button>
             {current && <NextButton item={current} answered={session[current.document_id]} onConceptNext={handleConceptNext} onNext={advance} isLast={index + 1 >= items.length} />}
           </div>
         </div>
-      </div>
+      </PageContainer>
     </div>
   )
 }
@@ -297,7 +325,7 @@ function StudyCard({
   }, [item.document_id])
 
   if (docQuery.isLoading) {
-    return <p className="text-sm text-muted">문서를 불러오는 중…</p>
+    return <Skeleton variant="card" />
   }
   if (docQuery.isError || !docQuery.data) {
     return <p className="text-sm text-wrong">{errMsg(docQuery.error, '문서를 불러오지 못했습니다.')}</p>
@@ -397,26 +425,18 @@ function StudyCard({
               />
             </div>
           )}
-          <button
-            type="button"
-            onClick={() => setRetryMode(true)}
-            className="mt-3 w-full rounded border border-accent bg-accent-soft px-3 py-2 text-sm font-medium text-accent hover:opacity-90"
-          >
+          <Button variant="secondary" fullWidth className="mt-3" onClick={() => setRetryMode(true)}>
             다시 풀기
-          </button>
+          </Button>
         </div>
       )}
 
       {question && locked && !lastAttempt && (
         <div className="mt-3">
           <p className="text-sm text-muted">이미 완료한 문제입니다. 다음으로 진행하세요.</p>
-          <button
-            type="button"
-            onClick={() => setRetryMode(true)}
-            className="mt-2 w-full rounded border border-accent bg-accent-soft px-3 py-2 text-sm font-medium text-accent hover:opacity-90"
-          >
+          <Button variant="secondary" fullWidth className="mt-2" onClick={() => setRetryMode(true)}>
             다시 풀기
-          </button>
+          </Button>
         </div>
       )}
 
@@ -459,27 +479,18 @@ function NextButton({
 
   if (!question) {
     return (
-      <button
-        type="button"
-        onClick={onConceptNext}
-        className="flex-1 rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
-      >
+      <Button variant="primary" className="flex-1" onClick={onConceptNext}>
         {label}
-      </button>
+      </Button>
     )
   }
 
   // 문제: 이번 세션에서 제출했거나 이미 done(열람 모드)이면 진행 가능.
   const canProceed = answered != null || item.status === 'done'
   return (
-    <button
-      type="button"
-      onClick={onNext}
-      disabled={!canProceed}
-      className="flex-1 rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90 disabled:opacity-40"
-    >
+    <Button variant="primary" className="flex-1" onClick={onNext} disabled={!canProceed}>
       {canProceed ? label : '문제를 풀어야 진행됩니다'}
-    </button>
+    </Button>
   )
 }
 
@@ -496,9 +507,10 @@ function EmptyTrackGate({ categoryId, categoryName }: { categoryId: number; cate
 
   if (pipelineQuery.isLoading) {
     return (
-      <div className="mx-auto max-w-xl p-4">
+      <PageContainer width="narrow">
+        <h1 className="ui-sr-only">{categoryName || '학습'}</h1>
         <Skeleton variant="card" />
-      </div>
+      </PageContainer>
     )
   }
 
@@ -519,7 +531,8 @@ function EmptyTrackGate({ categoryId, categoryName }: { categoryId: number; cate
 
   // 연결된 문서가 없는 챕터 안내 (설계 §5.5 엣지 케이스).
   return (
-    <div className="mx-auto max-w-xl p-4">
+    <PageContainer width="narrow">
+      <h1 className="ui-sr-only">{categoryName || '학습'}</h1>
       <Link to="/curriculum" className="mb-3 inline-block text-sm text-muted hover:text-primary">
         ← 커리큘럼
       </Link>
@@ -530,7 +543,7 @@ function EmptyTrackGate({ categoryId, categoryName }: { categoryId: number; cate
           탐색으로 이동
         </Button>
       </Card>
-    </div>
+    </PageContainer>
   )
 }
 
@@ -710,45 +723,25 @@ function ChapterJourney({
       <StageSummary title="개념 학습 완료 🎉" subtitle={categoryName} accuracy={conceptAcc} accuracyLabel="개념 문제 정답률">
         <div className="flex flex-col gap-2">
           {hasQuestion ? (
-            <button
-              type="button"
-              onClick={() => setStage('practice')}
-              className="w-full rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
-            >
+            <Button variant="primary" fullWidth onClick={() => setStage('practice')}>
               문제 풀이로 이어가기 ▶
-            </button>
+            </Button>
           ) : hasPast ? (
-            <button
-              type="button"
-              onClick={() => setStage('past')}
-              className="w-full rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
-            >
+            <Button variant="primary" fullWidth onClick={() => setStage('past')}>
               기출로 마무리 ▶
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
-              onClick={() => setStage('final')}
-              className="w-full rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
-            >
+            <Button variant="primary" fullWidth onClick={() => setStage('final')}>
               완료 화면 보기 ▶
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            onClick={onReviewConcept}
-            className="w-full rounded border border-border bg-surface px-4 py-2.5 text-sm font-medium text-primary hover:bg-bg"
-          >
+          <Button variant="secondary" fullWidth onClick={onReviewConcept}>
             개념 다시 보기
-          </button>
+          </Button>
           {(hasQuestion || hasPast) && (
-            <button
-              type="button"
-              onClick={() => setStage('final')}
-              className="w-full rounded border border-border bg-surface px-4 py-2 text-xs font-medium text-muted hover:bg-bg"
-            >
+            <Button variant="secondary" size="sm" fullWidth onClick={() => setStage('final')}>
               단계 건너뛰고 완료
-            </button>
+            </Button>
           )}
         </div>
       </StageSummary>
@@ -765,21 +758,13 @@ function ChapterJourney({
       >
         <div className="flex flex-col gap-2">
           {hasPast ? (
-            <button
-              type="button"
-              onClick={() => setStage('past')}
-              className="w-full rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
-            >
+            <Button variant="primary" fullWidth onClick={() => setStage('past')}>
               기출로 마무리 ▶
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
-              onClick={() => setStage('final')}
-              className="w-full rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
-            >
+            <Button variant="primary" fullWidth onClick={() => setStage('final')}>
               완료 화면 보기 ▶
-            </button>
+            </Button>
           )}
         </div>
       </StageSummary>
@@ -807,7 +792,7 @@ function ChapterJourney({
   ]
 
   return (
-    <div className="mx-auto max-w-xl p-4">
+    <PageContainer width="narrow">
       <h1 className="mb-1 text-xl font-semibold text-primary">챕터 완료 🎉</h1>
       <p className="mb-4 text-sm text-muted">{categoryName}</p>
 
@@ -833,38 +818,31 @@ function ChapterJourney({
               </div>
             ))}
           </div>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            fullWidth
+            className="mt-3"
             onClick={retryAllWrong}
             disabled={createSession.isPending}
-            className="mt-3 w-full rounded border border-accent bg-accent-soft px-4 py-2.5 text-sm font-medium text-accent hover:opacity-90 disabled:opacity-50"
           >
             {createSession.isPending ? '준비 중…' : '틀린 문제 다시 풀기'}
-          </button>
+          </Button>
         </div>
       )}
 
       {error && <p className="mb-3 text-sm text-wrong">{error}</p>}
 
       <div className="flex flex-col gap-2">
-        <button
-          type="button"
-          onClick={goNextChapter}
-          className="w-full rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
-        >
+        <Button variant="primary" fullWidth onClick={goNextChapter}>
           {nextSiblingId != null ? '다음 챕터 ▶' : '커리큘럼으로 ▶'}
-        </button>
+        </Button>
         {!direct && (
-          <button
-            type="button"
-            onClick={onReviewConcept}
-            className="w-full rounded border border-border bg-surface px-4 py-2.5 text-sm font-medium text-primary hover:bg-bg"
-          >
+          <Button variant="secondary" fullWidth onClick={onReviewConcept}>
             개념 다시 보기
-          </button>
+          </Button>
         )}
       </div>
-    </div>
+    </PageContainer>
   )
 }
 
@@ -883,7 +861,7 @@ function StageSummary({
   children: ReactNode
 }) {
   return (
-    <div className="mx-auto max-w-xl p-4">
+    <PageContainer width="narrow">
       <h1 className="mb-1 text-xl font-semibold text-primary">{title}</h1>
       <p className="mb-4 text-sm text-muted">{subtitle}</p>
       {accuracy != null && (
@@ -893,7 +871,7 @@ function StageSummary({
         </div>
       )}
       {children}
-    </div>
+    </PageContainer>
   )
 }
 
@@ -982,33 +960,42 @@ function QuizStage({
     }
   }
 
+  // stage-62 §2 C — 답한 직후 판정 줄([다음])이 화면 안에 들어오게(배치·스크롤만 — 이른 반환보다 앞에서 호출).
+  const currentQ = questions?.[index]
+  const verdictRef = useRevealOnAnswer(currentQ && answers[currentQ.document_id] ? index : null)
+
   if (startError) {
     return (
-      <div className="mx-auto max-w-xl p-4">
+      <PageContainer width="narrow">
+        <h1 className="ui-sr-only">{heading}</h1>
         <p className="mb-3 text-sm text-wrong">{startError}</p>
-        <button
-          type="button"
-          onClick={onExit}
-          className="rounded border border-border bg-surface px-4 py-2 text-sm text-primary hover:bg-bg"
-        >
+        <Button variant="secondary" onClick={onExit}>
           ← 돌아가기
-        </button>
-      </div>
+        </Button>
+      </PageContainer>
     )
   }
   if (!questions) {
-    return <p className="p-4 text-sm text-muted">문제를 불러오는 중…</p>
+    return (
+      <PageContainer width="narrow">
+        <h1 className="ui-sr-only">{heading}</h1>
+        <Skeleton variant="card" aria-label="문제를 불러오는 중…" />
+      </PageContainer>
+    )
   }
 
   const q = questions[index]
   const answered = answers[q.document_id]
+  const isLastQuestion = index + 1 >= questions.length
+  const nextLabel = isLastQuestion ? '단계 완료' : '다음'
 
   return (
-    <div className="mx-auto max-w-xl p-4 pb-24">
+    <PageContainer width="narrow" className="pb-24 md:pb-24">
+      <h1 className="ui-sr-only">{heading}</h1>
       <div className="mb-3 flex items-center justify-between gap-2">
-        <button type="button" onClick={onExit} className="text-sm text-muted hover:text-primary">
+        <Button variant="ghost" size="sm" onClick={onExit}>
           ← 돌아가기
-        </button>
+        </Button>
         <span className="text-sm text-muted">{heading}</span>
       </div>
 
@@ -1051,11 +1038,20 @@ function QuizStage({
         })}
       </div>
 
+      {/* stage-62 §2 C — 판정 줄(판정 글자 + 위 [다음]) */}
       {answered && (
-        <div className="mt-4 rounded-lg border border-border bg-surface p-4">
-          <p className={`mb-2 text-sm font-semibold ${answered.result.is_correct ? 'text-correct' : 'text-wrong'}`}>
+        <div ref={verdictRef} className={`mt-4 flex items-center justify-between gap-3 ${VERDICT_SCROLL_MARGIN}`}>
+          <p className={`text-sm font-semibold ${answered.result.is_correct ? 'text-correct' : 'text-wrong'}`}>
             {answered.result.is_correct ? '정답입니다' : '오답입니다'}
           </p>
+          <Button variant="primary" onClick={next}>
+            {nextLabel}
+          </Button>
+        </div>
+      )}
+
+      {answered && (
+        <div className="mt-3 rounded-lg border border-border bg-surface p-4">
           <div className="text-sm text-primary">
             {/* S59(§5.3 [S59]) — 단계 퀴즈 채점 결과의 해설 + 추가 해설 영역 */}
             <ExplanationBlock
@@ -1065,18 +1061,12 @@ function QuizStage({
               scale={fontScale}
             />
           </div>
+          {/* stage-62 §2 C — 해설을 읽고 내려온 자리의 [다음](같은 동작) */}
+          <Button variant="secondary" fullWidth className="mt-3" onClick={next}>
+            {nextLabel}
+          </Button>
         </div>
       )}
-
-      {answered && (
-        <button
-          type="button"
-          onClick={next}
-          className="mt-4 w-full rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
-        >
-          {index + 1 >= questions.length ? '단계 완료' : '다음'}
-        </button>
-      )}
-    </div>
+    </PageContainer>
   )
 }

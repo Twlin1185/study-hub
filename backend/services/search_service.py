@@ -37,6 +37,66 @@ def _build_match_query(q: str) -> str:
     return " ".join(_quote_token(t) for t in long_tokens)
 
 
+_MARK_OPEN = "\x01"
+_MARK_CLOSE = "\x02"
+_ESCAPE_RE = re.compile(r"\\([\\`*_{}\[\]()#+\-.!|<>~$:])")
+_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\([^)]*\)")
+_LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+_TAIL_IMAGE_RE = re.compile(r"!\[[^\]]*(?:\]\([^)]*)?$")  # 끝에서 끊긴 `![…` · `![…](주소`
+_TAIL_LINK_RE = re.compile(r"\[([^\[\]]*)\]\([^)]*$")  # 끝에서 끊긴 `[글자](주소`
+_HEAD_CUT_RE = re.compile(r"\]\([^)]*\)")  # 앞에서 끊긴 `…글자](주소)`
+_HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+", re.MULTILINE)
+_QUOTE_RE = re.compile(r"^[ \t]{0,3}>+[ \t]?", re.MULTILINE)
+_FENCE_RE = re.compile(r"^[ \t]*:{3,}[ \t]*[\w-]*", re.MULTILINE)
+
+
+def clean_snippet(snippet: str) -> str:
+    """스니펫의 마크다운 기호를 걷어낸 평문 + `<mark>` 하이라이트로 정리한다(S62 · 설계 §4.9).
+
+    `<mark>` 표식은 내부 문자 2개로 바꿔 두었다가 끝에서 복원한다 — 여닫음 수·순서가
+    어긋나면 표식을 전부 버린다(깨진 태그를 내보내지 않는다).
+    """
+    if not snippet:
+        return ""
+    s = snippet.replace(_MARK_OPEN, "").replace(_MARK_CLOSE, "")
+    s = s.replace("<mark>", _MARK_OPEN).replace("</mark>", _MARK_CLOSE)  # ①
+    s = _ESCAPE_RE.sub(r"\1", s)  # ②
+
+    def _image(m: "re.Match[str]") -> str:  # ③
+        alt = m.group(1)
+        visible = alt.replace(_MARK_OPEN, "").replace(_MARK_CLOSE, "").strip()
+        return alt if visible else "[이미지]"
+
+    s = _IMAGE_RE.sub(_image, s)
+    s = _LINK_RE.sub(r"\1", s)  # ④
+    s = _TAIL_IMAGE_RE.sub("", s)  # ⑤
+    s = _TAIL_LINK_RE.sub(r"\1", s)
+    s = _HEAD_CUT_RE.sub("", s)
+    s = _HEADING_RE.sub("", s)  # ⑥
+    s = _QUOTE_RE.sub("", s)
+    s = _FENCE_RE.sub("", s)
+    for token in ("**", "__", "~~", "`"):  # ⑦
+        s = s.replace(token, "")
+    s = re.sub(r"\s+", " ", s).strip()  # ⑧
+
+    depth = 0  # ⑨
+    valid = True
+    for ch in s:
+        if ch == _MARK_OPEN:
+            depth += 1
+            if depth > 1:
+                valid = False
+                break
+        elif ch == _MARK_CLOSE:
+            depth -= 1
+            if depth < 0:
+                valid = False
+                break
+    if not valid or depth != 0:
+        return s.replace(_MARK_OPEN, "").replace(_MARK_CLOSE, "")
+    return s.replace(_MARK_OPEN, "<mark>").replace(_MARK_CLOSE, "</mark>")
+
+
 def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -103,7 +163,7 @@ def _search_like_fallback(
             "doc_no": row.doc_no,
             "type": row.type,
             "title": row.title,
-            "snippet": _plain_snippet(row.title, row.content, q),
+            "snippet": clean_snippet(_plain_snippet(row.title, row.content, q)),
         }
         for row in rows
     ]
@@ -173,7 +233,7 @@ def search(
                 "doc_no": row.doc_no,
                 "type": row.type,
                 "title": row.title,
-                "snippet": snippet or "",
+                "snippet": clean_snippet(snippet or ""),
             }
         )
     return items, total

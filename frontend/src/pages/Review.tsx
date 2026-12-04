@@ -16,10 +16,26 @@ import type { FontScale } from '../api/types'
 import { FLASHCARD_Q_DONT_KNOW, FLASHCARD_Q_KNOW } from '../stores/flashcardSession'
 import type { AttemptResponse, DdayBoostInfo, DocumentType, SrsQueueItem } from '../api/types'
 import { CIRCLED_DIGITS, formatAnswer } from '../utils/answerFormat'
-import { Icon } from '../components/ui'
+import { Button, PageContainer, Skeleton } from '../components/ui'
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
+}
+
+// stage-62 §2 C — 판정 줄 스크롤 여백: 모바일 = 하단 탭바(56px + 테두리 1px + safe-area) + 8px · PC = 16px.
+const VERDICT_SCROLL_MARGIN = 'scroll-mb-[calc(4rem+1px+env(safe-area-inset-bottom))] md:scroll-mb-4'
+
+// stage-62 §2 C — 판정 줄이 그려진 직후 보이게(block: nearest — 이미 보이면 무이동). 모션 축소면 즉시.
+function useRevealOnAnswer(key: number | null) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (key == null) return
+    const el = ref.current
+    if (!el) return
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    el.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+  }, [key])
+  return ref
 }
 
 function isQuestionLike(type: DocumentType): boolean {
@@ -42,10 +58,20 @@ export default function ReviewPage() {
   const items = todayQuery.data ?? []
 
   if (todayQuery.isLoading) {
-    return <p className="p-4 text-sm text-muted">불러오는 중…</p>
+    return (
+      <div className="p-4">
+        <h1 className="ui-sr-only">오늘의 복습</h1>
+        <Skeleton variant="card" />
+      </div>
+    )
   }
   if (todayQuery.isError) {
-    return <p className="p-4 text-sm text-wrong">{errMsg(todayQuery.error, '복습 큐를 불러오지 못했습니다.')}</p>
+    return (
+      <div className="p-4">
+        <h1 className="ui-sr-only">오늘의 복습</h1>
+        <p className="text-sm text-wrong">{errMsg(todayQuery.error, '복습 큐를 불러오지 못했습니다.')}</p>
+      </div>
+    )
   }
   if (items.length === 0) {
     return <ReviewEmpty />
@@ -58,16 +84,13 @@ function ReviewEmpty() {
   const navigate = useNavigate()
   return (
     <div className="mx-auto max-w-md p-4">
+      <h1 className="ui-sr-only">오늘의 복습</h1>
       <div className="flex flex-col items-start gap-3 rounded-lg border border-border bg-surface p-5">
         <p className="text-sm font-medium text-primary">오늘 복습할 항목이 없습니다.</p>
         <p className="text-sm text-muted">문제를 풀거나 플래시카드를 판정하면 복습 큐가 채워집니다.</p>
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:opacity-90"
-        >
+        <Button variant="primary" size="sm" onClick={() => navigate('/')}>
           홈으로
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -216,16 +239,12 @@ function ReviewSession({ items: itemsProp, ddayBoost }: { items: SrsQueueItem[];
   if (!current) return null
 
   return (
-    <div className="mx-auto max-w-xl p-4 pb-24">
+    <PageContainer width="narrow" className="pb-24 md:pb-24">
+      <h1 className="ui-sr-only">오늘의 복습</h1>
       <div className="mb-3 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setExitConfirm(true)}
-          className="inline-flex items-center gap-1 text-sm text-muted hover:text-primary"
-        >
-          <Icon name="close" size={16} />
+        <Button variant="ghost" size="sm" iconLeft="close" onClick={() => setExitConfirm(true)}>
           종료
-        </button>
+        </Button>
         <span className="text-sm text-muted">남은 {items.length - index}개</span>
       </div>
 
@@ -242,13 +261,9 @@ function ReviewSession({ items: itemsProp, ddayBoost }: { items: SrsQueueItem[];
 
       {/* 미확정 뒤집기 판정이 남은 채 퀴즈 카드로 넘어온 경우 — 제출 전까지 되돌리기 노출 (검토 지시 1) */}
       {isQuestion && pendingFlip != null && (
-        <button
-          type="button"
-          onClick={handleUndoFlip}
-          className="mb-3 w-full rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:bg-bg"
-        >
-          <Icon name="undo" size={16} className="mr-1 inline-block align-[-3px]" />이전 판정 되돌리기
-        </button>
+        <Button variant="secondary" fullWidth iconLeft="undo" className="mb-3" onClick={handleUndoFlip}>
+          이전 판정 되돌리기
+        </Button>
       )}
 
       {isQuestion ? (
@@ -288,7 +303,7 @@ function ReviewSession({ items: itemsProp, ddayBoost }: { items: SrsQueueItem[];
           }}
         />
       )}
-    </div>
+    </PageContainer>
   )
 }
 
@@ -307,6 +322,9 @@ function QuizReviewCard({
   onSelect: (choiceIndex: number) => void
   onNext: () => void
 }) {
+  // stage-62 §2 C — 답한 직후 판정 줄([다음])이 화면 안에 들어오게(배치·스크롤만).
+  const verdictRef = useRevealOnAnswer(answered ? item.document_id : null)
+
   return (
     <>
       <div className="mb-4 rounded-lg border border-border bg-surface p-4">
@@ -354,13 +372,22 @@ function QuizReviewCard({
         })}
       </div>
 
+      {/* stage-62 §2 C — 판정 줄(판정 글자 + 위 [다음]) */}
       {answered && (
-        <div className="mt-4 rounded-lg border border-border bg-surface p-4">
-          <p className={`mb-2 text-sm font-semibold ${answered.result.is_correct ? 'text-correct' : 'text-wrong'}`}>
+        <div ref={verdictRef} className={`mt-4 flex items-center justify-between gap-3 ${VERDICT_SCROLL_MARGIN}`}>
+          <p className={`text-sm font-semibold ${answered.result.is_correct ? 'text-correct' : 'text-wrong'}`}>
             {answered.result.is_correct ? '정답입니다' : '오답입니다'}
           </p>
+          <Button variant="primary" onClick={onNext}>
+            다음
+          </Button>
+        </div>
+      )}
+
+      {answered && (
+        <div className="mt-3 rounded-lg border border-border bg-surface p-4">
           <div className="text-sm text-primary">
-            {/* S59(§5.3 [S59]) — 채점 결과의 해설 + 추가 해설 영역([다음] 위) */}
+            {/* S59(§5.3 [S59]) — 채점 결과의 해설 + 추가 해설 영역 */}
             <ExplanationBlock
               documentId={item.document_id}
               explanation={answered.result.explanation}
@@ -368,17 +395,11 @@ function QuizReviewCard({
               scale={fontScale}
             />
           </div>
+          {/* stage-62 §2 C — 해설을 읽고 내려온 자리의 [다음](같은 동작) */}
+          <Button variant="secondary" fullWidth className="mt-3" onClick={onNext}>
+            다음
+          </Button>
         </div>
-      )}
-
-      {answered && (
-        <button
-          type="button"
-          onClick={onNext}
-          className="mt-4 w-full rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
-        >
-          다음
-        </button>
       )}
     </>
   )
@@ -471,6 +492,12 @@ function FlipReviewCard({
         onSwipeLeft={() => onJudge(FLASHCARD_Q_DONT_KNOW)}
         onSwipeRight={() => onJudge(FLASHCARD_Q_KNOW)}
       />
+      {/* stage-62 §2 J — 키보드(Tab)로 닿는 뒤집기 수단(카드 래퍼는 role="group"이라 포커스 대상 아님) */}
+      <div className="mt-3 flex justify-center">
+        <Button variant="secondary" size="sm" onClick={onFlip}>
+          뒤집기
+        </Button>
+      </div>
       <div className="mt-5 flex gap-3">
         <button
           type="button"
@@ -489,13 +516,9 @@ function FlipReviewCard({
       </div>
       {/* 판정 undo 1회 (설계 §5.7, F36-⑧) — 직전 판정 미전송 취소 */}
       {canUndo && (
-        <button
-          type="button"
-          onClick={onUndo}
-          className="mt-3 w-full rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:bg-bg"
-        >
-          <Icon name="undo" size={16} className="mr-1 inline-block align-[-3px]" />직전 판정 되돌리기
-        </button>
+        <Button variant="secondary" fullWidth iconLeft="undo" className="mt-3" onClick={onUndo}>
+          직전 판정 되돌리기
+        </Button>
       )}
     </>
   )
@@ -537,7 +560,7 @@ function ReviewSummary({
   const nextCard = continueQuery.data?.[0] ?? null
 
   return (
-    <div className="mx-auto max-w-xl p-4">
+    <PageContainer width="narrow">
       <h1 className="mb-4 text-xl font-semibold text-primary">복습 완료 🎉</h1>
       <div className="mb-4 grid grid-cols-2 gap-3">
         {quizItems.length > 0 && (
@@ -584,38 +607,22 @@ function ReviewSummary({
 
       {/* 마지막 판정 되돌리기 (검토 지시 2) — 완료 화면 진입 즉시 flush하지 않고 여기서 취소 가능 */}
       {canUndo && (
-        <button
-          type="button"
-          onClick={onUndo}
-          className="mb-3 w-full rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:bg-bg"
-        >
-          <Icon name="undo" size={16} className="mr-1 inline-block align-[-3px]" />마지막 판정 되돌리기
-        </button>
+        <Button variant="secondary" fullWidth iconLeft="undo" className="mb-3" onClick={onUndo}>
+          마지막 판정 되돌리기
+        </Button>
       )}
 
       <div className="flex flex-col gap-2">
         {/* 이어하기로 계속 (설계 §5.7, F36-③) — daily_start 여정 후반부 */}
         {nextCard && (
-          <button
-            type="button"
-            onClick={() => leave(`/study/${nextCard.category_id}`)}
-            className="w-full rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
-          >
+          <Button variant="primary" fullWidth onClick={() => leave(`/study/${nextCard.category_id}`)}>
             이어하기로 계속 ▶
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
-          onClick={() => leave('/')}
-          className={`w-full rounded px-4 py-2.5 text-sm font-medium ${
-            nextCard
-              ? 'border border-border bg-surface text-primary hover:bg-bg'
-              : 'bg-accent text-on-accent hover:opacity-90'
-          }`}
-        >
+        <Button variant={nextCard ? 'secondary' : 'primary'} fullWidth onClick={() => leave('/')}>
           홈으로
-        </button>
+        </Button>
       </div>
-    </div>
+    </PageContainer>
   )
 }

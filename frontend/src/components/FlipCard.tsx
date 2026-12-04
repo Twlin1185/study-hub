@@ -84,8 +84,8 @@ export default function FlipCard({
       onPointerMove={handlePointerMove}
       onPointerUp={endGesture}
       onPointerCancel={endGesture}
-      role="button"
-      tabIndex={-1}
+      role="group"
+      aria-roledescription="뒤집기 카드"
       aria-label={flipped ? '카드 뒷면' : '카드 앞면'}
     >
       {/* 판정 힌트 오버레이 (드래그 방향) */}

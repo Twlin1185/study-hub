@@ -5,6 +5,7 @@ import { useSearch } from '../api/search'
 import { ApiError } from '../api/client'
 import type { DocumentType } from '../api/types'
 import { safeSnippetHtml } from '../utils/snippet'
+import { Button, Input, PageContainer } from '../components/ui'
 
 const TYPE_LABEL: Record<DocumentType, string> = {
   concept: '개념',
@@ -59,23 +60,21 @@ export default function SearchPage() {
   const hasMore = page * PAGE_SIZE < total
 
   return (
-    <div className="mx-auto max-w-2xl p-4">
+    <PageContainer>
       <h1 className="mb-4 text-xl font-semibold text-primary">검색</h1>
 
       <form onSubmit={handleSubmit} className="mb-3 flex gap-2">
-        <input
+        <Input
           autoFocus
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="제목·본문·해설·태그 검색…"
-          className="flex-1 rounded border border-border bg-surface px-3 py-2 text-sm text-primary outline-none focus:border-accent"
+          aria-label="검색어"
+          className="flex-1"
         />
-        <button
-          type="submit"
-          className="rounded bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:opacity-90"
-        >
+        <Button type="submit" variant="primary">
           검색
-        </button>
+        </Button>
       </form>
 
       <div className="mb-4 flex flex-wrap gap-2">
@@ -123,10 +122,12 @@ export default function SearchPage() {
               </div>
               <p className="mb-1 text-sm font-medium text-primary">{item.title}</p>
               {/* mark 태그만 남기고 나머지는 이스케이프한 안전한 스니펫 (utils/snippet.ts) */}
-              <p
-                className="text-xs text-muted [&_mark]:rounded [&_mark]:bg-accent-soft [&_mark]:px-0.5 [&_mark]:text-accent"
-                dangerouslySetInnerHTML={{ __html: safeSnippetHtml(item.snippet) }}
-              />
+              {item.snippet.trim() !== '' && (
+                <p
+                  className="text-xs text-muted [&_mark]:rounded [&_mark]:bg-accent-soft [&_mark]:px-0.5 [&_mark]:text-accent"
+                  dangerouslySetInnerHTML={{ __html: safeSnippetHtml(item.snippet) }}
+                />
+              )}
             </button>
           </li>
         ))}
@@ -134,25 +135,15 @@ export default function SearchPage() {
 
       {q && searchQuery.data && total > PAGE_SIZE && (
         <div className="mt-4 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => goToPage(page - 1)}
-            className="rounded border border-border px-3 py-1.5 text-sm text-primary hover:bg-bg disabled:opacity-40"
-          >
+          <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => goToPage(page - 1)}>
             ← 이전
-          </button>
+          </Button>
           <span className="text-xs text-muted">{page} 페이지</span>
-          <button
-            type="button"
-            disabled={!hasMore}
-            onClick={() => goToPage(page + 1)}
-            className="rounded border border-border px-3 py-1.5 text-sm text-primary hover:bg-bg disabled:opacity-40"
-          >
+          <Button variant="secondary" size="sm" disabled={!hasMore} onClick={() => goToPage(page + 1)}>
             다음 →
-          </button>
+          </Button>
         </div>
       )}
-    </div>
+    </PageContainer>
   )
 }

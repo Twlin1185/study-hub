@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   useCategoryTree,
+  useCategoryTreePipeline,
   useCreateCategory,
   useDeleteCategory,
   useMoveCategory,
@@ -12,8 +13,17 @@ import ProgressBar from '../components/ProgressBar'
 import CategoryFormModal from '../components/CategoryFormModal'
 import MoveCategoryModal from '../components/MoveCategoryModal'
 import DeleteCategoryModal from '../components/DeleteCategoryModal'
-import { Icon } from '../components/ui'
-import type { CategoryNode } from '../api/types'
+import { Button, PageContainer, Skeleton } from '../components/ui'
+import type { CategoryNode, CategoryStageProgress } from '../api/types'
+
+// 하위 포함 타입별 문서 수 줄(F-1) — 0인 타입은 생략, 셋 다 0 = '문서 없음'.
+function typeCountText(sp: CategoryStageProgress): string {
+  const parts: string[] = []
+  if (sp.concept.total > 0) parts.push(`개념 ${sp.concept.total}`)
+  if (sp.question.total > 0) parts.push(`문제 ${sp.question.total}`)
+  if (sp.past_question.total > 0) parts.push(`기출 ${sp.past_question.total}`)
+  return parts.length > 0 ? parts.join(' · ') : '문서 없음'
+}
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
@@ -30,6 +40,8 @@ type ModalState =
 // S4: 편집 모드 토글 시 [+ 시험 추가] + 카드별 [수정]·[이동]·[삭제] — 탐색과 동일한 공용 모달/API 재사용.
 export default function CurriculumPage() {
   const treeQuery = useCategoryTree()
+  // 파이프라인 집계는 선택 오버레이 — 로딩·실패면 타입별 수 줄만 생략(직계 수로 대체하지 않는다).
+  const pipelineQuery = useCategoryTreePipeline()
   const [editMode, setEditMode] = useState(false)
   const [modal, setModal] = useState<ModalState>({ kind: 'none' })
   const [modalError, setModalError] = useState<string | null>(null)
@@ -44,7 +56,13 @@ export default function CurriculumPage() {
     setModalError(null)
   }
 
-  if (treeQuery.isLoading) return <p className="p-4 text-sm text-muted">불러오는 중…</p>
+  if (treeQuery.isLoading) {
+    return (
+      <PageContainer>
+        <Skeleton variant="card" />
+      </PageContainer>
+    )
+  }
   if (treeQuery.isError) {
     return (
       <p className="p-4 text-sm text-wrong">
@@ -54,33 +72,35 @@ export default function CurriculumPage() {
   }
 
   const nodes = treeQuery.data ?? []
+  const spMap = new Map<number, CategoryStageProgress>()
+  for (const n of pipelineQuery.data ?? []) if (n.stage_progress) spMap.set(n.id, n.stage_progress)
 
   return (
-    <div className="mx-auto max-w-2xl p-4">
+    <PageContainer>
       <div className="mb-4 flex items-center justify-between gap-2">
         <h1 className="text-xl font-semibold text-primary">커리큘럼</h1>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
+          iconLeft="pencil"
           onClick={() => setEditMode((v) => !v)}
           aria-pressed={editMode}
-          className={`inline-flex shrink-0 items-center gap-1 rounded border px-2.5 py-1.5 text-sm ${
-            editMode ? 'border-accent bg-accent-soft text-accent' : 'border-border bg-surface text-primary'
-          }`}
+          className={`shrink-0 ${editMode ? '!border-accent !bg-accent-soft !text-accent' : ''}`}
           title="분류 편집 모드"
         >
-          <Icon name="pencil" size={16} />
           편집
-        </button>
+        </Button>
       </div>
 
       {editMode && (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          fullWidth
           onClick={() => setModal({ kind: 'add-category' })}
-          className="mb-4 w-full rounded-lg border border-dashed border-accent bg-accent-soft px-4 py-2.5 text-sm font-medium text-accent hover:opacity-90"
+          className="mb-4 !border-dashed !border-accent !bg-accent-soft !text-accent"
         >
           + 시험 추가
-        </button>
+        </Button>
       )}
 
       {nodes.length === 0 && (
@@ -98,37 +118,41 @@ export default function CurriculumPage() {
                 <h2 className="truncate text-base font-medium text-primary">{node.name}</h2>
                 {node.level_hint && <span className="shrink-0 text-xs text-muted">{node.level_hint}</span>}
               </div>
-              <span className="text-xs text-muted">문서 {node.doc_count}개</span>
+              {spMap.has(node.id) && (
+                <span className="text-xs text-muted">{typeCountText(spMap.get(node.id)!)}</span>
+              )}
               {node.progress != null && (
-                <ProgressBar value={node.progress} label={`${Math.round(node.progress * 100)}%`} />
+                <ProgressBar value={node.progress} label={`진도 ${Math.round(node.progress * 100)}%`} />
               )}
               {node.exam_date && <span className="text-xs text-muted">시험일 {node.exam_date}</span>}
             </Link>
             {editMode && (
               <div className="flex flex-wrap gap-1.5 border-t border-border pt-2">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  iconLeft="pencil"
                   onClick={() => setModal({ kind: 'rename-category', node })}
-                  className="inline-flex items-center gap-1 rounded border border-border bg-bg px-2 py-1 text-xs text-primary hover:bg-surface-raised"
                 >
-                  <Icon name="pencil" size={16} />
                   수정
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  iconLeft="swap"
                   onClick={() => setModal({ kind: 'move-category', node })}
-                  className="rounded border border-border bg-bg px-2 py-1 text-xs text-primary hover:bg-surface-raised"
                 >
-                  <Icon name="swap" size={16} className="mr-1 inline-block align-[-3px]" />이동
-                </button>
-                <button
-                  type="button"
+                  이동
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  iconLeft="trash"
+                  className="text-wrong"
                   onClick={() => setModal({ kind: 'delete-category', node })}
-                  className="inline-flex items-center gap-1 rounded border border-border bg-bg px-2 py-1 text-xs text-wrong hover:bg-surface-raised"
                 >
-                  <Icon name="trash" size={16} />
                   삭제
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -222,6 +246,6 @@ export default function CurriculumPage() {
           }}
         />
       )}
-    </div>
+    </PageContainer>
   )
 }
