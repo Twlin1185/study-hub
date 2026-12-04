@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { useOverlay } from '../hooks/useOverlay'
 import { useQueryClient } from '@tanstack/react-query'
 import { useBackups, useCreateBackup, useRestoreBackup } from '../api/backups'
 import { useSettings, useUpdateSettings } from '../api/settings'
@@ -136,14 +137,19 @@ export default function BackupManager() {
 
 // 복원 완료 강제 리로드 모달 (설계 §4.12) — 닫기 버튼 없음(리로드만), "이상 시 서버 재시작" 안내.
 function ForceReloadModal({ onReload }: { onReload: () => void }) {
+  const panelRef = useRef<HTMLDivElement>(null)
+  // 닫기 수단 없음 — Esc 무시(포커스 이동·트랩·잠금만). onClose는 호출되지 않는다.
+  useOverlay({ onClose: () => {}, containerRef: panelRef, closeOnEsc: false })
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="복원 완료"
-    >
-      <div className="w-full max-w-md rounded-lg border border-border bg-surface-overlay p-5 shadow-overlay">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="복원 완료"
+        className="w-full max-w-md rounded-lg border border-border bg-surface-overlay p-5 shadow-overlay outline-none"
+      >
         <h2 className="mb-2 text-lg font-semibold text-primary">복원 완료</h2>
         <p className="mb-1 text-sm text-primary">앱을 다시 불러옵니다. 복원된 데이터로 새로 시작합니다.</p>
         <p className="mb-4 text-xs text-muted">
@@ -152,6 +158,7 @@ function ForceReloadModal({ onReload }: { onReload: () => void }) {
         <button
           type="button"
           onClick={onReload}
+          data-autofocus
           className="w-full rounded bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:opacity-90"
         >
           앱 다시 불러오기

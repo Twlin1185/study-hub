@@ -111,11 +111,15 @@ export default function FlipCard({
           style={{ transform: flipped ? 'rotateY(180deg)' : 'none' }}
         >
           <div
+            inert={flipped}
+            aria-hidden={flipped}
             className={`flex min-h-[16rem] flex-col rounded-xl border border-border p-5 [backface-visibility:hidden] ${frontBgClassName || 'bg-surface'}`}
           >
             {front}
           </div>
           <div
+            inert={!flipped}
+            aria-hidden={!flipped}
             className={`absolute inset-0 flex min-h-[16rem] flex-col rounded-xl border border-border p-5 [backface-visibility:hidden] ${backBgClassName || 'bg-surface-raised'}`}
             style={{ transform: 'rotateY(180deg)' }}
           >

@@ -166,35 +166,35 @@ useOverlay({
 
 파일 범위: `hooks/useOverlay.ts`(신설) · `styles/tokens.css` · `tailwind.config.js` · `components/Modal.tsx` · `components/ConfirmDialog.tsx` · `components/JobCenterPanel.tsx` · `components/BackupManager.tsx` · `pages/Explore.tsx`(`:192~206` 모바일 분류 드로어 블록만) · `editor2/blocknote/toolbar/ImageCropDialog.tsx`(`bg-black/40` 4곳 클래스만).
 
-- [ ] F-A1 `tokens.css` — `--scrim` 3블록 선언(§2 F 표 값 그대로 · `rgb()` 표기 · 독서실 블록 선언 없음) + `tailwind.config.js` `colors.scrim`.
-- [ ] F-A2 `hooks/useOverlay.ts` — §2 E 계약 ①~⑥(스택 · Esc 최상단 1개와 무시 조건 4 · 첫 포커스 3단 · Tab 순환과 "패널 밖 포커스 무개입" · 복귀 · 스크롤 잠금 참조 계수). 스크롤 컨테이너 실측 결과를 주석 1줄로 남긴다. 신규 의존 0.
-- [ ] F-A3 `Modal.tsx` — 자체 `keydown` 리스너 제거 → `useOverlay` · 패널에 `ref`·`tabIndex={-1}`·`outline-none` · scrim `bg-scrim` · 오버레이 mousedown/mouseup 닫기 로직 무변 · props 시그니처 무변(사용처 무접촉).
-- [ ] F-A4 `ConfirmDialog.tsx` — `data-autofocus`: `danger`면 [취소] · 아니면 [확인].
-- [ ] F-A5 `JobCenterPanel.tsx` — `useOverlay`(`open` prop 연동) · scrim `bg-scrim` · 닫기 버튼(`:257~264`) → `Button ghost sm iconOnly`. 패널 내용·잡 동작 무접촉.
-- [ ] F-A6 `BackupManager.tsx` `ForceReloadModal` — `useOverlay({ closeOnEsc: false })` · [앱 다시 불러오기]에 `data-autofocus` · scrim `bg-scrim`. 닫기 수단을 만들지 않는다.
-- [ ] F-A7 `pages/Explore.tsx` 모바일 분류 드로어 — `useOverlay` · `role="dialog" aria-modal="true" aria-label="분류"` · scrim `bg-scrim` · 닫기 버튼 → `Button ghost sm iconOnly`. **패널 표면·그림자·트리 내용·그 밖의 `Explore.tsx` 무접촉**.
-- [ ] F-A8 `ImageCropDialog.tsx` — `bg-black/40` 4곳 → `bg-scrim`(다른 줄 무접촉).
-- [ ] F-A9 Grep `bg-black/`(`frontend/src` — `Layout.tsx` 1곳은 F-B 몫) 확인 · `npx tsc --noEmit` 0 → F-B에 인계(훅 import 경로·옵션 이름 확정 통지).
+- [x] F-A1 `tokens.css` — `--scrim` 3블록 선언(§2 F 표 값 그대로 · `rgb()` 표기 · 독서실 블록 선언 없음) + `tailwind.config.js` `colors.scrim`.
+- [x] F-A2 `hooks/useOverlay.ts` — §2 E 계약 ①~⑥(스택 · Esc 최상단 1개와 무시 조건 4 · 첫 포커스 3단 · Tab 순환과 "패널 밖 포커스 무개입" · 복귀 · 스크롤 잠금 참조 계수). 스크롤 컨테이너 실측 결과를 주석 1줄로 남긴다. 신규 의존 0.
+- [x] F-A3 `Modal.tsx` — 자체 `keydown` 리스너 제거 → `useOverlay` · 패널에 `ref`·`tabIndex={-1}`·`outline-none` · scrim `bg-scrim` · 오버레이 mousedown/mouseup 닫기 로직 무변 · props 시그니처 무변(사용처 무접촉).
+- [x] F-A4 `ConfirmDialog.tsx` — `data-autofocus`: `danger`면 [취소] · 아니면 [확인].
+- [x] F-A5 `JobCenterPanel.tsx` — `useOverlay`(`open` prop 연동) · scrim `bg-scrim` · 닫기 버튼(`:257~264`) → `Button ghost sm iconOnly`. 패널 내용·잡 동작 무접촉.
+- [x] F-A6 `BackupManager.tsx` `ForceReloadModal` — `useOverlay({ closeOnEsc: false })` · [앱 다시 불러오기]에 `data-autofocus` · scrim `bg-scrim`. 닫기 수단을 만들지 않는다.
+- [x] F-A7 `pages/Explore.tsx` 모바일 분류 드로어 — `useOverlay` · `role="dialog" aria-modal="true" aria-label="분류"` · scrim `bg-scrim` · 닫기 버튼 → `Button ghost sm iconOnly`. **패널 표면·그림자·트리 내용·그 밖의 `Explore.tsx` 무접촉**.
+- [x] F-A8 `ImageCropDialog.tsx` — `bg-black/40` 4곳 → `bg-scrim`(다른 줄 무접촉).
+- [x] F-A9 Grep `bg-black/`(`frontend/src` — `Layout.tsx` 1곳은 F-B 몫) 확인 · `npx tsc --noEmit` 0 → F-B에 인계(훅 import 경로·옵션 이름 확정 통지).
 
 ### 묶음 F-B — 셸(frontend-dev 2 · F-A 뒤)
 
 파일 범위: `components/Layout.tsx` · `components/SuggestionsNavBadge.tsx` · `components/JobCenterButton.tsx` · `components/SearchBar.tsx`(`variant === 'mobile'` 분기의 버튼 2개만).
 
-- [ ] F-B1 내비 데이터 — 묶음 구조로 정리(§2 C 표: 학습 5 · 자료 4 + 제안함 · 하단 4). 항목·순서·라벨·아이콘·라우트 무변 · 사이드바·탭·드로어가 같은 배열을 쓴다(리터럴 복제 0). 낡은 주석(`:21~48`·`:247~251` "중복 노출은 의도")을 새 규약으로 고친다.
-- [ ] F-B2 하단 탭 — §2 A(아이콘 22px + 라벨 `text-xs` · 최소 높이 56px · 활성 `font-semibold` · `<nav aria-label="하단 탭">`). 탭 `NavLink`의 접근 가능한 이름 = 보이는 라벨.
-- [ ] F-B3 사이드바 — §2 C(펼침 = 그룹 머리 2 + 하단 구분선 · 접힘 = 구분선 · `role="group"` 이름 · `<nav aria-label="주 메뉴">`). 접힘 토글·검색·하단 4항목 동작 무변.
-- [ ] F-B4 드로어 — §2 B(9항목 · "자료" 머리 · 하단 구분선 · `useOverlay` · 표면 `bg-surface-overlay shadow-overlay` · scrim `bg-scrim` · 닫기 = `Button ghost sm iconOnly` · 768px 이상으로 넓어지면 닫힘).
-- [ ] F-B5 제목 위계 — "Study Hub" `h1` 2곳 → `<span>`(§2 D · 클래스 유지 · 링크화 금지).
-- [ ] F-B6 헤더 터치 타깃 — §2 G(5개 버튼 44×44px · 헤더 패딩 보정으로 높이 56px 유지 · `SuggestionsNavBadge` 헤더 전용 크기 prop · 레일 표시 무변 · `SearchBar` 모바일 버튼 2개).
-- [ ] F-B7 개수 배지 — `SuggestionsNavBadge.tsx:25·46` · `JobCenterButton.tsx:27·41`의 `bg-wrong` → `bg-accent`(§2 F). 이 두 파일에 `bg-wrong` 0건.
+- [x] F-B1 내비 데이터 — 묶음 구조로 정리(§2 C 표: 학습 5 · 자료 4 + 제안함 · 하단 4). 항목·순서·라벨·아이콘·라우트 무변 · 사이드바·탭·드로어가 같은 배열을 쓴다(리터럴 복제 0). 낡은 주석(`:21~48`·`:247~251` "중복 노출은 의도")을 새 규약으로 고친다.
+- [x] F-B2 하단 탭 — §2 A(아이콘 22px + 라벨 `text-xs` · 최소 높이 56px · 활성 `font-semibold` · `<nav aria-label="하단 탭">`). 탭 `NavLink`의 접근 가능한 이름 = 보이는 라벨.
+- [x] F-B3 사이드바 — §2 C(펼침 = 그룹 머리 2 + 하단 구분선 · 접힘 = 구분선 · `role="group"` 이름 · `<nav aria-label="주 메뉴">`). 접힘 토글·검색·하단 4항목 동작 무변.
+- [x] F-B4 드로어 — §2 B(9항목 · "자료" 머리 · 하단 구분선 · `useOverlay` · 표면 `bg-surface-overlay shadow-overlay` · scrim `bg-scrim` · 닫기 = `Button ghost sm iconOnly` · 768px 이상으로 넓어지면 닫힘).
+- [x] F-B5 제목 위계 — "Study Hub" `h1` 2곳 → `<span>`(§2 D · 클래스 유지 · 링크화 금지).
+- [x] F-B6 헤더 터치 타깃 — §2 G(5개 버튼 44×44px · 헤더 패딩 보정으로 높이 56px 유지 · `SuggestionsNavBadge` 헤더 전용 크기 prop · 레일 표시 무변 · `SearchBar` 모바일 버튼 2개).
+- [x] F-B7 개수 배지 — `SuggestionsNavBadge.tsx:25·46` · `JobCenterButton.tsx:27·41`의 `bg-wrong` → `bg-accent`(§2 F). 이 두 파일에 `bg-wrong` 0건.
 - [ ] F-B8 `npx tsc --noEmit` 0 · `npm run build` 성공 · Grep `bg-black/`(`frontend/src`) **0건**.
 
 ### 묶음 F-C — 뒤집기 카드(frontend-dev 3 · F-A와 병렬)
 
 파일 범위: `components/FlipCard.tsx`.
 
-- [ ] F-C1 §2 H — 앞·뒷면 상자에 `inert`·`aria-hidden`(뒤집힘 상태와 반대로) · 그 밖의 줄 무접촉(포인터 핸들러·클래스·props 무변).
-- [ ] F-C2 `npx tsc --noEmit` 0(React 19 `inert` 불리언 prop — 타입 오류가 나면 보고 후 중단 · 우회 캐스팅 금지).
+- [x] F-C1 §2 H — 앞·뒷면 상자에 `inert`·`aria-hidden`(뒤집힘 상태와 반대로) · 그 밖의 줄 무접촉(포인터 핸들러·클래스·props 무변).
+- [x] F-C2 `npx tsc --noEmit` 0(React 19 `inert` 불리언 prop — 타입 오류가 나면 보고 후 중단 · 우회 캐스팅 금지).
 
 ### 묶음 V — 검증
 

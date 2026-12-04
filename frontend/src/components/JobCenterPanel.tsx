@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { useOverlay } from '../hooks/useOverlay'
 import { Link } from 'react-router-dom'
 import { useCancelLlmJob, useDismissLlmJob, useLlmJobs, usePauseLlmQueue, useResumeLlmQueue } from '../api/llm'
 import { ApiError } from '../api/client'
@@ -8,7 +9,7 @@ import ConfirmDialog from './ConfirmDialog'
 import JobCenterRunGroup from './JobCenterRunGroup'
 import LlmJobProgress from './LlmJobProgress'
 import type { LlmJobItem } from '../api/types'
-import { Icon } from './ui'
+import { Button } from './ui'
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
@@ -72,6 +73,9 @@ export default function JobCenterPanel({ open, onClose }: JobCenterPanelProps) {
   const [collapsedRuns, setCollapsedRuns] = useState<Set<number>>(new Set())
   const [batchBusy, setBatchBusy] = useState(false)
   const [confirmBatch, setConfirmBatch] = useState<LlmJobItem[] | null>(null)
+
+  const panelRef = useRef<HTMLDivElement>(null)
+  useOverlay({ open, onClose, containerRef: panelRef })
 
   if (!open) return null
 
@@ -241,12 +245,14 @@ export default function JobCenterPanel({ open, onClose }: JobCenterPanelProps) {
   return (
     <>
       <div
-        className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 md:items-stretch md:justify-end"
+        className="fixed inset-0 z-50 flex items-end justify-center bg-scrim md:items-stretch md:justify-end"
         onClick={onClose}
         role="presentation"
       >
       <div
-        className="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-xl border border-border bg-surface-overlay shadow-overlay md:h-full md:max-h-none md:w-[420px] md:rounded-none md:rounded-l-xl"
+        ref={panelRef}
+        tabIndex={-1}
+        className="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-xl border border-border bg-surface-overlay shadow-overlay outline-none md:h-full md:max-h-none md:w-[420px] md:rounded-none md:rounded-l-xl"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -254,14 +260,7 @@ export default function JobCenterPanel({ open, onClose }: JobCenterPanelProps) {
       >
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h2 className="text-base font-semibold text-primary">LLM 작업 센터</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="닫기"
-            className="rounded p-1 text-muted hover:bg-bg hover:text-primary"
-          >
-            <Icon name="close" />
-          </button>
+          <Button variant="ghost" size="sm" iconOnly icon="close" onClick={onClose} aria-label="닫기" />
         </div>
 
         <div className="flex flex-col gap-1 border-b border-border px-4 py-3">

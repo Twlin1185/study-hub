@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
+import { useOverlay } from '../hooks/useOverlay'
 import { Button } from './ui'
 
 interface ModalProps {
@@ -13,16 +14,9 @@ interface ModalProps {
 }
 
 export default function Modal({ title, onClose, children, footer, widthClass = 'max-w-md', headerExtra }: ModalProps) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // 10-1ⓑ — Esc 단독일 때만 닫는다(다른 키·조합 키는 절대 닫지 않음). 브라우저별로
-      // 조합 키에서도 e.key가 'Escape'로 보고되는 경우는 없지만, 혹시 모를 modifier 동반을
-      // 명시적으로 걸러 의도를 코드로 고정해 둔다.
-      if (e.key === 'Escape' && !e.ctrlKey && !e.metaKey && !e.altKey) onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  // Esc(10-1ⓑ — 조합 키 제외, 최상단 1개만)·포커스 이동/트랩/복귀·스크롤 잠금은 공용 훅이 맡는다.
+  const panelRef = useRef<HTMLDivElement>(null)
+  useOverlay({ onClose, containerRef: panelRef })
 
   // 10-1ⓐ — 오버레이 "클릭"으로 닫던 것을 mousedown·mouseup이 **둘 다** 오버레이 자신일 때만
   // 닫히게 바꾼다. 기존 onClick 방식은 textarea 안에서 드래그를 시작해 오버레이 위에서 손을 떼면
@@ -40,13 +34,15 @@ export default function Modal({ title, onClose, children, footer, widthClass = '
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4"
       onMouseDown={handleOverlayMouseDown}
       onMouseUp={handleOverlayMouseUp}
       role="presentation"
     >
       <div
-        className={`w-full ${widthClass} max-h-[85vh] overflow-y-auto rounded-lg border border-border bg-surface-overlay p-5 shadow-overlay`}
+        ref={panelRef}
+        tabIndex={-1}
+        className={`w-full ${widthClass} max-h-[85vh] overflow-y-auto rounded-lg border border-border bg-surface-overlay p-5 shadow-overlay outline-none`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

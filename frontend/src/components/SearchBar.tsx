@@ -56,7 +56,7 @@ export default function SearchBar({ variant }: SearchBarProps) {
           type="button"
           onClick={() => setMobileOpen(true)}
           aria-label="검색"
-          className="rounded p-1.5 text-muted hover:bg-bg hover:text-primary"
+          className="flex h-11 w-11 items-center justify-center rounded text-muted hover:bg-bg hover:text-primary"
         >
           <Icon name="search" />
         </button>
@@ -82,7 +82,7 @@ export default function SearchBar({ variant }: SearchBarProps) {
             setMobileOpen(false)
           }}
           aria-label="검색 닫기"
-          className="shrink-0 rounded p-1.5 text-muted hover:bg-bg hover:text-primary"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted hover:bg-bg hover:text-primary"
         >
           <Icon name="close" />
         </button>

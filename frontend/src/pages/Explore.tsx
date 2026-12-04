@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useOverlay } from '../hooks/useOverlay'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   useCategoryTree,
@@ -21,7 +22,7 @@ import DocEditor from '../components/DocEditor'
 import DeleteCategoryModal from '../components/DeleteCategoryModal'
 import ConfirmDialog from '../components/ConfirmDialog'
 import BulkSelectionBar from '../components/BulkSelectionBar'
-import { Icon } from '../components/ui'
+import { Button, Icon } from '../components/ui'
 import { ApiError } from '../api/client'
 import { collectDescendantIds, findCategory } from '../utils/tree'
 import type { CategoryNode } from '../api/types'
@@ -68,6 +69,8 @@ export default function ExplorePage() {
   const [orphanOnly, setOrphanOnly] = useState(false)
   const [bookmarkedOnly, setBookmarkedOnly] = useState(searchParams.get('bookmarked') === '1')
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const drawerRef = useRef<HTMLElement>(null)
+  useOverlay({ open: drawerOpen, onClose: () => setDrawerOpen(false), containerRef: drawerRef })
   const [modal, setModal] = useState<ModalState>({ kind: 'none' })
   const [modalError, setModalError] = useState<string | null>(null)
 
@@ -191,18 +194,25 @@ export default function ExplorePage() {
       {/* 모바일 드로어 트리 */}
       {drawerOpen && (
         <div className="fixed inset-0 z-40 md:hidden">
-          <div className="fixed inset-0 bg-black/40" onClick={() => setDrawerOpen(false)} />
-          <aside className="fixed inset-y-0 left-0 w-72 overflow-y-auto bg-surface p-3 shadow-xl">
+          <div className="fixed inset-0 bg-scrim" onClick={() => setDrawerOpen(false)} />
+          <aside
+            ref={drawerRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label="분류"
+            className="fixed inset-y-0 left-0 w-72 overflow-y-auto bg-surface p-3 shadow-xl outline-none"
+          >
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-primary">분류</h2>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                icon="close"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="분류 닫기"
-                className="rounded p-1 text-muted hover:bg-bg"
-              >
-                <Icon name="close" size={16} />
-              </button>
+              />
             </div>
             <TreePanel
               treeQuery={treeQuery}
