@@ -223,6 +223,7 @@ def submit_exam(db: Session, payload: ExamSubmitRequest) -> ExamSubmitReport:
                     my_answer=ans.my_answer,
                     answer=doc.answer,
                     explanation=doc.explanation,
+                    explanation_extra=doc.explanation_extra,
                     review_note_id=graded.review_note_id,
                 )
             )

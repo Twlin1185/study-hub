@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useApplyRegenerate, useRegenerate, useRegenerateJob } from '../api/convert'
+import { writeExplanationExtraCache } from '../api/explanationExtra'
 import { useJobRecovery } from '../hooks/useJobRecovery'
 import { clearStoredRegenerateJob, getStoredRegenerateJob, setStoredRegenerateJob } from '../utils/regenerateJobs'
 import type { DocumentDetail, LlmEngine } from '../api/types'
@@ -31,6 +33,7 @@ export default function RegenerateJobPanel({ doc }: RegenerateJobPanelProps) {
   const jobQuery = useRegenerateJob(active ? doc.id : null, active ? jobId : null)
   const applyRegenerate = useApplyRegenerate()
   const retryRegenerate = useRegenerate()
+  const qc = useQueryClient()
 
   // 공용 재진입 복원 훅 — localStorage 기록이 없는데 이 문서의 running·queued regenerate 잡이
   // 실제로 있으면 복원한다(기존 "진행 중 배지"=localStorage 경로와 중복 렌더 금지 — active일 때
@@ -173,6 +176,10 @@ export default function RegenerateJobPanel({ doc }: RegenerateJobPanelProps) {
         바뀌어 풀이 이력·오답노트·복습(SRS) 기록이 그대로 보존됩니다. 자동 반영되지 않으니
         검토 후 직접 선택하세요.
       </p>
+      {/* S59 규약 H — [교체]는 같은 트랜잭션에서 추가 해설을 비운다(서버). 있을 때만 1줄 고지. */}
+      {(doc.explanation_extra ?? '').trim() !== '' && (
+        <p className="mb-3 text-xs text-muted">교체하면 추가 해설은 삭제됩니다(다시 요청할 수 있습니다).</p>
+      )}
 
       <div className="flex flex-col gap-3">
         <CompareField label="제목" oldValue={doc.title} newValue={draft.title} />
@@ -213,6 +220,8 @@ export default function RegenerateJobPanel({ doc }: RegenerateJobPanelProps) {
                 onSuccess: () => {
                   clearStoredRegenerateJob(doc.id)
                   setDismissed(true)
+                  // S59 규약 H — 서버가 추가 해설을 비웠으므로 표시값 캐시도 비운다(낡은 응답 박제 방지).
+                  writeExplanationExtraCache(qc, doc.id, null)
                 },
               },
             )

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import MarkdownView from '../components/MarkdownView'
+import ExplanationBlock from '../components/ExplanationBlock'
 import QuestionCard from '../components/QuestionCard'
 import ExamNavigator from '../components/ExamNavigator'
 import ProgressBar from '../components/ProgressBar'
@@ -490,8 +491,12 @@ function ResultRow({
             <ExamWrongReasonButtons reviewNoteId={result.review_note_id} updateReviewNote={updateReviewNote} />
           )}
           <div className="text-sm text-primary">
-            <span className="font-semibold">해설</span>
-            <MarkdownView content={result.explanation} />
+            {/* S59(§5.3 [S59]) — 펼친 행 안에서만 마운트(실전·응용 결과 공용 · 응시 중 진입점 0) */}
+            <ExplanationBlock
+              documentId={result.document_id}
+              explanation={result.explanation}
+              explanationExtra={result.explanation_extra}
+            />
           </div>
           {/* S19(§4.21) — 생성 문항 사후 검토 방어선: 근거 문서 링크 + 오류 신고(F30 재사용). */}
           {result.basis && result.basis.length > 0 && (

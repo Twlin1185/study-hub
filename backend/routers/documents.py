@@ -13,7 +13,14 @@ from schemas.convert import (
     RegenerateJobStatus,
     RegenerateRequest,
 )
-from schemas.explain import ExplainDraft, ExplainJobStart, ExplainJobStatus, ExplainRequest
+from schemas.explain import (
+    ExplainDraft,
+    ExplainJobStart,
+    ExplainJobStatus,
+    ExplainRequest,
+    ExplanationExtraJobStatus,
+    ExplanationExtraRequest,
+)
 from schemas.document import (
     DocumentBulkRequest,
     DocumentBulkResult,
@@ -260,3 +267,30 @@ def apply_explain(document_id: int, job_id: str, db: Session = Depends(get_db)) 
     """승인 병합(유일한 쓰기) — 서버가 마커 라인을 부착, answer는 비어 있을 때만 병합."""
     convert_service.apply_explain_job(db, document_id, job_id)
     return document_service.get_document_detail(db, document_id)
+
+
+# ---------------------------------------------------------------------------
+# 추가 해설 (S59 — FB-41 · F64, 설계 §4.35) — 잡 완료 시 잡 안에서 저장(apply 단계 없음)
+# ---------------------------------------------------------------------------
+@router.post(
+    "/{document_id}/explanation-extra",
+    response_model=ExplainJobStart,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def start_explanation_extra(
+    document_id: int, payload: ExplanationExtraRequest, db: Session = Depends(get_db)
+) -> ExplainJobStart:
+    job_id = convert_service.start_explain_extra_job(
+        db, document_id, engine=payload.engine, model=payload.model, overwrite=payload.overwrite
+    )
+    return ExplainJobStart(job_id=job_id)
+
+
+@router.get("/{document_id}/explanation-extra/{job_id}", response_model=ExplanationExtraJobStatus)
+def get_explanation_extra_status(document_id: int, job_id: str) -> ExplanationExtraJobStatus:
+    return ExplanationExtraJobStatus(**convert_service.get_explain_extra_job(document_id, job_id))
+
+
+@router.delete("/{document_id}/explanation-extra", status_code=status.HTTP_204_NO_CONTENT)
+def delete_explanation_extra(document_id: int, db: Session = Depends(get_db)) -> None:
+    convert_service.delete_explanation_extra(db, document_id)

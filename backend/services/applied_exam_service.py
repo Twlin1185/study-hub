@@ -702,6 +702,7 @@ def submit_applied_exam(db: Session, payload: ExamSubmitRequest) -> AppliedExamS
                     my_answer=ans.my_answer,
                     answer=doc.answer,
                     explanation=doc.explanation,
+                    explanation_extra=doc.explanation_extra,
                     review_note_id=graded.review_note_id,
                     basis=_load_basis(db, doc.id),
                 )

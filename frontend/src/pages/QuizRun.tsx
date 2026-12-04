@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import MarkdownView from '../components/MarkdownView'
+import ExplanationBlock from '../components/ExplanationBlock'
 import InlineRichText from '../components/markdown/InlineRichText'
 import ConfirmDialog from '../components/ConfirmDialog'
 import ProgressBar from '../components/ProgressBar'
@@ -107,6 +108,8 @@ export default function QuizRunPage() {
   // 정답 자동 다음 카운트다운(남은 ms). null이면 비활성. 아무 키/탭으로 즉시 진행 (F36-⑥).
   const [autoRemain, setAutoRemain] = useState<number | null>(null)
   const autoActiveRef = useRef(false)
+  // S59 규약 L — 추가 해설 영역을 누르면 그 문항의 자동 다음을 끈다(재개 없음 · 사용자가 [다음]).
+  const [autoCancelledIndex, setAutoCancelledIndex] = useState<number | null>(null)
   // 제출 in-flight 가드(FB-38ⓒ) — 키보드 핸들러의 stale closure와 무관하게 중복 제출을 막는다.
   const submittingRef = useRef(false)
 
@@ -148,6 +151,11 @@ export default function QuizRunPage() {
     goNext()
   }
 
+  function cancelAutoAdvance() {
+    autoActiveRef.current = false
+    setAutoCancelledIndex(currentIndex)
+  }
+
   function toggleCurrentBookmark(docId: number) {
     const bm = currentDocQuery.data?.bookmarked ?? false
     toggleBookmark.mutate({ id: docId, bookmarked: !bm })
@@ -158,6 +166,8 @@ export default function QuizRunPage() {
     if (status !== 'active') return
     function onKey(e: KeyboardEvent) {
       if (isTypingTarget(e.target)) return
+      // S59 규약 L — 모달(추가 해설 확인·오류 신고 등)이 열려 있으면 페이지 단축키 무시.
+      if (document.querySelector('[role="dialog"]')) return
       const q = questions[currentIndex]
       if (!q) return
       // 자동 다음 카운트다운 중엔 아무 키나 즉시 진행
@@ -194,7 +204,13 @@ export default function QuizRunPage() {
   useEffect(() => {
     const q = questions[currentIndex]
     const ans = q ? answers[q.document_id] : undefined
-    if (status !== 'active' || !ans || !ans.result.is_correct || !autoAdvanceOn) {
+    if (
+      status !== 'active' ||
+      !ans ||
+      !ans.result.is_correct ||
+      !autoAdvanceOn ||
+      autoCancelledIndex === currentIndex
+    ) {
       autoActiveRef.current = false
       setAutoRemain(null)
       return
@@ -214,7 +230,7 @@ export default function QuizRunPage() {
       window.clearTimeout(timeout)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, currentIndex, answers, autoAdvanceOn])
+  }, [status, currentIndex, answers, autoAdvanceOn, autoCancelledIndex])
 
   if (status === 'idle') return null
 
@@ -330,8 +346,14 @@ export default function QuizRunPage() {
           )}
 
           <div className={`text-sm text-primary ${docFontClass}`}>
-            <span className="font-semibold">해설</span>
-            <MarkdownView content={answered.result.explanation} scale={docScale} />
+            {/* S59(§5.3 [S59]) — 해설 + 추가 해설 영역(관련 개념 위). 상호작용 시 자동 다음 취소(규약 L). */}
+            <ExplanationBlock
+              documentId={question.document_id}
+              explanation={answered.result.explanation}
+              explanationExtra={answered.result.explanation_extra}
+              scale={docScale}
+              onInteract={cancelAutoAdvance}
+            />
           </div>
           <RelatedConceptLinks documentId={question.document_id} />
           <p className="mt-3 text-[11px] text-muted">단축키: 1~4 보기 · Enter 다음 · B 북마크</p>

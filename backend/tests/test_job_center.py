@@ -506,6 +506,9 @@ def test_ten_entrypoints_apply_requested_model_via_common_helper(
 
     doc_regen = _make_question_document(db, "q-regen-model")
     doc_explain = _make_question_document(db, "q-explain-model")
+    doc_extra = _make_question_document(db, "q-extra-model")
+    doc_extra.explanation = "해설"  # S59 — explain_extra 대상 = 해설이 있는 문서
+    db.commit()
     _register_fake_split_state("spl_entrypoint_test")
 
     starters = {
@@ -525,6 +528,7 @@ def test_ten_entrypoints_apply_requested_model_via_common_helper(
             db, source_filename="a.txt", source_bytes=b"hello", engine="claude-cli", model="opus"
         ),
         "explain": lambda: cs.start_explain_job(db, doc_explain.id, engine="claude-cli", model="opus"),
+        "explain_extra": lambda: cs.start_explain_extra_job(db, doc_extra.id, engine="claude-cli", model="opus"),
         "applied_exam": lambda: cs.start_applied_exam_job(
             db=db, gen_id="g1", scope_label="s", requested_count=1, basis_docs=[], engine="claude-cli", model="opus"
         ),
@@ -538,7 +542,7 @@ def test_ten_entrypoints_apply_requested_model_via_common_helper(
             db, split_id="spl_entrypoint_test", engine="claude-cli", model="opus"
         ),
     }
-    assert len(starters) == 10
+    assert len(starters) == 11
 
     created_job_ids: list[str] = []
     try:

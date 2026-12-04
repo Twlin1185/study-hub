@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import MarkdownView from '../components/MarkdownView'
+import ExplanationBlock from '../components/ExplanationBlock'
 import InlineRichText from '../components/markdown/InlineRichText'
 import FlipCard from '../components/FlipCard'
 import ProgressBar from '../components/ProgressBar'
@@ -181,6 +182,8 @@ function ReviewSession({ items: itemsProp, ddayBoost }: { items: SrsQueueItem[];
   useEffect(() => {
     if (finished || isQuestion) return
     function onKey(e: KeyboardEvent) {
+      // S59 규약 L — 모달(추가 해설 확인·삭제 등)이 열려 있으면 뒤집기·판정 단축키 무시.
+      if (document.querySelector('[role="dialog"]')) return
       if (e.key === ' ' || e.code === 'Space') {
         e.preventDefault()
         setFlipped((v) => !v)
@@ -351,8 +354,13 @@ function QuizReviewCard({
             {answered.result.is_correct ? '정답입니다' : '오답입니다'}
           </p>
           <div className="text-sm text-primary">
-            <span className="font-semibold">해설</span>
-            <MarkdownView content={answered.result.explanation} scale={fontScale} />
+            {/* S59(§5.3 [S59]) — 채점 결과의 해설 + 추가 해설 영역([다음] 위) */}
+            <ExplanationBlock
+              documentId={item.document_id}
+              explanation={answered.result.explanation}
+              explanationExtra={answered.result.explanation_extra}
+              scale={fontScale}
+            />
           </div>
         </div>
       )}
@@ -426,10 +434,22 @@ function FlipReviewCard({
             {formatAnswer(item.answer)}
           </p>
         )}
-        <MarkdownView
-          content={isConcept ? (item.content ?? '내용 없음') : (item.explanation ?? item.content ?? '내용 없음')}
-          scale={fontScale}
-        />
+        {/* S59(§5.3 [S59]) — 플래시카드이고 해설이 표시될 때만 공용 블록(라벨 없음). 개념 카드·해설
+            없는 카드(본문 폴백)는 종전 그대로(버튼 0). 영역 안 제스처는 패널이 카드로 전파하지 않는다. */}
+        {!isConcept && (item.explanation ?? '').trim() !== '' ? (
+          <ExplanationBlock
+            documentId={item.document_id}
+            explanation={item.explanation}
+            explanationExtra={item.explanation_extra}
+            scale={fontScale}
+            showLabel={false}
+          />
+        ) : (
+          <MarkdownView
+            content={isConcept ? (item.content ?? '내용 없음') : (item.explanation ?? item.content ?? '내용 없음')}
+            scale={fontScale}
+          />
+        )}
       </div>
       <p className="mt-3 text-center text-xs text-muted">← 모른다 · 안다 →</p>
     </>

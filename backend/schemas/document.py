@@ -162,6 +162,8 @@ class DocumentDetail(BaseModel):
     choices: Optional[List[str]]
     answer: Optional[str]
     explanation: Optional[str]
+    # 추가 해설(stage-59 — FB-41 · R50). 해설과 같은 경계 — 응답에만 가산, 요청 스키마에는 없다.
+    explanation_extra: Optional[str] = None
     difficulty: Optional[int]
     # NULL = 미지정(전역 상속). resolve-embeds 응답 스키마(schemas/embed.py)에는
     # 의도적으로 이 필드가 없다 — 임베드 무시가 계약 수준에서 끝난다(설계 §4.26 ②).

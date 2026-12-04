@@ -24,6 +24,7 @@ import BookmarkButton from '../components/BookmarkButton'
 import AddRelationModal from '../components/AddRelationModal'
 import RegenerateJobPanel from '../components/RegenerateJobPanel'
 import ExplainJobPanel from '../components/ExplainJobPanel'
+import ExplanationBlock from '../components/ExplanationBlock'
 import DocEditor from '../components/DocEditor'
 import DocStyleFields from '../components/DocStyleFields'
 import { useDocStyle } from '../hooks/useDocStyle'
@@ -319,8 +320,14 @@ export default function DocumentDetailPage() {
                     {formatAnswer(doc.answer)}
                   </p>
                   <div className={`text-sm text-primary ${docFontClass}`}>
-                    <span className="font-semibold">해설</span>
-                    <MarkdownView content={doc.explanation} scale={docScale} docNo={doc.doc_no} />
+                    {/* S59(§5.3 [S59]) — 공용 해설 블록: 해설 + 추가 해설 영역 */}
+                    <ExplanationBlock
+                      documentId={doc.id}
+                      explanation={doc.explanation}
+                      explanationExtra={doc.explanation_extra}
+                      scale={docScale}
+                      docNo={doc.doc_no}
+                    />
                   </div>
                   {/* AI 풀이 생성 (설계 §4.20 ②, F44) — 문제 타입 + 해설 없음 문서에만 노출 */}
                   <ExplainJobPanel doc={doc} />

@@ -35,3 +35,22 @@ class ExplainJobStatus(BaseModel):
     error: Optional[str] = None
     error_info: Optional[ErrorInfo] = None
     progress: Optional[JobProgress] = None
+
+
+# ---------------------------------------------------------------------------
+# 추가 해설 (S59 — FB-41 · F64, 설계 §4.35) — 잡 완료 시 잡 안에서 저장(apply 없음)
+# ---------------------------------------------------------------------------
+class ExplanationExtraRequest(BaseModel):
+    engine: EngineChoice = "auto"
+    model: Optional[str] = None
+    overwrite: bool = False
+
+
+class ExplanationExtraJobStatus(BaseModel):
+    job_id: str
+    status: Literal["running", "done", "error", "cancelled"]
+    # done일 때 저장된 전체 문자열(마커 포함) — 관리 경로 응답.
+    explanation_extra: Optional[str] = None
+    error: Optional[str] = None
+    error_info: Optional[ErrorInfo] = None
+    progress: Optional[JobProgress] = None

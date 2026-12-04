@@ -13,6 +13,8 @@ const JOB_KIND_ROUTES: Partial<Record<LlmJobKind, (ref: LlmJobRef) => string | n
   answer_key: () => '/import?mode=answer_key',
   regenerate: (ref) => (ref.document_id != null ? `/docs/${ref.document_id}` : null),
   explain: (ref) => (ref.document_id != null ? `/docs/${ref.document_id}` : null),
+  // S59(§4.35 ③) — 추가 해설 잡은 해설 표면 어디서든 시작되지만 이동처는 문서 상세 1곳.
+  explain_extra: (ref) => (ref.document_id != null ? `/docs/${ref.document_id}` : null),
   applied_exam: () => '/exam?mode=applied',
   improve_proposal: () => '/suggestions?tab=improve',
   improve_regression: () => '/suggestions?tab=improve',

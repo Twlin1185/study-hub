@@ -178,6 +178,7 @@ def _build_card_out(
         has_review_note=bool(has_note),
         answer=doc.answer if is_flashcard else None,
         explanation=doc.explanation if is_flashcard else None,
+        explanation_extra=doc.explanation_extra if is_flashcard else None,
         ahead=ahead,
     )
 

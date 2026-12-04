@@ -145,6 +145,7 @@
   "srs": { "due_date": "2026-07-23" }   // S5부터. 그 전엔 null
 }
 ```
+- **[S59](편성 2026-12-04 · Design v1.77 → 구현 실측 확정 2026-12-04 · Design v1.78 — 계약 그대로 · 편차 0)**: 응답에 **`explanation_extra: string | null` 순수 가산**(추가 해설 — 제출 이후 응답이라 해설과 같은 경계 · `quiz/session` 문항에는 여전히 부재). 계약 정본 = §4.35 ②.
 
 ### 4.6 오답노트 Review Notes
 
@@ -161,6 +162,8 @@
 | `POST /api/srs/answer` | `{document_id, q}` (q: 0~5, 계획서 §10 매핑) → `{ease_factor, interval_days, due_date}` | S5 |
 
 퀴즈·플래시카드에서 풀면 `attempts` 저장 시 서버가 내부적으로 SM-2 갱신 — 클라이언트가 `srs/answer`를 따로 부를 필요 없음. `srs/answer`는 플래시카드(풀이 기록이 없는 판정)용.
+
+**[S59](편성 2026-12-04 · Design v1.77 → 구현 실측 확정 2026-12-04 · Design v1.78 — 계약 그대로 · 편차 0)**: `GET /api/srs/today` 항목에 **`explanation_extra: string | null` 순수 가산** — **`explanation`과 같은 조건(flashcard 타입에만 채움 · 문제 타입은 null)**. 문제 타입의 추가 해설은 `attempts` 결과(§4.5)로만 도달한다(불변 규칙 1). 계약 정본 = §4.35 ②.
 
 ### 4.8 대시보드·통계 Stats
 
@@ -817,6 +820,7 @@ backend/services/fetchers/
   정답을 함께 채운 경우 접두를 `[AI 생성 해설·정답]`으로. **고정 접두 `[AI 생성 해설`**(기계 파싱 가능 — 프론트 배지화는 선택, 최소안은 인용구 그대로 렌더). 날짜·엔진 label은 서버가 채운다. 대상 제한(explanation 부재만 허용)이 마커 중복 부착을 자연 차단한다.
 - **진입점**: 문서 상세(필수) + 오답노트(채점 후 화면 — 같은 패널 재사용 가능 시). **퀴즈 진행(채점 전)·시험 응시 화면에는 진입점을 두지 않는다** — draft에 정답이 담기므로 풀이 중 정답 획득 우회로가 된다(불변 규칙 1의 정신 — 응답 계약이 아니라 진입점 배치로 막는 항목이니 구현·검토에서 확인).
 - 해설은 채점에 쓰이지 않아 정답보다 리스크 한 단계 낮다(R21은 오개념 리스크 — 경고 배지·항목별 수동 승인·F30 사후 교정으로 대응, §15 R21).
+- **[S59] 추가 해설과의 경계(편성 2026-12-04 · Design v1.77 → 구현 실측 확정 2026-12-04 · Design v1.78 — 이 절 ② diff 0 실측 · `_run_text_prompt` 공유 · FB-41)**: 이 절 ②(해설이 **비어 있을 때만** · 초안 → apply 승인)는 **무변**이다. 해설이 **이미 있는** 문서에 "더 쉽고 자세한 설명"을 덧붙이는 기능은 별도 컬럼 `documents.explanation_extra` + 별도 잡 kind `explain_extra`로 **§4.35**가 맡는다 — 이 절의 원칙 "미리보기 승인 없는 자동 병합 금지"는 `answer`·`explanation` 병합에 대한 것이고, 추가 해설의 즉시 저장은 그 두 필드를 건드리지 않는 예외다(사유·대응 = 마스터 §15 R50). 엔진 호출부는 두 잡이 같은 함수(`_run_text_prompt`)를 공유하고, 해설 규격 헬퍼 `_explanation_spec_lines`·프롬프트·마커·대상 제한(409)은 diff 0. FB-35 ⓑ의 "[더 자세히] 온디맨드" 축은 §4.35로 승계(ⓑ 잔류 = 난이도 × 오답 이력 자동 등급).
 
 **DDL 변경 0건·Alembic 0건 — 재확인 근거 (2026-08-02, 결정 ③)**
 
@@ -1059,6 +1063,8 @@ backend/services/fetchers/
 > **[S56] 추기(편성 2026-11-08 · Design v1.72 → 구현 실측 확정 2026-11-08 · Design v1.73 — 계약 그대로 · `_job_list_item` `run_id` · `jobRoutes.ts` `?run=` 실측 · 편차 0)**: 잡 목록 항목에 **`run_id?: int | null` 순수 가산** — 반입 계열 잡(convert·fetch·split_analyze·answer_key)이 반입 건(§4.34)에 속하면 시작 시 잡 레코드에 심은 `_run_id`를 그대로 옮긴다(**DB 조회 0 유지** — ① "인메모리 파생·DB 쓰기 0" 불변 · 다른 kind·레거시 잡 = null). `ref` 표(ⓓ) 무변. 프론트 `jobRoutes.ts`: `run_id`가 있으면 위 4 kind 전부 → **`/import?run=<run_id>`**(카드 강조) · 없으면 현행 라우트(레거시 잡 호환). 잡 목록은 여전히 TTL 1h·재시작 소실 — **영속 이력은 run(§4.34)이 맡는다**(이 절 ①의 "이력 테이블 없음" 입장은 잡 레코드에 한해 유지). 정본 = `stage-56-import-runs.plan.md` §2 D-I4·D-I6.
 
 > **[S57] 추기(편성 2026-11-09 · Design v1.74 → 구현 실측 확정 2026-11-09 · Design v1.75 — 계약 그대로 구현 · 편차 0 · API 실측 = 큐 일시정지 상태에서 `POST /api/convert`로 만든 `queued` 잡 항목의 `run_label` = run `label`(지시서 V-2 ⓒ의 비지원 포맷 실패 경로 대신 순서 변경 실측 — LLM 도달 0 보장 · 계약 무관) · 검토 미확인 의심 1 = `start_with_run`에서 잡 라벨이 None이면 `run_label`도 null(아래 "run 라벨 = 잡 라벨" 문언 그대로 · 프론트 폴백 존재 · 실경로 미확인) · FB-36 · 지시서 `stage-57-import-minor-bundle.plan.md` §2 F·G 정본)**: 잡 목록 항목에 **`run_label?: string | null` 순수 가산** — 그 잡이 속한 **반입 건(run)의 라벨**(시작 시점 스냅숏 · 서버 완성 문구 · 파일명·URL·회차 수준 — 정답·해설·LLM 산출 원문 0). 잡 `label`(잡별 문구 — 분할 조각은 조각별)과 **별개 필드**이고 `label`·`ref`·`run_id` 계약은 무변. 심는 방법 = 잡 레코드 `_run_label`을 **run과 잡이 만나는 4지점**에서 인메모리로 설정(`start_with_run`(파일·URL·사이트 — run 라벨 = 잡 라벨) · `note_split_enqueued`(분할 조각 잡 전부) · `note_job_assigned`(답지) · `split/{id}/analyze` 잡 시작 직후) → `_job_list_item`은 값을 그대로 옮긴다(**목록 조회 DB 0 유지** — ① 불변 · 심는 쪽은 요청 흐름에서 run 라벨 읽기 1회 · 쓰기 0 · best-effort). 비반입 kind·레거시 잡·심기 전 찰나 = `null`(프론트 폴백 = 그룹 첫 잡의 `label`). 용도 = 작업 센터 **run 그룹 헤더**(§5.14 S57 — 같은 `run_id` 잡 2개 이상을 한 묶음으로 · [모두 취소]·[목록에서 지우기]는 **기존 `cancel`·`DELETE` 엔드포인트의 클라이언트 순차 호출** — 서버 일괄 API 0). **DDL 0 · 신규 엔드포인트 0 · 잡 kind 0.** 구현 앵커: `services/convert_service.py` `_new_job_base`·`_job_list_item`·`set_job_run_label`(신설) · `services/import_run_service.py` `plant_run_label`(신설) · `routers/split.py` `start_analyze` · `schemas/llm.py` `JobListItem`.
+
+> **[S59] 추기(편성 2026-12-04 · Design v1.77 → 구현 실측 확정 2026-12-04 · Design v1.78 — 계약 그대로 · `_job_ref`·`jobRoutes.ts` 실측 · kind는 스키마상 plain `str`이라 `schemas/llm.py` 무변 · FB-41 · 지시서 `stage-59-extra-explanation.plan.md` §2 I 정본)**: 추가 해설 잡 kind **`explain_extra`**(§4.35)가 같은 큐·레코드에 합류한다(순수 추가 — 코드 실측 kind 9종 → 10종 · `[S54]`의 `capture_refine`은 미구현 후보라 별개 집계). `ref = { document_id }`(`regenerate`·`explain`과 같은 행) · `label` = 서버 완성("『DOC-0001 제목』 추가 해설") · ⓒ 요청 단위 `model?` 적용 지점 +1(`POST /api/documents/{id}/explanation-extra` — 공통 헬퍼 `_resolve_engine_and_model` 그대로) · ⓓ 복원 화면 = `/docs/:id`(공용 해설 블록 — screens §5.3 `[S59]` · 다른 해설 표면에서도 같은 훅으로 복원) · 취소·일시정지·TTL·목록 계약 무변 · **목록 항목에 산출 원문 0 유지**(추가 해설 본문은 §4.35 상태 조회·문서 응답으로만).
 
 **착수 전 결정 ①~⑥ 확정 (2026-08-03)**
 
@@ -1820,5 +1826,59 @@ backend/services/fetchers/
 **구현 앵커(2026-11-08 — 파일 수준 · 행 번호는 구현 시 실측 → 구현 완료: `services/import_run_service.py`·`routers/import_runs.py`·`schemas/import_runs.py` 신설 · Alembic `alembic/versions/d4e7a2b91c56_s56_import_runs.py` · 프론트 `api/importRuns.ts`·`hooks/useImportRuns.ts`·`utils/legacyQueueAdopt.ts`·`pages/import/` 7파일)**: `models.py` `ImportRun`·`ImportRunEvent` · `alembic/versions/<rev>_s56_import_runs.py` · `services/import_run_service.py`(신규) · `routers/import_runs.py`·`schemas/import_runs.py`(신규) · `routers/convert.py`·`fetch.py`·`split.py`·`imports.py`(run 생성 · 응답 `run_id`) · `services/convert_service.py`(`start_*_job` `run_id` 인자 · `_process_job`·`cancel_job` 훅 · `_job_list_item` `run_id`) · `services/split_service.py`(`enqueue_split`) · `services/import_service.py`(`merge_previews`·복구·`commit_import` 훅) · `services/answer_key_service.py`(`apply_answer_key`) · `services/improve_service.py`(`collect_job_failure(run_id=)`) · `main.py`(lifespan 정리 훅 + 라우터 1줄) · `tests/test_import_runs.py`. 프론트 = screens §5.9 `[S56]`.
 
 **말미 확인**: **DDL 2(§6.2 등재 · Alembic 1) · 신규 엔드포인트 4 · 기존 응답 순수 가산 6(시작 API 5 + 잡 항목) · 잡 kind 0 · 신규 의존 0 · 파일 조작 0 · 응답 정답·해설 0 · 자동 커밋 0(R7).**
+
+### 4.35 추가 해설 — 온디맨드 생성·즉시 저장·영속 표시 (S59 — FB-41 · F64 · M41. **편성 추기 2026-12-04 · Design v1.77 → 구현 실측 확정 2026-12-04 · Design v1.78**(계약 그대로 구현 + 실측 확정 편차 = 절 말미 `[S59 구현 실측 확정]` 단락 · Alembic `e8b3c5d1f402`) · 사용자 확정 대기 0(위임 확정 규약 A~M · 이견 시 변경) · 지시서 `stage-59-extra-explanation.plan.md` §2 정본 · 완료 경위 §7)
+
+> **[S59]** 근거: 별지 `editor-v2.plan.md` §13 FB-41(사용자 요구 2026-12-04) · 마스터 §5 F64 · §6.2 `documents.explanation_extra`(DDL 1 · Alembic 1 · R50). 구현 중 이 계약과 어긋나는 필요(추가 DDL·새 유출면)가 발견되면 임의 확정 없이 중단 후 보고.
+> 원칙 재확인: **채점은 서버에서만(불변 규칙 1)** — 추가 해설은 **해설과 같은 경계**다(해설이 이미 실리는 응답에만 가산 · 채점 전 응답·임베드·잡 목록에는 스키마 부재) · **원 해설·정답 무접촉**(`answer`·`explanation`·블록 3컬럼을 쓰지 않는다 — §4.20 apply 2경로·R7 게이트 무변) · **승인 단계 없는 즉시 저장은 이 컬럼에 한한 예외**(§4.20 원칙 "미리보기 승인 없는 자동 병합 금지"는 정답·해설 병합 대상 — 예외 사유·대응 = 마스터 §15 R50 · 승인 없는 잡 내 저장 전례 = §4.21 결정 ⑤) · 실행 전 사용량 안내(F35) · 오류 원문 노출 금지(§4.11 `error_info`) · 에러 규약 §3.
+
+**① 신규 엔드포인트 3개**
+
+| 메서드/경로 | 설명 |
+|---|---|
+| `POST /api/documents/{id}/explanation-extra` | body `{engine?: 'auto'\|엔진id, model?: string, overwrite?: boolean}` → `202 {job_id}` — 잡 큐 재사용(kind **`explain_extra`** · 동시 1개 · §4.11 progress 계약 그대로 · `model?` = §4.24 ⓒ 규칙 (a)~(d)). **대상** = `explanation`이 비어 있지 않은 문서(타입 무관). **잡 완료 시 워커가 `documents.explanation_extra`에 저장한다(apply 엔드포인트 없음)** |
+| `GET /api/documents/{id}/explanation-extra/{job_id}` | `{job_id, status: 'running'\|'done'\|'error'\|'cancelled', explanation_extra?: string(done일 때 저장된 전체 문자열 — 마커 포함), error, error_info, progress}` — 관리 경로 응답(§4.20 초안 응답 전례 · 채점 전 우회는 진입점 배치로 차단 — ④) |
+| `DELETE /api/documents/{id}/explanation-extra` | 추가 해설 비우기(컬럼 NULL) → `204` · **멱등**(없어도 204) · 원 해설·정답 무접촉 · 진행 중 잡 무접촉 |
+
+**② 기존 응답 순수 가산 5곳 — `explanation_extra: string | null`**(해설이 이미 실리는 곳만)
+
+| 응답 | 조건 |
+|---|---|
+| `DocumentDetail`(§4.2 — 상세를 반환하는 전 엔드포인트 · `GET /batch` 포함) | 항상(값 또는 null) |
+| `POST /api/attempts` 결과(§4.5) | 제출 이후 응답 — `explanation`과 나란히 |
+| `POST /api/exam/submit` `results[]`(§4.14) | 제출 이후 |
+| 응용 모의고사 제출 `results[]`(§4.21) | 제출 이후 |
+| `GET /api/srs/today` 항목(§4.7) | **`explanation`과 같은 조건 — flashcard 타입만**(문제 타입 null) |
+
+**가산하지 않는다(스키마 부재 유지 · 테스트 단언)**: `POST /api/quiz/session` 문항 · 모의고사 세션 문항 · `POST /api/documents/resolve-embeds`(§4.19 — R20) · 검색·목록·`study-track`·오답노트 목록 · `GET /api/llm/jobs` 항목(§4.24 — 산출 원문 0) · **요청 스키마 `DocumentCreate`·`DocumentUpdate`**(PATCH로 쓸 수 없다 — 쓰기 = 잡 저장 · DELETE뿐).
+
+**③ 잡·저장 규약**
+
+- **엔진 호출 = explain 잡과 같은 함수**(`_run_text_prompt` — `_do_explain_job`의 호출 루프를 추출해 공유 · 신규 LLM 호출 경로 0 · V3-03 전 과도 형태). 프롬프트 = 코드 내 조립: 입력 `title`·`content`·`choices`·`answer`·**원 해설**(서두 `> [AI 생성 해설` 마커 줄 제거) · 원본 파일 대조 지시 없음 · **이어지는 서술형**(과외 선생님이 말로 풀어 주듯 · 소제목·굵은 라벨·목록·메모식 나열 금지 · 2~4문단을 접속 표현으로 연결 · "~합니다" 체) — 흐름 = 단계마다 왜 그렇게 해도 되는가 → 쓰인 공식·개념이 왜 성립하는가 → 언제·어떻게 꺼내 쓰는가 → 맺는 한마디(2026-12-04 사용자 피드백으로 종전 "굵은 라벨 4부" 폐기) · 600~1,200자(암기형 400~800자) · 원 해설 반복 금지 · **창작 금지(R7·R21)** · "기존 해설 확인 필요" 1줄 규칙 · 이미지·임베드·링크 삽입 금지 · 출력 = 순수 JSON `{"explanation_extra": "…"}`(위반 = `invalid_output`). **문구 정본 = 지시서 §2 E**.
+- **저장 값** = 마커 1줄 + 빈 줄 + 산출. 마커(서버 부착 · 고정 접두 **`[AI 추가 해설]`**): `> [AI 추가 해설] 2026-12-04 · Claude CLI — 원 해설을 풀어 쓴 LLM 생성 설명입니다(검토 없이 저장됨). 틀린 내용이 보이면 [다시 생성]하거나 [삭제]하세요.`(날짜·실제 실행 엔진 label = 서버). 메타 컬럼 0 · 블록 미동반(`demote_blocks` 무관 — §4.29 ④ 대상 아님).
+- **덮어쓰기**: 이미 있으면 `overwrite:true`일 때만 교체(생성 중에는 기존 값 유지 · 완료 시 교체). 저장 시점 재검사 — 값이 생겼는데 `overwrite=false`였으면 저장하지 않고 잡 `error`.
+- **취소**: 저장 직전 취소 플래그 재확인(취소 확정 = 저장 0). 저장 커밋 뒤 취소가 확정되는 수 ms 창은 수용(추가 해설은 남고 잡은 `cancelled` — [삭제]로 제거 가능).
+- **연쇄**: F30 재생성 [교체](§4.10 `apply_regenerate_job`) = 같은 트랜잭션에서 `explanation_extra` NULL · 수동 PATCH·답지 반입·AI 풀이 적용 = 무접촉 · 고아 이미지 참조원(§4.32)에 `explanation_extra` 컬럼 추가(R43 — documents 5 → 6컬럼) · 백업·소프트 삭제·복원 = 컬럼이라 자동 · **FTS·인쇄·편집·임베드·반입 = 미포함**.
+- 잡 목록(§4.24): kind `explain_extra` · `ref = {document_id}` · `label` = "『DOC-0001 제목』 추가 해설"(서버 완성) · 프론트 `jobRoutes.ts` → `/docs/{document_id}`.
+
+**④ 진입점(구현·검토 확인 항목)**: [추가 해설] 버튼은 **해설이 화면에 드러난 뒤에만** 렌더한다(채점 결과 · 뒤집은 뒷면 · 문서 상세 [정답·해설 보기] 펼침 · 모의고사 결과 행 펼침) — 문제 풀이 중·시험 응시 중 화면에 진입점 0(§4.20 "진입점" 규정 상속). 화면 계약 = screens §5.3 `[S59]`.
+
+**⑤ 에러 표(§3 규약 — 코드 집합 불증)**
+
+| 조건 | 상태 | code | detail.reason |
+|---|---|---|---|
+| 문서 없음 · 잡 없음/만료/kind·문서 불일치 | 404 | `NOT_FOUND` | — |
+| 원 해설이 비어 있음 | 422 | `VALIDATION_ERROR` | `explanation_required` |
+| 이미 추가 해설 있음 + `overwrite` 미지정 | 409 | `CONFLICT` | `extra_exists` |
+| 같은 문서의 `explain_extra` 잡이 대기·실행 중 | 409 | `CONFLICT` | `job_active`(+`detail.job_id` — 프론트가 그 잡을 이어받는다) |
+| `engine`·`model` 규칙 위반 | 422 | `VALIDATION_ERROR` | (§4.23·§4.24 ④ 그대로) |
+
+**⑥ 하지 않는 것(지시서 §4 정본)**: 초안·apply 단계 · 자동/일괄 생성 · 다회·이력 · 사용자 질문 입력·깊이 선택 · 개념 본문 대상 · FTS·인쇄·편집·임베드 · 길이 서버 검증 · estimate API · FB-35 ⓑ 자동 등급.
+
+**[S59 구현 실측 확정 2026-12-04]**(계약 ①~⑥ 그대로 구현 · 아래는 구현이 확정·정정한 것 — 정본 = `stage-59-extra-explanation.plan.md` §7 · `tests/test_explanation_extra.py` · Opus 검토 조건부 통과 → 경미 4 전건 반영): ⓐ **Alembic `e8b3c5d1f402`**(down `d4e7a2b91c56` · 빈 DB 왕복 성공) — **downgrade = 네이티브 `op.drop_column`**(`batch_alter_table` 재생성은 documents FTS 트리거 3개 `documents_fts_ad/ai/au`를 지운다 — 실측 · SQLite 3.49.1 · 기존 마이그레이션 2건의 같은 결함 = 별지 §13 FB-42) ⓑ **동시 시작 경합 해소** — ⑤ 표 `job_active` 검사와 잡 등록을 한 락 구간에서 수행(같은 문서 동시 POST 2건 중 1건만 202) ⓒ **개념 문서 진입점 0** — ① "대상 = 타입 무관"은 서버 계약으로 유지하되, 문서 상세의 [정답·해설 보기] 구역은 문제·플래시카드 타입에만 열려 개념 문서의 해설은 표시되는 화면이 없다 → ④ 규칙상 버튼도 없다(표시 표면 신설은 범위 밖) ⓓ 프론트: 완료·삭제 후 무효화 키 = `documentKeys.detail(id)` · 409 `extra_exists`·잡 error·만료 404 시 문서 상세 재조회로 표시값 동기화 + `error_info.action` 분기 · 잡 추적 보조 = 세션 메모리 Map(localStorage 0 — 복원 훅은 running·queued만 재탐색) ⓔ 잡 kind는 `schemas/llm.py`에서 plain `str`이라 스키마 무변 ⓕ ③의 프롬프트 규격은 **이어지는 서술형**으로 개정(2026-12-04 사용자 피드백 — 문구 정본 = 지시서 §2 E). **API 스모크 ⓐ~ⓔ = 서버 미기동 TestClient로 통과**(202 → `running` → 재POST 409 `job_active` → 취소 · 422 `explanation_required` · 값 심은 뒤 상세·`attempts` 결과에 값 / `quiz/session`·`resolve-embeds`에 부재 · 409 `extra_exists` · DELETE 204 멱등 · `srs/today` flashcard만).
+
+**구현 앵커(2026-12-04 편성 실측 — 행 번호는 구현 시 재확인 → 구현 완료: Alembic `alembic/versions/e8b3c5d1f402…` · 프론트 `api/explanationExtra.ts`·`components/ExplanationBlock.tsx`·`components/ExplanationExtraPanel.tsx`)**: `models.py` `Document :55·69` · `alembic/versions/<rev>_s59_explanation_extra.py`(down = head `d4e7a2b91c56`) · `services/convert_service.py`(`_process_job :1346~` · `_job_ref :1665~` · `_do_explain_job :3228~` · `start_explain_job :3267~` · `apply_regenerate_job :2871~`) · `schemas/explain.py` · `routers/documents.py :223~262` · 직렬화 5곳 `document_service.py:527`·`attempt_service.py:174`·`exam_service.py:225`·`applied_exam_service.py:704`·`srs_service.py:180` · `trash_service.py:65~80` · `tests/test_explanation_extra.py`(신규).
+
+**말미 확인**: **DDL 1(§6.2 등재 · Alembic 1 · R50) · 신규 엔드포인트 3 · 기존 응답 순수 가산 5 · 잡 kind +1(`explain_extra`) · 신규 의존 0 · 파일 조작 0 · 채점 전 응답에 정답·해설·추가 해설 0 · 정답·원 해설 자동 변경 0(R7).**
 
 
