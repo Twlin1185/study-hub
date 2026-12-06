@@ -1983,58 +1983,37 @@ def _do_convert(job_id: str, job: dict) -> dict:
     directives = _manual_category_directives(job.get("_category_path"))
     suffix = f"\n\n{directives}" if directives else ""
 
-    attempted_fallback = False
-    text_result: Optional[str] = None
-    while True:
-        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
-        engine = job["_engine"]
-        _set_phase(job_id, "llm_running")
-        try:
-            if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                # B군(docx/xlsx)은 Read 도구로 못 읽으므로 3엔진 공통으로 추출 텍스트를
-                # 프롬프트에 직접 삽입한다(§4.18 ④) — A군은 기존대로 파일 경로 전달.
-                if detected.group in ("docx", "xlsx"):
-                    prompt = _build_embedded_text_prompt(convert_md, source_filename, detected.text) + suffix
-                else:
-                    # cp949 재인코딩 tmp는 CLI가 **실제로 선택됐을 때만** 만든다(codex·api는
-                    # detected.text를 직접 쓰므로 불필요 — S16 검토 9, 지연 생성 + 캐시).
-                    cli_path = tmp_path
-                    if detected.group == "text" and detected.encoding == "cp949":
-                        cli_path = _ensure_cli_recoded_tmp(job_id, job, source_filename, detected.text)
-                    prompt = _build_convert_prompt_cli(convert_md, cli_path) + suffix
-                text_result = _run_claude_cli_streaming(
-                    prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                # codex는 A·B군 모두 판별된 텍스트를 그대로 삽입한다(pdf만 기존 pypdf 경로).
-                if detected.group in ("text", "docx", "xlsx"):
-                    prompt = _build_embedded_text_prompt(convert_md, source_filename, detected.text) + suffix
-                else:
-                    prompt = _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group) + suffix
-                text_result = _run_codex_streaming(
-                    prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
+    def _build_prompt(engine: str) -> Tuple[str, Optional[List[dict]]]:
+        if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
+            # B군(docx/xlsx)은 Read 도구로 못 읽으므로 3엔진 공통으로 추출 텍스트를
+            # 프롬프트에 직접 삽입한다(§4.18 ④) — A군은 기존대로 파일 경로 전달.
+            if detected.group in ("docx", "xlsx"):
+                prompt = _build_embedded_text_prompt(convert_md, source_filename, detected.text) + suffix
             else:
-                if detected.group in ("text", "docx", "xlsx"):
-                    prompt_text, blocks = _build_embedded_text_prompt_api(convert_md, source_filename, detected.text)
-                else:
-                    prompt_text, blocks = _build_convert_prompt_api(
-                        convert_md, tmp_path, group=detected.group, file_type=detected.file_type
-                    )
-                text_result = _run_api_streaming(
-                    prompt_text + suffix,
-                    file_blocks=blocks,
-                    timeout_seconds=job["_timeout"],
-                    job_id=job_id,
-                    model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
+                # cp949 재인코딩 tmp는 CLI가 **실제로 선택됐을 때만** 만든다(codex·api는
+                # detected.text를 직접 쓰므로 불필요 — S16 검토 9, 지연 생성 + 캐시).
+                cli_path = tmp_path
+                if detected.group == "text" and detected.encoding == "cp949":
+                    cli_path = _ensure_cli_recoded_tmp(job_id, job, source_filename, detected.text)
+                prompt = _build_convert_prompt_cli(convert_md, cli_path) + suffix
+            return prompt, None
+        elif engine == llm_engine_service.ENGINE_CODEX_CLI:
+            # codex는 A·B군 모두 판별된 텍스트를 그대로 삽입한다(pdf만 기존 pypdf 경로).
+            if detected.group in ("text", "docx", "xlsx"):
+                prompt = _build_embedded_text_prompt(convert_md, source_filename, detected.text) + suffix
+            else:
+                prompt = _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group) + suffix
+            return prompt, None
+        else:
+            if detected.group in ("text", "docx", "xlsx"):
+                prompt_text, blocks = _build_embedded_text_prompt_api(convert_md, source_filename, detected.text)
+            else:
+                prompt_text, blocks = _build_convert_prompt_api(
+                    convert_md, tmp_path, group=detected.group, file_type=detected.file_type
                 )
-            llm_engine_service.record_engine_result(engine, success=True)
-            break
-        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
-            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
-                attempted_fallback = True
-                continue
-            raise
+            return prompt_text + suffix, blocks
+
+    text_result = _run_llm_with_fallback(job_id, job, _build_prompt)
 
     _set_phase(job_id, "parsing")
     payload = _parse_json_payload(text_result)
@@ -2336,67 +2315,31 @@ def _do_fetch(job_id: str, job: dict) -> dict:
     else:  # pragma: no cover - 인터페이스 위반
         raise ParseFailedError("어댑터가 알 수 없는 결과를 반환했습니다")
 
-    attempted_fallback = False
-    text_result: Optional[str] = None
-    while True:
-        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
-        engine = job["_engine"]
-        _set_phase(job_id, "llm_running")
-        try:
-            if file_mode:
-                tmp_path = Path(job["_tmp_path"])
-                # S16(F42 §4.18 ②-4): 판별 계층(`detected`) 결과로 pdf/image를 가른다 —
-                # 확장자 재분기 없음(단일 게이트). qnet은 현재 항상 pdf만 이 경로에 온다.
-                if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                    prompt = _build_convert_prompt_cli(convert_md, tmp_path) + "\n\n" + directives
-                    text_result = _run_claude_cli_streaming(
-                        prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                    )
-                elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                    prompt = (
-                        _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group)
-                        + "\n\n"
-                        + directives
-                    )
-                    text_result = _run_codex_streaming(
-                        prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                    )
-                else:
-                    prompt_text, blocks = _build_convert_prompt_api(
-                        convert_md, tmp_path, group=detected.group, file_type=detected.file_type
-                    )
-                    text_result = _run_api_streaming(
-                        prompt_text + "\n\n" + directives,
-                        file_blocks=blocks,
-                        timeout_seconds=job["_timeout"],
-                        job_id=job_id,
-                        model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
-                    )
+    def _build_prompt(engine: str) -> Tuple[str, Optional[List[dict]]]:
+        if file_mode:
+            tmp_path = Path(job["_tmp_path"])
+            # S16(F42 §4.18 ②-4): 판별 계층(`detected`) 결과로 pdf/image를 가른다 —
+            # 확장자 재분기 없음(단일 게이트). qnet은 현재 항상 pdf만 이 경로에 온다.
+            if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
+                prompt = _build_convert_prompt_cli(convert_md, tmp_path) + "\n\n" + directives
+                return prompt, None
+            elif engine == llm_engine_service.ENGINE_CODEX_CLI:
+                prompt = (
+                    _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group)
+                    + "\n\n"
+                    + directives
+                )
+                return prompt, None
             else:
-                prompt = f"{convert_md}\n\n---\n\n{directives}\n\n최종 출력은 순수 JSON 객체 하나만."
-                if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                    text_result = _run_claude_cli_streaming(
-                        prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                    )
-                elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                    text_result = _run_codex_streaming(
-                        prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                    )
-                else:
-                    text_result = _run_api_streaming(
-                        prompt,
-                        file_blocks=None,
-                        timeout_seconds=job["_timeout"],
-                        job_id=job_id,
-                        model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
-                    )
-            llm_engine_service.record_engine_result(engine, success=True)
-            break
-        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
-            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
-                attempted_fallback = True
-                continue
-            raise
+                prompt_text, blocks = _build_convert_prompt_api(
+                    convert_md, tmp_path, group=detected.group, file_type=detected.file_type
+                )
+                return prompt_text + "\n\n" + directives, blocks
+        else:
+            prompt = f"{convert_md}\n\n---\n\n{directives}\n\n최종 출력은 순수 JSON 객체 하나만."
+            return prompt, None
+
+    text_result = _run_llm_with_fallback(job_id, job, _build_prompt)
 
     _set_phase(job_id, "parsing")
     payload = _parse_json_payload(text_result)
