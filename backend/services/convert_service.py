@@ -3265,39 +3265,9 @@ def _normalize_explain_draft(payload: Any) -> dict:
 def _run_text_prompt(job_id: str, job: dict) -> str:
     """S59 — 텍스트 프롬프트 1회 엔진 호출(`preparing`/`llm_running` 단계 · 폴백 ·
     `record_engine_result`). `_do_explain_job`의 호출 루프를 그대로 추출 — explain·explain_extra
-    공용(V3-03 전 과도 형태 · 다른 kind의 유사 루프는 무접촉)."""
+    공용(공용 함수 `_run_llm_with_fallback`을 부르는 얇은 껍데기 — 테스트 패치 지점이라 유지)."""
     _set_phase(job_id, "preparing")
-    attempted_fallback = False
-    text_result: Optional[str] = None
-    while True:
-        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
-        engine = job["_engine"]
-        _set_phase(job_id, "llm_running")
-        try:
-            if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                text_result = _run_claude_cli_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                text_result = _run_codex_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            else:
-                text_result = _run_api_streaming(
-                    job["_prompt"],
-                    file_blocks=None,
-                    timeout_seconds=job["_timeout"],
-                    job_id=job_id,
-                    model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
-                )
-            llm_engine_service.record_engine_result(engine, success=True)
-            break
-        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
-            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
-                attempted_fallback = True
-                continue
-            raise
-    return text_result
+    return _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
 
 
 def _do_explain_job(job_id: str, job: dict) -> dict:
@@ -3776,36 +3746,7 @@ def _normalize_applied_exam_items(payload: Any) -> List[dict]:
 
 def _do_applied_exam_job(job_id: str, job: dict) -> dict:
     _set_phase(job_id, "preparing")
-    attempted_fallback = False
-    text_result: Optional[str] = None
-    while True:
-        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
-        engine = job["_engine"]
-        _set_phase(job_id, "llm_running")
-        try:
-            if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                text_result = _run_claude_cli_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                text_result = _run_codex_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            else:
-                text_result = _run_api_streaming(
-                    job["_prompt"],
-                    file_blocks=None,
-                    timeout_seconds=job["_timeout"],
-                    job_id=job_id,
-                    model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
-                )
-            llm_engine_service.record_engine_result(engine, success=True)
-            break
-        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
-            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
-                attempted_fallback = True
-                continue
-            raise
+    text_result = _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
 
     _set_phase(job_id, "parsing")
     payload = _parse_json_payload(text_result)
@@ -3901,36 +3842,7 @@ def get_applied_exam_job(gen_id: str, job_id: str) -> dict:
 # ---------------------------------------------------------------------------
 def _do_improve_proposal_job(job_id: str, job: dict) -> dict:
     _set_phase(job_id, "preparing")
-    attempted_fallback = False
-    text_result: Optional[str] = None
-    while True:
-        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
-        engine = job["_engine"]
-        _set_phase(job_id, "llm_running")
-        try:
-            if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                text_result = _run_claude_cli_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                text_result = _run_codex_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            else:
-                text_result = _run_api_streaming(
-                    job["_prompt"],
-                    file_blocks=None,
-                    timeout_seconds=job["_timeout"],
-                    job_id=job_id,
-                    model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
-                )
-            llm_engine_service.record_engine_result(engine, success=True)
-            break
-        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
-            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
-                attempted_fallback = True
-                continue
-            raise
+    text_result = _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
 
     _set_phase(job_id, "parsing")
     payload = _parse_json_payload(text_result)
