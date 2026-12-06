@@ -38,7 +38,9 @@ jobs:
 
   frontend:
     name: frontend
-    runs-on: windows-latest
+    # 러너 OS 실측(stage-66): Node 도구뿐이라 ubuntu에서 전 step 통과 · 약 42% 빠름(1분 24초 vs 2분 25초).
+    # backend 잡은 invariant-scan.ps1이 역슬래시 경로에 묶여 있어 windows 고정.
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
