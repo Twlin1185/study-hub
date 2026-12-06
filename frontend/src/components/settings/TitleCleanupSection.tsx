@@ -5,6 +5,7 @@ import { useCreateBackup } from '../../api/backups'
 import { useSettings } from '../../api/settings'
 import { useTitleCleanupApply, useTitleCleanupPreview } from '../../api/titleCleanup'
 import type {
+  ExamContextNeed,
   ExamKind,
   SubjectTable,
   TitleCleanupApplyResult,
@@ -71,7 +72,19 @@ function toRows(table: SubjectTable): SubjectRows {
 
 // 완성된 행만(정수 from ≤ to · 이름 있음) 요청에 싣는다 — 덜 쓴 행은 무시(서버 422 방지).
 // 대상 종목 = 묶음에 입력된(공백 아닌) 종목만 — "" 키·설정에만 있는 다른 종목은 보내지 않는다.
-function toTable(rows: SubjectRows, allowed: Set<string>): SubjectTable {
+// "활성" 구분(live) = 처음에 행이 있었거나 사용자가 편집한 구분 — 행이 0개여도 빈 배열로 보낸다
+// (서버: 키가 있으면 빈 목록도 권위 → 설정 표·제안으로 되돌아가지 않음). 처음부터 비어 있던 구분은 생략.
+const liveKey = (cert: string, kind: ExamKind) => `${cert}\u0000${kind}`
+
+function liveFrom(rows: SubjectRows): Set<string> {
+  const set = new Set<string>()
+  for (const [cert, kinds] of Object.entries(rows)) {
+    for (const kind of KINDS) if (kinds[kind].length > 0) set.add(liveKey(cert, kind))
+  }
+  return set
+}
+
+function toTable(rows: SubjectRows, allowed: Set<string>, live: Set<string>): SubjectTable {
   const table: SubjectTable = {}
   for (const [cert, kinds] of Object.entries(rows)) {
     if (!cert || !allowed.has(cert)) continue
@@ -80,7 +93,7 @@ function toTable(rows: SubjectRows, allowed: Set<string>): SubjectTable {
       const ranges = kinds[kind]
         .map((r) => ({ from: Number(r.from), to: Number(r.to), name: r.name.trim() }))
         .filter((r) => Number.isInteger(r.from) && Number.isInteger(r.to) && r.from >= 1 && r.to >= r.from && r.name)
-      if (ranges.length > 0) entry[kind] = ranges
+      if (ranges.length > 0 || live.has(liveKey(cert, kind))) entry[kind] = ranges
     }
     if (Object.keys(entry).length > 0) table[cert] = entry
   }
@@ -110,6 +123,9 @@ export default function TitleCleanupSection() {
   const [subjectRows, setSubjectRows] = useState<SubjectRows>({})
   // 가장 최근 응답의 제안 표(종목 키별) — 새로 입력한 종목에 표가 전혀 없을 때만 채운다.
   const [proposalRows, setProposalRows] = useState<SubjectRows>({})
+  const [liveKinds, setLiveKinds] = useState<Set<string>>(new Set())
+  // 묶음별 "사용자 입력 칸" = 받은 응답들의 needs 합집합(첫 응답 기준 시작 · 빠진 것은 제거하지 않음).
+  const [inputKeys, setInputKeys] = useState<Record<string, Set<ExamContextNeed>>>({})
   const [kindTab, setKindTab] = useState<ExamKind>('필기')
   const [excluded, setExcluded] = useState<Set<number>>(new Set())
   const [dirty, setDirty] = useState(false)
@@ -120,7 +136,12 @@ export default function TitleCleanupSection() {
   const [applying, setApplying] = useState(false)
   const [result, setResult] = useState<TitleCleanupApplyResult | null>(null)
 
-  function buildRequest(nextDrafts = drafts, nextRows = subjectRows, nextExcluded = excluded): TitleCleanupRequest {
+  function buildRequest(
+    nextDrafts = drafts,
+    nextRows = subjectRows,
+    nextExcluded = excluded,
+    live = liveKinds,
+  ): TitleCleanupRequest {
     const groups: TitleCleanupGroupInput[] = []
     for (const [key, d] of Object.entries(nextDrafts)) {
       const g: TitleCleanupGroupInput = { key }
@@ -135,25 +156,35 @@ export default function TitleCleanupSection() {
     const table = toTable(
       nextRows,
       new Set(Object.values(nextDrafts).map((d) => d.cert.trim()).filter(Boolean)),
+      live,
     )
     if (Object.keys(table).length > 0) req.subjects = table
     if (nextExcluded.size > 0) req.exclude_ids = [...nextExcluded]
     return req
   }
 
-  function seedFromResponse(data: TitleCleanupPreview, first: boolean) {
+  // 응답으로 묶음 입력값·과목 표를 채우고, 채운 결과(다음 요청 조립용)를 돌려준다.
+  function seedFromResponse(
+    data: TitleCleanupPreview,
+    first: boolean,
+    baseDrafts: Record<string, GroupDraft>,
+    baseRows: SubjectRows,
+  ) {
     // 사용자가 이미 입력한 묶음 값은 유지하고, 처음 보는 묶음만 서버 값(+종목 제안)으로 채운다.
-    setDrafts((prev) => {
-      const next = { ...prev }
-      for (const g of data.groups) {
-        if (next[g.key]) continue
-        next[g.key] = {
-          cert: g.cert ?? g.cert_suggestion ?? '',
-          year: g.year != null ? String(g.year) : '',
-          round: g.round != null ? String(g.round) : '',
-          kind: g.kind ?? '',
-        }
+    const nextDrafts = { ...baseDrafts }
+    for (const g of data.groups) {
+      if (nextDrafts[g.key]) continue
+      nextDrafts[g.key] = {
+        cert: g.cert ?? g.cert_suggestion ?? '',
+        year: g.year != null ? String(g.year) : '',
+        round: g.round != null ? String(g.round) : '',
+        kind: g.kind ?? '',
       }
+    }
+    setDrafts(nextDrafts)
+    setInputKeys((prev) => {
+      const next: Record<string, Set<ExamContextNeed>> = first ? {} : { ...prev }
+      for (const g of data.groups) next[g.key] = new Set([...(next[g.key] ?? []), ...g.needs])
       return next
     })
     const proposal: SubjectTable = {}
@@ -166,6 +197,7 @@ export default function TitleCleanupSection() {
     }
     const proposalOnly = toRows(proposal)
     setProposalRows(proposalOnly)
+    let nextRows: SubjectRows
     if (first) {
       // 과목 표 초기값 = 설정 표(있으면) → 서버 제안. 사용자가 확인·수정한다. 키 ""(종목 미정) 제안은
       // 종목을 입력하는 순간 그 종목 키로 옮겨진다(patchDraft).
@@ -173,18 +205,23 @@ export default function TitleCleanupSection() {
       for (const [cert, prof] of Object.entries(saved)) {
         if (prof.subjects && Object.keys(prof.subjects).length > 0) proposal[cert] = prof.subjects
       }
-      setSubjectRows(toRows(proposal))
+      nextRows = toRows(proposal)
+      setLiveKinds(liveFrom(nextRows))
     } else {
       // 사용자 편집 유지 — 표가 전혀 없는 입력 종목만 응답 제안으로 채운다.
-      setSubjectRows((prev) => {
-        const next = { ...prev }
-        for (const d of Object.values(drafts)) {
-          const c = d.cert.trim()
-          if (c && !next[c] && proposalOnly[c]) next[c] = proposalOnly[c]
+      nextRows = { ...baseRows }
+      const added: SubjectRows = {}
+      for (const d of Object.values(nextDrafts)) {
+        const c = d.cert.trim()
+        if (c && !nextRows[c] && proposalOnly[c]) {
+          nextRows[c] = proposalOnly[c]
+          added[c] = proposalOnly[c]
         }
-        return next
-      })
+      }
+      if (Object.keys(added).length > 0) setLiveKinds((prev) => new Set([...prev, ...liveFrom(added)]))
     }
+    setSubjectRows(nextRows)
+    return { drafts: nextDrafts, rows: nextRows }
   }
 
   function runPreview(first: boolean, req: TitleCleanupRequest = buildRequest()) {
@@ -192,9 +229,22 @@ export default function TitleCleanupSection() {
     setResult(null)
     previewMut.mutate(req, {
       onSuccess: (data) => {
-        seedFromResponse(data, first)
+        const seeded = seedFromResponse(data, first, drafts, subjectRows)
         setPreview(data)
         setDirty(false)
+        if (!first) return
+        // 첫 응답은 종목 없이 계산돼 ready가 0이다 — 제안값을 채웠으면 그 입력으로 1회만 다시 요청한다.
+        const nextReq = buildRequest(seeded.drafts, seeded.rows, excluded, liveFrom(seeded.rows))
+        if (JSON.stringify(nextReq) === JSON.stringify(req)) return
+        setDirty(true) // 재요청이 실패하면 "갱신해야 적용" 안내가 그대로 보이게
+        previewMut.mutate(nextReq, {
+          onSuccess: (data2) => {
+            seedFromResponse(data2, false, seeded.drafts, seeded.rows)
+            setPreview(data2)
+            setDirty(false)
+          },
+          onError: (e) => setError(errMsg(e, '미리보기를 갱신하지 못했습니다.')),
+        })
       },
       onError: (e) => setError(errMsg(e, '정리 대상을 확인하지 못했습니다.')),
     })
@@ -208,6 +258,17 @@ export default function TitleCleanupSection() {
       if (oldCert !== newCert) {
         // 종목 이름이 바뀌면 옛 키의 표를 새 키로 옮긴다(글자 단위 입력에도 따라감). 새 키에 이미 표가
         // 있으면(설정 저장분) 그대로 두고, 다른 묶음이 옛 키를 쓰면 옛 표는 남긴다.
+        const moved = !subjectRows[newCert] && !!subjectRows[oldCert]
+        const filled = !subjectRows[newCert] && !subjectRows[oldCert] && !!newCert && !!proposalRows[newCert]
+        setLiveKinds((prev) => {
+          const next = new Set(prev)
+          for (const kind of KINDS) {
+            if (moved && prev.has(liveKey(oldCert, kind))) next.add(liveKey(newCert, kind))
+            if (moved && !usedElsewhere) next.delete(liveKey(oldCert, kind))
+          }
+          if (filled) for (const k of liveFrom({ [newCert]: proposalRows[newCert] })) next.add(k)
+          return next
+        })
         setSubjectRows((prev) => {
           const next = { ...prev }
           if (!next[newCert]) {
@@ -223,7 +284,12 @@ export default function TitleCleanupSection() {
     setDirty(true)
   }
 
+  function markLive(cert: string, kind: ExamKind) {
+    setLiveKinds((prev) => (prev.has(liveKey(cert, kind)) ? prev : new Set(prev).add(liveKey(cert, kind))))
+  }
+
   function patchRow(cert: string, kind: ExamKind, i: number, patch: Partial<SubjectRow>) {
+    markLive(cert, kind)
     setSubjectRows((prev) => {
       const entry = prev[cert] ?? emptyKinds()
       const list = entry[kind].map((r, idx) => (idx === i ? { ...r, ...patch } : r))
@@ -233,6 +299,7 @@ export default function TitleCleanupSection() {
   }
 
   function addRow(cert: string, kind: ExamKind) {
+    markLive(cert, kind)
     setSubjectRows((prev) => {
       const entry = prev[cert] ?? emptyKinds()
       const last = entry[kind][entry[kind].length - 1]
@@ -243,6 +310,7 @@ export default function TitleCleanupSection() {
   }
 
   function removeRow(cert: string, kind: ExamKind, i: number) {
+    markLive(cert, kind)
     setSubjectRows((prev) => {
       const entry = prev[cert] ?? emptyKinds()
       return { ...prev, [cert]: { ...entry, [kind]: entry[kind].filter((_, idx) => idx !== i) } }
@@ -330,7 +398,7 @@ export default function TitleCleanupSection() {
           <div className="flex flex-col gap-2">
             <p className="text-xs font-semibold text-muted">묶음</p>
             {preview.groups.map((g) => (
-              <GroupCard key={g.key} group={g} draft={drafts[g.key]} onPatch={(p) => patchDraft(g.key, p)} />
+              <GroupCard key={g.key} group={g} draft={drafts[g.key]} inputs={inputKeys[g.key] ?? new Set(g.needs)} onPatch={(p) => patchDraft(g.key, p)} />
             ))}
           </div>
 
@@ -521,13 +589,19 @@ export default function TitleCleanupSection() {
 function GroupCard({
   group,
   draft,
+  inputs,
   onPatch,
 }: {
   group: TitleCleanupGroup
   draft: GroupDraft | undefined
+  // 지금까지 받은 응답들의 needs 합집합 — 이 칸들은 값이 채워져도 계속 입력칸으로 둔다.
+  inputs: Set<ExamContextNeed>
   onPatch: (patch: Partial<GroupDraft>) => void
 }) {
+  // 현재 응답에서 아직 비어 있는 칸 = "입력 필요" 강조(채워진 입력칸과 구분).
   const needs = new Set(group.needs)
+  const lab = (k: ExamContextNeed) => (needs.has(k) ? 'text-warning' : 'text-muted')
+  const need = (k: ExamContextNeed) => (needs.has(k) ? ' (입력 필요)' : '')
   const d = draft ?? { cert: '', year: '', round: '', kind: '' as const }
   const title = group.key === 'unknown' ? '식별 불명' : group.key
   return (
@@ -536,33 +610,33 @@ function GroupCard({
         <span className="font-medium">{title}</span> <span className="text-muted">· {group.count}건</span>
       </p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {needs.has('cert') ? (
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            종목
+        {inputs.has('cert') ? (
+          <label className={`flex flex-col gap-1 text-xs ${lab("cert")}`}>
+            종목{need("cert")}
             <Input value={d.cert} onChange={(e) => onPatch({ cert: e.target.value })} maxLength={40} placeholder="종목" />
           </label>
         ) : (
           <FixedValue label="종목" value={group.cert} />
         )}
-        {needs.has('year') ? (
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            연도
+        {inputs.has('year') ? (
+          <label className={`flex flex-col gap-1 text-xs ${lab("year")}`}>
+            연도{need("year")}
             <Input value={d.year} inputMode="numeric" maxLength={4} onChange={(e) => onPatch({ year: e.target.value })} placeholder="연도" />
           </label>
         ) : (
           <FixedValue label="연도" value={group.year} />
         )}
-        {needs.has('round') ? (
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            {group.date ? `${group.date} = □회` : '회차'}
+        {inputs.has('round') ? (
+          <label className={`flex flex-col gap-1 text-xs ${lab("round")}`}>
+            {group.date ? `${group.date} = □회` : '회차'}{need("round")}
             <Input value={d.round} inputMode="numeric" maxLength={2} onChange={(e) => onPatch({ round: e.target.value })} placeholder="회차" />
           </label>
         ) : (
           <FixedValue label="회차" value={group.round} />
         )}
-        {needs.has('kind') ? (
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            필기/실기
+        {inputs.has('kind') ? (
+          <label className={`flex flex-col gap-1 text-xs ${lab("kind")}`}>
+            필기/실기{need("kind")}
             <Select wrapperClassName="w-full" value={d.kind} onChange={(e) => onPatch({ kind: e.target.value as ExamKind | '' })}>
               <option value="">선택</option>
               <option value="필기">필기</option>

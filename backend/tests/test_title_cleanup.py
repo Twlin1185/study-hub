@@ -79,14 +79,28 @@ def _seed(db):
     }
     for k in ("r5", "r25", "dt"):
         db.add(models.CategoryDocument(category_id=cat.id, document_id=docs[k].id, linked_by="manual"))
+    tag = models.Tag(name="검증태그")
+    db.add(tag)
+    db.flush()
+    for k in ("r5", "dt", "nonum"):
+        db.add(models.DocumentTag(document_id=docs[k].id, tag_id=tag.id))
     db.commit()
     return docs
 
 
 def _snapshot(db):
     db.expire_all()
+    tags: dict = {}
+    for dt_ in db.query(models.DocumentTag).all():
+        tags.setdefault(dt_.document_id, []).append(dt_.tag_id)
+    links: dict = {}
+    for cd in db.query(models.CategoryDocument).all():
+        links.setdefault(cd.document_id, []).append((cd.category_id, cd.sort_order))
     return {
-        d.id: (d.title, d.content, d.choices, d.answer, d.explanation, d.content_blocks, d.explanation_blocks, d.blocks_version, d.exam_ref)
+        d.id: (
+            d.title, d.content, d.choices, d.answer, d.explanation, d.content_blocks, d.explanation_blocks,
+            d.blocks_version, d.exam_ref, sorted(tags.get(d.id, [])), sorted(links.get(d.id, [])),
+        )
         for d in db.query(models.Document).all()
     }
 
@@ -170,6 +184,7 @@ def test_apply_changes_only_title_and_exam_ref(client, db):
     for key in ("r5", "r25", "dt"):
         b, a = before[docs[key].id], after[docs[key].id]
         assert a[1:8] == b[1:8]  # 본문·보기·정답·해설·블록 3컬럼 무변
+        assert a[9:] == b[9:] and (key == "r25" or b[9]) and b[10]  # 태그·분류 연결 무변(시드에 실재)
         assert a[8] is not None and a[0] != b[0] or key == "r25"
     assert after[docs["r5"].id][0] == "2020-4회 필기 5번 [신뢰성]"
     assert after[docs["r25"].id][8] == f"{CERT}|2020-4|필기|25"
@@ -204,6 +219,16 @@ def test_apply_invalid_profile_rolls_back(client, db):
     )
     assert r.status_code == 422
     assert _snapshot(db) == before
+
+
+def test_search_response_body_has_no_exam_ref(client, db):
+    """ⓩ 보강 — 식별이 저장된 문서가 검색에 걸려도 실제 응답 본문에 exam_ref 키가 없다."""
+    _seed(db)
+    client.post("/api/documents/title-cleanup/apply", json={"groups": GROUPS, "expected_ready": 3})
+    r = client.get("/api/search", params={"q": "2022-2회"})
+    assert r.status_code == 200
+    assert r.json()["items"], "검색 결과가 비어 있으면 단언이 무의미"
+    assert "exam_ref" not in r.text
 
 
 def test_apply_updates_fts_title(client, db):

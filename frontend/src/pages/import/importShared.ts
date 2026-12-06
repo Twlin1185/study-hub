@@ -86,7 +86,7 @@ export function mergeDecisions(
     const next = fresh[item.index]
     if (!next) continue
     if (kept && prevStatus.get(item.index) === item.status) {
-      // 재출제 후보가 새로 생겼을 수 있어 선택이 비어 있으면 기본값으로 채운다.
+      // 이전 결정에 approveReissue 자체가 없을 때(undefined)만 기본값으로 채운다 — 빈 배열(사용자가 모두 해제)은 유지.
       merged[item.index] = { ...kept, approveReissue: kept.approveReissue ?? next.approveReissue }
     } else {
       merged[item.index] = kept?.override ? { ...next, override: kept.override } : next

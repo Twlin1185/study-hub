@@ -35,7 +35,7 @@ export default function ExamContextPanel({ previewId, context, emptyCount, onApp
     if (needs.has('cert') && cert.trim()) body.cert = cert.trim()
     if (needs.has('year') && year.trim()) {
       const y = Number(year)
-      if (!Number.isInteger(y) || y < 1900 || y > 2200) return '연도는 4자리 숫자로 입력하세요.'
+      if (!Number.isInteger(y) || y < 1990 || y > 2099) return '연도는 1990~2099 사이의 숫자로 입력하세요.'
       body.year = y
     }
     if (needs.has('round') && round.trim()) {

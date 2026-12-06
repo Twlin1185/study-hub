@@ -14,6 +14,24 @@ FAR_SAME_STEM = "관리도에서 관리한계선을 벗어난 점이 연속으�
 UNRELATED = "샘플링 검사에서 로트 크기가 커질 때 검사 특성 곡선의 변화로 옳은 것은?"
 
 
+def test_build_past_title_matches_dod4_regex():
+    """DoD 4 — 과목 유·무 · 필기/실기 · 1~3자리 번호 · 2자리 회차 전건이 형식 정규식에 일치."""
+    import re
+
+    pattern = re.compile(r"^\d{4}-\d+회 (필기|실기) \d+번( \[.+\])?$")
+    cases = [
+        (("종목", 2022, 2, "필기", 8), "품질경영"),
+        (("종목", 2022, 12, "실기", 88), None),
+        (("종목", 1999 + 1, 10, "필기", 100), "신뢰성"),
+        (("종목", 2031, 1, "실기", 1), "통계"),
+        (("종목", 2099, 99, "필기", 999), None),
+    ]
+    for args, subject in cases:
+        title = di.build_past_title(di.parse_exam_ref(di.format_exam_ref(*args)), subject)
+        assert pattern.match(title), title
+        assert "종목" not in title
+
+
 # ---------------------------------------------------------------------------
 # ⓐ format / parse 왕복 · 위반 형식 거부
 # ---------------------------------------------------------------------------
