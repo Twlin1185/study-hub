@@ -1036,3 +1036,63 @@ def test_accumulate_mode_isolation_marker_and_real_tree_unaffected(db):
         db, category_ids=[real_cat.id, auto_target_cat.id], wrong_only=False
     )
     assert gen_doc_id not in real_scope_ids
+
+
+# ---------------------------------------------------------------------------
+# stage-63(규약 J · B-12 ⓧ) — topic 출력 + 제목 조립
+# ---------------------------------------------------------------------------
+def _seed_basis_refs(db):
+    """식별(exam_ref)이 있는 기출 2건 + 과목 구간 표(설정)."""
+    from services import settings_service
+
+    settings_service.merge_exam_profiles(
+        db,
+        {"품질경영기사": {"subjects": {"필기": [
+            {"from": 1, "to": 20, "name": "신뢰성"}, {"from": 21, "to": 40, "name": "통계"},
+        ]}}},
+        commit=True,
+    )
+    a = models.Document(doc_no="DOC-0001", type="past_question", title="a", content="a본문", is_active=1,
+                        exam_ref="품질경영기사|2022-2|필기|5")
+    b = models.Document(doc_no="DOC-0002", type="past_question", title="b", content="b본문", is_active=1,
+                        exam_ref="품질경영기사|2022-2|필기|30")
+    db.add_all([a, b])
+    db.commit()
+    return a, b
+
+
+def _job_for(a, b):
+    return {
+        "_basis_docs": [
+            {"id": a.id, "doc_no": a.doc_no, "type": "past_question", "title": "a", "content": "x", "exam_ref": a.exam_ref},
+            {"id": b.id, "doc_no": b.doc_no, "type": "past_question", "title": "b", "content": "x", "exam_ref": b.exam_ref},
+        ],
+        "_engine": "claude-cli", "_scope_label": "범위", "_requested_count": 3,
+    }
+
+
+def test_save_generated_title_topic_subject_fallbacks(db):
+    a, b = _seed_basis_refs(db)
+    job = _job_for(a, b)
+    items = [
+        _valid_item(content="지문 하나 — 전혀 새로운 상황", basis=["DOC-0001"], topic="관리도 해석"),
+        _valid_item(content="지문 둘 — 전혀 새로운 상황", basis=["DOC-0001", "DOC-0002"], topic="공정능력"),
+        _valid_item(content="지문 셋 — 전혀 새로운 상황", basis=["DOC-0001"]),  # topic 없음 = 종전 폴백
+    ]
+    passed, _ = applied_exam_service.validate_items(
+        items, {d["doc_no"]: d for d in job["_basis_docs"]}, SourceMatcher("")
+    )
+    assert [p["topic"] for p in passed] == ["관리도 해석", "공정능력", None]  # 문항은 전부 통과
+    result = applied_exam_service._save_generated(db, job, passed)
+    titles = [db.get(models.Document, i).title for i in result["document_ids"]]
+    assert titles[0] == "[신뢰성] 관리도 해석"  # basis 과목이 하나로 모임
+    assert titles[1] == "공정능력"  # basis 과목이 갈리면 [과목] 생략
+    assert titles[2].startswith("지문 셋")  # _derive_title 폴백
+    doc = db.get(models.Document, result["document_ids"][0])
+    assert doc.type == "question" and doc.exam_ref is None
+
+
+def test_applied_prompt_has_topic_in_both_modes():
+    for mode in ("accumulate", "oneshot"):
+        prompt = convert_service._build_applied_exam_prompt([], 3, mode=mode)
+        assert '"topic"' in prompt and "정답·보기 문구" in prompt

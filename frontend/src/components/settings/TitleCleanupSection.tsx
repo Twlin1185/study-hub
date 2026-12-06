@@ -60,7 +60,6 @@ function emptyKinds(): Record<ExamKind, SubjectRow[]> {
 function toRows(table: SubjectTable): SubjectRows {
   const rows: SubjectRows = {}
   for (const [cert, kinds] of Object.entries(table)) {
-    if (!cert) continue
     const entry = emptyKinds()
     for (const kind of KINDS) {
       entry[kind] = (kinds[kind] ?? []).map((r) => ({ from: String(r.from), to: String(r.to), name: r.name }))
@@ -71,9 +70,11 @@ function toRows(table: SubjectTable): SubjectRows {
 }
 
 // 완성된 행만(정수 from ≤ to · 이름 있음) 요청에 싣는다 — 덜 쓴 행은 무시(서버 422 방지).
-function toTable(rows: SubjectRows): SubjectTable {
+// 대상 종목 = 묶음에 입력된(공백 아닌) 종목만 — "" 키·설정에만 있는 다른 종목은 보내지 않는다.
+function toTable(rows: SubjectRows, allowed: Set<string>): SubjectTable {
   const table: SubjectTable = {}
   for (const [cert, kinds] of Object.entries(rows)) {
+    if (!cert || !allowed.has(cert)) continue
     const entry: SubjectTable[string] = {}
     for (const kind of KINDS) {
       const ranges = kinds[kind]
@@ -107,6 +108,8 @@ export default function TitleCleanupSection() {
   const [preview, setPreview] = useState<TitleCleanupPreview | null>(null)
   const [drafts, setDrafts] = useState<Record<string, GroupDraft>>({})
   const [subjectRows, setSubjectRows] = useState<SubjectRows>({})
+  // 가장 최근 응답의 제안 표(종목 키별) — 새로 입력한 종목에 표가 전혀 없을 때만 채운다.
+  const [proposalRows, setProposalRows] = useState<SubjectRows>({})
   const [kindTab, setKindTab] = useState<ExamKind>('필기')
   const [excluded, setExcluded] = useState<Set<number>>(new Set())
   const [dirty, setDirty] = useState(false)
@@ -129,7 +132,10 @@ export default function TitleCleanupSection() {
     }
     const req: TitleCleanupRequest = {}
     if (groups.length > 0) req.groups = groups
-    const table = toTable(nextRows)
+    const table = toTable(
+      nextRows,
+      new Set(Object.values(nextDrafts).map((d) => d.cert.trim()).filter(Boolean)),
+    )
     if (Object.keys(table).length > 0) req.subjects = table
     if (nextExcluded.size > 0) req.exclude_ids = [...nextExcluded]
     return req
@@ -150,21 +156,34 @@ export default function TitleCleanupSection() {
       }
       return next
     })
-    if (first) {
-      // 과목 표 초기값 = 설정 표(있으면) → 서버 제안. 사용자가 확인·수정한다.
-      const proposal: SubjectTable = {}
-      for (const [cert, kinds] of Object.entries(data.subject_proposal ?? {})) {
-        proposal[cert] = {}
-        for (const kind of KINDS) {
-          const list = kinds[kind]
-          if (list) proposal[cert][kind] = list.map(({ from, to, name }) => ({ from, to, name }))
-        }
+    const proposal: SubjectTable = {}
+    for (const [cert, kinds] of Object.entries(data.subject_proposal ?? {})) {
+      proposal[cert] = {}
+      for (const kind of KINDS) {
+        const list = kinds[kind]
+        if (list) proposal[cert][kind] = list.map(({ from, to, name }) => ({ from, to, name }))
       }
+    }
+    const proposalOnly = toRows(proposal)
+    setProposalRows(proposalOnly)
+    if (first) {
+      // 과목 표 초기값 = 설정 표(있으면) → 서버 제안. 사용자가 확인·수정한다. 키 ""(종목 미정) 제안은
+      // 종목을 입력하는 순간 그 종목 키로 옮겨진다(patchDraft).
       const saved = settingsQuery.data?.['exam.profiles'] ?? {}
       for (const [cert, prof] of Object.entries(saved)) {
         if (prof.subjects && Object.keys(prof.subjects).length > 0) proposal[cert] = prof.subjects
       }
       setSubjectRows(toRows(proposal))
+    } else {
+      // 사용자 편집 유지 — 표가 전혀 없는 입력 종목만 응답 제안으로 채운다.
+      setSubjectRows((prev) => {
+        const next = { ...prev }
+        for (const d of Object.values(drafts)) {
+          const c = d.cert.trim()
+          if (c && !next[c] && proposalOnly[c]) next[c] = proposalOnly[c]
+        }
+        return next
+      })
     }
   }
 
@@ -182,6 +201,24 @@ export default function TitleCleanupSection() {
   }
 
   function patchDraft(key: string, patch: Partial<GroupDraft>) {
+    if (patch.cert !== undefined) {
+      const oldCert = (drafts[key]?.cert ?? '').trim()
+      const newCert = patch.cert.trim()
+      const usedElsewhere = Object.entries(drafts).some(([k, d]) => k !== key && d.cert.trim() === oldCert)
+      if (oldCert !== newCert) {
+        // 종목 이름이 바뀌면 옛 키의 표를 새 키로 옮긴다(글자 단위 입력에도 따라감). 새 키에 이미 표가
+        // 있으면(설정 저장분) 그대로 두고, 다른 묶음이 옛 키를 쓰면 옛 표는 남긴다.
+        setSubjectRows((prev) => {
+          const next = { ...prev }
+          if (!next[newCert]) {
+            if (next[oldCert]) next[newCert] = next[oldCert]
+            else if (newCert && proposalRows[newCert]) next[newCert] = proposalRows[newCert]
+          }
+          if (!usedElsewhere && next[oldCert] && oldCert !== newCert) delete next[oldCert]
+          return next
+        })
+      }
+    }
     setDrafts((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }))
     setDirty(true)
   }
@@ -225,10 +262,10 @@ export default function TitleCleanupSection() {
 
   // 과목 표를 편집할 종목 = 표에 있는 종목 + 묶음에 입력한 종목.
   const certs = useMemo(() => {
-    const set = new Set<string>(Object.keys(subjectRows))
+    const set = new Set<string>()
     for (const d of Object.values(drafts)) if (d.cert.trim()) set.add(d.cert.trim())
     return [...set]
-  }, [subjectRows, drafts])
+  }, [drafts])
 
   async function handleConfirmApply() {
     if (!preview) return

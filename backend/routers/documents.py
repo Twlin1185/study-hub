@@ -33,7 +33,13 @@ from schemas.document import (
     TagsReplace,
 )
 from schemas.embed import ResolveEmbedsRequest, ResolveEmbedsResponse
-from services import convert_service, document_service, embed_service
+from schemas.title_cleanup import (
+    TitleCleanupApplyRequest,
+    TitleCleanupApplyResult,
+    TitleCleanupPreview,
+    TitleCleanupRequest,
+)
+from services import convert_service, document_service, embed_service, title_cleanup_service
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
@@ -109,6 +115,18 @@ def bulk_documents(
     document_id로 파싱된다).
     """
     return document_service.bulk_documents(db, payload)
+
+
+@router.post("/title-cleanup/preview", response_model=TitleCleanupPreview)
+def title_cleanup_preview(payload: TitleCleanupRequest, db: Session = Depends(get_db)):
+    """기존 기출 제목 정리 미리보기(stage-63 규약 K) — 변경 0. `/{document_id}` 앞 선언."""
+    return title_cleanup_service.preview(db, payload)
+
+
+@router.post("/title-cleanup/apply", response_model=TitleCleanupApplyResult)
+def title_cleanup_apply(payload: TitleCleanupApplyRequest, db: Session = Depends(get_db)):
+    """기존 기출 제목 정리 적용(한 트랜잭션 · `expected_ready` 불일치 409 `stale_preview`)."""
+    return title_cleanup_service.apply(db, payload)
 
 
 @router.post("", response_model=DocumentDetail, status_code=status.HTTP_201_CREATED)

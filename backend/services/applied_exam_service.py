@@ -43,7 +43,7 @@ from schemas.applied_exam import (
 )
 from schemas.exam import ExamCut, ExamHistorySubject, ExamSubjectReport, ExamSubmitRequest, ExamTotal
 from services import attempt_service, category_service, exam_scoring, llm_engine_service, settings_service, srs_service
-from services import document_service, exam_service, source_match, tag_rule_service, tree_utils
+from services import doc_identity, document_service, exam_service, source_match, tag_rule_service, tree_utils
 from services.document_service import _generate_doc_no
 
 # ---------------------------------------------------------------------------
@@ -198,6 +198,7 @@ def prepare(db: Session, payload: AppliedExamPrepareRequest) -> AppliedExamPrepa
             "content": doc.content or "",
             "choices": json.loads(doc.choices) if doc.choices else None,
             "answer": doc.answer,
+            "exam_ref": doc.exam_ref,  # stage-63(규약 J) — 응용 문항 제목의 과목 산출용
         }
         for doc in documents
     ]
@@ -403,6 +404,8 @@ def validate_items(
                 # 지시하지 않으므로 raw에 키 자체가 없고, 여기선 항상 빈 리스트로 안전
                 # 귀결된다(위반이어도 문항은 그대로 통과 — 위 _normalize_tags 참고).
                 "tags": _normalize_tags(raw.get("tags")),
+                # stage-63(규약 J) — 제목 조립 재료. 위반·누락 = None(문항은 그대로 통과 — tags 전례).
+                "topic": doc_identity.clean_label(raw.get("topic")),
             }
         )
 
@@ -431,6 +434,20 @@ def _derive_title(content: str, index: int) -> str:
         return f"AI 응용 문항 {index}"
     suffix = "…" if len(first_line.strip()) > 40 else ""
     return f"{snippet}{suffix}"
+
+
+def _subject_from_basis(item: dict, basis_by_doc_no: Dict[str, dict], profiles: dict) -> Optional[str]:
+    """근거 문서들의 exam_ref → 과목이 하나로 모이면 그 과목, 아니면 None(규약 J ①)."""
+    subjects = set()
+    for doc_no in item.get("basis") or []:
+        basis = basis_by_doc_no.get(doc_no) or {}
+        ref = doc_identity.parse_exam_ref(basis.get("exam_ref"))
+        if ref is None:
+            continue
+        subject = doc_identity.subject_for(profiles.get(ref.cert), ref.kind, ref.number)
+        if subject:
+            subjects.add(subject)
+    return next(iter(subjects)) if len(subjects) == 1 else None
 
 
 def _ensure_root_category(db: Session) -> models.Category:
@@ -496,11 +513,15 @@ def _save_generated(db: Session, job: dict, passed_items: List[dict]) -> dict:
         db.add(run_category)
         db.flush()
 
+        profiles = settings_service.get_exam_profiles(db)
+        basis_by_doc_no = {d["doc_no"]: d for d in basis_docs}
         for idx, item in enumerate(passed_items, start=1):
+            subject = _subject_from_basis(item, basis_by_doc_no, profiles)
             document = models.Document(
                 doc_no=_generate_doc_no(db),
                 type="question",
-                title=_derive_title(item["content"], idx),
+                title=doc_identity.build_applied_title(subject, item.get("topic"))
+                or _derive_title(item["content"], idx),
                 content=f"{marker}\n\n{item['content']}",
                 choices=json.dumps(item["choices"], ensure_ascii=False),
                 answer=item["answer"],
