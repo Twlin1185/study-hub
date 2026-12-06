@@ -19,6 +19,12 @@ export function pickManualRelations(relations: RelatedDocument[]): RelatedDocume
   return relations.filter((rel) => !isDerivedRelation(rel))
 }
 
+// stage-63 — 퀴즈 "관련 개념 바로가기" 전용. 같은 문제의 다른 회차(reissue_of)는 개념 자리가 아니라
+// 문서 상세에서만 보인다.
+export function pickConceptRelations(relations: RelatedDocument[]): RelatedDocument[] {
+  return pickManualRelations(relations).filter((rel) => rel.relation !== 'reissue_of')
+}
+
 // 이 문서를 임베드한 문서들 — 사용처 역참조 목록·삭제 경고 전용.
 export function pickEmbeddedBy(relations: RelatedDocument[]): RelatedDocument[] {
   return relations.filter((rel) => isDerivedRelation(rel) && rel.direction === 'to')

@@ -2,7 +2,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import { categoryKeys } from './categories'
 import { documentKeys } from './documents'
-import type { ImportCommitRequest, ImportCommitResult, ImportPreviewResponse } from './types'
+import { settingsKeys } from './settings'
+import type {
+  ImportCommitRequest,
+  ImportCommitResult,
+  ImportExamContextRequest,
+  ImportPreviewResponse,
+} from './types'
 
 export interface ImportPreviewInput {
   jsonFile: File
@@ -19,6 +25,18 @@ export function useImportPreview() {
       if (sourceFile) form.append('source_file', sourceFile)
       return api.postForm<ImportPreviewResponse>('/import/preview', form)
     },
+  })
+}
+
+// stage-63(api §4.36 ④) — 미리보기 시험 정보 입력. 서버가 식별·제목·중복 판정을 다시 계산한
+// ImportPreviewResponse(같은 preview_id · index 불변)를 돌려준다. 회차를 기억하면 설정(exam.profiles)이
+// 바뀔 수 있어 설정 캐시를 무효화한다.
+export function useApplyExamContext(previewId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ImportExamContextRequest) =>
+      api.post<ImportPreviewResponse>(`/import/preview/${encodeURIComponent(previewId)}/exam-context`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: settingsKeys.all }),
   })
 }
 

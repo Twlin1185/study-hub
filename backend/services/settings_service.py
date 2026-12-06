@@ -36,6 +36,10 @@ DEFAULTS: Dict[str, Any] = {
     # S28 — 전역 앱 테마 커스텀(F53, 설계 §4.26 ③). {light?: {...}, dark?: {...}} | None.
     # None = 커스텀 없음(전 항목 기본 토큰 — 복구 경로 [기본값으로 되돌리기]의 저장 형태).
     "ui.theme_custom": None,
+    # S63 — 시험 프로필(FB-47 · 설계 §4.36 ⑤). {종목: {rounds: {"YYYY-MM-DD": "YYYY-N"},
+    # subjects: {"필기"|"실기": [{from, to, name}]}}}. 기본 {} — 실제 값은 사용자 입력·확인분만
+    # (반입 미리보기 시험 정보 · 기출 일괄 정리 · PUT /api/settings). 코드에 값 0.
+    "exam.profiles": {},
 }
 
 # --- ui.theme_custom 키별 검증 (§4.26 ③ — 다른 settings 키 계약(§4.10)에는 영향 없음) ---
@@ -242,9 +246,83 @@ def _validate_theme_custom(value: Any) -> None:
             _validate_theme_override(mode, value[mode])
 
 
+# --- exam.profiles 키별 검증 (S63 — 설계 §4.36 ⑤ · 지시서 §2 D) ---
+
+EXAM_PROFILES_KEY = "exam.profiles"
+_ROUND_VALUE_RE = re.compile(r"^(\d{4})-(\d{1,2})$")
+_PROFILE_KEYS = {"rounds", "subjects"}
+_SUBJECT_RANGE_KEYS = {"from", "to", "name"}
+SUBJECT_NAME_MAX = 20
+
+
+def _profiles_error(message: str, **detail: Any) -> ValidationAppError:
+    return ValidationAppError(f"exam.profiles: {message}", detail={"key": EXAM_PROFILES_KEY, **detail})
+
+
+def _validate_exam_profiles(value: Any) -> None:
+    """형식 · `rounds` 키 = 실재 날짜 `YYYY-MM-DD`·값 = `YYYY-N`(회차 ≥ 1) · `subjects` 키 ∈
+    {필기, 실기} · 구간 `1 ≤ from ≤ to` · 같은 구분 안 겹침 금지 · `name` 1~20자 — 위반 422."""
+    from services import doc_identity  # 순수 모듈(표준 라이브러리만)
+
+    if not isinstance(value, dict):
+        raise _profiles_error("최상위는 객체여야 합니다")
+    for cert, profile in value.items():
+        if doc_identity.normalize_cert(cert) != cert:
+            raise _profiles_error(
+                "종목 이름은 공백·'|' 없는 1~40자여야 합니다", cert=cert
+            )
+        if not isinstance(profile, dict):
+            raise _profiles_error("종목 값은 객체여야 합니다", cert=cert)
+        unknown = sorted(set(profile.keys()) - _PROFILE_KEYS)
+        if unknown:
+            raise _profiles_error(f"알 수 없는 키가 있습니다: {unknown}", cert=cert, unknown_keys=unknown)
+
+        rounds = profile.get("rounds", {})
+        if not isinstance(rounds, dict):
+            raise _profiles_error("rounds는 객체여야 합니다", cert=cert)
+        for date, rnd in rounds.items():
+            if not doc_identity.valid_date(date):
+                raise _profiles_error("rounds의 키는 YYYY-MM-DD 날짜여야 합니다", cert=cert, date=date)
+            m = _ROUND_VALUE_RE.match(rnd) if isinstance(rnd, str) else None
+            if m is None or not doc_identity.valid_year(int(m.group(1))) or int(m.group(2)) < 1:
+                raise _profiles_error(
+                    "rounds의 값은 'YYYY-N'(회차 1 이상) 형식이어야 합니다", cert=cert, date=date, value=rnd
+                )
+
+        subjects = profile.get("subjects", {})
+        if not isinstance(subjects, dict):
+            raise _profiles_error("subjects는 객체여야 합니다", cert=cert)
+        for kind, ranges in subjects.items():
+            if kind not in doc_identity.EXAM_KINDS:
+                raise _profiles_error("subjects의 키는 '필기' 또는 '실기'여야 합니다", cert=cert, kind=kind)
+            if not isinstance(ranges, list):
+                raise _profiles_error("과목 구간은 배열이어야 합니다", cert=cert, kind=kind)
+            spans = []
+            for entry in ranges:
+                if not isinstance(entry, dict) or set(entry.keys()) != _SUBJECT_RANGE_KEYS:
+                    raise _profiles_error(
+                        "과목 구간은 {from, to, name} 객체여야 합니다", cert=cert, kind=kind
+                    )
+                lo, hi, name = entry["from"], entry["to"], entry["name"]
+                if not (doc_identity.valid_positive(lo) and doc_identity.valid_positive(hi) and lo <= hi):
+                    raise _profiles_error(
+                        "과목 구간은 1 ≤ from ≤ to 정수여야 합니다", cert=cert, kind=kind, range=entry
+                    )
+                if not isinstance(name, str) or not (1 <= len(name.strip()) <= SUBJECT_NAME_MAX):
+                    raise _profiles_error(
+                        f"과목 이름은 1~{SUBJECT_NAME_MAX}자여야 합니다", cert=cert, kind=kind, range=entry
+                    )
+                spans.append((lo, hi))
+            spans.sort()
+            for (_, prev_hi), (cur_lo, _) in zip(spans, spans[1:]):
+                if cur_lo <= prev_hi:
+                    raise _profiles_error("같은 구분 안의 과목 구간이 겹칩니다", cert=cert, kind=kind)
+
+
 # 키별 검증 훅 — 이 키에 한해 서버 검증(다른 settings 키 계약(§4.10)에는 영향 0).
 _KEY_VALIDATORS: Dict[str, Callable[[Any], None]] = {
     "ui.theme_custom": _validate_theme_custom,
+    EXAM_PROFILES_KEY: _validate_exam_profiles,
 }
 
 
@@ -286,3 +364,63 @@ def update_settings(db: Session, updates: Dict[str, Any]) -> Dict[str, Any]:
             row.value = encoded
     db.commit()
     return get_all_settings(db)
+
+
+# --- exam.profiles 조회·병합 헬퍼 (S63 — 반입 시험 정보·기출 일괄 정리가 공유) ---
+
+def get_exam_profiles(db: Session) -> Dict[str, Any]:
+    """`exam.profiles` 현재 값(사본). 저장값이 객체가 아니면(손상) 빈 표로 본다."""
+    value = get_setting(db, EXAM_PROFILES_KEY, {})
+    if not isinstance(value, dict):
+        return {}
+    return json.loads(json.dumps(value, ensure_ascii=False))  # 깊은 사본 — 호출부 변형 격리
+
+
+def merge_exam_profiles(db: Session, patch: Dict[str, Any], *, commit: bool = False) -> Dict[str, Any]:
+    """`exam.profiles`에 patch를 병합해 저장하고 병합 결과를 반환한다.
+
+    병합 규칙: 종목 단위로 합치고, `rounds`는 날짜 키 단위 덮어쓰기, `subjects`는 구분(필기·실기)
+    단위로 **배열 통째 교체**(구간 겹침 검증이 배열 단위라 부분 병합을 하지 않는다). 병합 결과
+    전체를 `_validate_exam_profiles`로 검증(위반 422 — 저장 0).
+
+    **기본 `commit=False` = 커밋하지 않는 변형** — 호출자 트랜잭션에 합류한다(행 추가·갱신만 ·
+    `applied_exam_service._set_root_pointer` 전례). `commit=True`면 여기서 커밋한다."""
+    if not isinstance(patch, dict):
+        raise _profiles_error("병합 값은 객체여야 합니다")
+    merged = get_exam_profiles(db)
+    for cert, profile_patch in patch.items():
+        if not isinstance(profile_patch, dict):
+            raise _profiles_error("종목 값은 객체여야 합니다", cert=cert)
+        current = merged.get(cert)
+        if not isinstance(current, dict):
+            current = {}
+        rounds_patch = profile_patch.get("rounds")
+        if rounds_patch is not None:
+            if not isinstance(rounds_patch, dict):
+                raise _profiles_error("rounds는 객체여야 합니다", cert=cert)
+            rounds = dict(current.get("rounds") or {})
+            rounds.update(rounds_patch)
+            current["rounds"] = rounds
+        subjects_patch = profile_patch.get("subjects")
+        if subjects_patch is not None:
+            if not isinstance(subjects_patch, dict):
+                raise _profiles_error("subjects는 객체여야 합니다", cert=cert)
+            subjects = dict(current.get("subjects") or {})
+            subjects.update(subjects_patch)
+            current["subjects"] = subjects
+        for key, val in profile_patch.items():
+            if key not in ("rounds", "subjects"):
+                current[key] = val  # 알 수 없는 키 — 아래 검증이 422로 거부한다
+        merged[cert] = current
+    _validate_exam_profiles(merged)
+    row = db.get(models.Setting, EXAM_PROFILES_KEY)
+    encoded = json.dumps(merged, ensure_ascii=False)
+    if row is None:
+        db.add(models.Setting(key=EXAM_PROFILES_KEY, value=encoded))
+    else:
+        row.value = encoded
+    if commit:
+        db.commit()
+    else:
+        db.flush()
+    return merged

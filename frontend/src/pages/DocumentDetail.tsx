@@ -13,7 +13,7 @@ import {
   useUpdateDocument,
 } from '../api/documents'
 import { useCategoryTree } from '../api/categories'
-import type { DocumentDetail, DocumentStyle, DocumentType, RelationType } from '../api/types'
+import type { DocumentDetail, DocumentStyle, DocumentType, ImportedRelationType, RelationType } from '../api/types'
 import MarkdownView from '../components/MarkdownView'
 import InlineRichText from '../components/markdown/InlineRichText'
 import TagChip from '../components/TagChip'
@@ -32,6 +32,7 @@ import { useDocStyle } from '../hooks/useDocStyle'
 import { MARKDOWN_SCALE_CLASS } from '../utils/docStyle'
 import { ApiError } from '../api/client'
 import { pickEmbeddedBy, pickManualRelations } from '../utils/relations'
+import { formatExamRef } from '../utils/examRef'
 import { choiceMarker, formatAnswer } from '../utils/answerFormat'
 import { writeClipboardText } from '../utils/clipboardWrite'
 
@@ -46,10 +47,11 @@ const TYPE_LABEL: Record<DocumentType, string> = {
   flashcard: '플래시카드',
 }
 
-const RELATION_LABEL: Record<RelationType, string> = {
+const RELATION_LABEL: Record<RelationType | ImportedRelationType, string> = {
   explains: '설명',
   related: '관련',
   prerequisite: '선행 개념',
+  reissue_of: '재출제', // stage-63 — 표시 맵만(수동 생성 선택지 RelationType 무변)
 }
 
 function isConceptType(type: DocumentType): boolean {
@@ -257,6 +259,9 @@ export default function DocumentDetailPage() {
       </div>
 
       <h1 className="mb-3 text-xl font-semibold text-primary">{doc.title}</h1>
+      {formatExamRef(doc.exam_ref) && (
+        <p className="-mt-2 mb-3 text-xs text-muted">시험: {formatExamRef(doc.exam_ref)}</p>
+      )}
 
       {editing && (
         <DocEditor mode="edit" documentId={doc.id} onClose={() => setEditing(false)} />
@@ -464,7 +469,7 @@ export default function DocumentDetailPage() {
                   title={rel.title}
                 >
                   <span className="mr-1.5 rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
-                    {RELATION_LABEL[rel.relation as RelationType] ?? rel.relation}
+                    {RELATION_LABEL[rel.relation as RelationType | ImportedRelationType] ?? rel.relation}
                   </span>
                   <span className="mr-1 text-xs text-muted">{rel.doc_no}</span>
                   {rel.title}

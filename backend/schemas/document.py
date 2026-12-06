@@ -170,6 +170,9 @@ class DocumentDetail(BaseModel):
     style: Optional[Dict[str, str]] = None
     source_id: Optional[int]
     source_detail: Optional[str]
+    # 시험 식별(stage-63 — FB-47 · 설계 §4.36 ①). 읽기 전용 — 응답에만 가산(요청 스키마·목록·
+    # 검색·quiz/session·resolve-embeds에는 없다).
+    exam_ref: Optional[str] = None
     is_active: bool
     forked_from: Optional[int] = None
     created_at: dt.datetime

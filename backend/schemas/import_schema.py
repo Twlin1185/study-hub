@@ -9,7 +9,7 @@ Pydantic 모델로 강제하지 않고 raw dict 리스트로 받아 서비스에
 """
 from __future__ import annotations
 
-from typing import List, Optional, Union
+from typing import List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
@@ -55,6 +55,19 @@ class SuggestRelationResult(BaseModel):
     found: bool
 
 
+class DupCandidate(BaseModel):
+    """S63(설계 §4.36 ⑥·⑦) — 중복·재출제·유사 후보 1건(항목당 최대 3 · 우선순위 → 점수 내림차순).
+    `score` = 글자 5-gram 자카드(소수 둘째 자리) · `exact` = 지문(指紋) 일치."""
+
+    id: int
+    doc_no: str
+    title: str
+    exam_ref: Optional[str] = None
+    kind: Literal["duplicate", "reissue", "similar"]
+    exact: bool = False
+    score: float = 0.0
+
+
 class PreviewItem(BaseModel):
     index: int
     title: str
@@ -76,6 +89,14 @@ class PreviewItem(BaseModel):
     choices: Optional[List[str]] = None
     answer: Optional[str] = None
     explanation: Optional[str] = None
+    # S63(설계 §4.36 ⑦ — 순수 가산 · 전부 기본값). warnings 가산 값 5종(표시만 — 기본 반입
+    # 제외 아님): 'exam_unidentified' | 'exam_malformed' | 'exam_ref_mismatch' |
+    # 'title_rule_miss' | 'title_is_content'.
+    exam_ref: Optional[str] = None
+    exam_inferred: bool = False
+    title_original: Optional[str] = None  # 조립으로 제목이 바뀐 경우의 원 제목
+    dup_stage: Optional[int] = None  # 1 식별 일치 · 2 지문 일치 · 3 유사(status ok)
+    dup_candidates: List[DupCandidate] = Field(default_factory=list)
 
 
 class PreviewSource(BaseModel):
@@ -90,6 +111,37 @@ class PreviewSummary(BaseModel):
     error: int
     # S15(설계 §4.17 ⑤) — 경고가 1개 이상인 항목 수(순수 추가, 기본 0).
     warning: int = 0
+    # S63(설계 §4.36 ⑦) — 3단계 유사 · 재출제 후보 보유 · 시험 정보 없음 항목 수(순수 가산).
+    similar: int = 0
+    reissue: int = 0
+    exam_unidentified: int = 0
+
+
+class ExamContext(BaseModel):
+    """S63(설계 §4.36 ④·⑦ · 지시서 §2 F) — 미리보기 봉투의 시험 정보.
+
+    `cert`·`year`·`round`·`kind` = 지금 적용된 값(적용 전 `cert`는 첫 기출 항목의 분류 제안
+    첫 마디를 **제안**으로만 싣는다 — 저장 0). `needs` = 기출 항목 중 하나라도 비어 있는 칸
+    (번호 제외) · `dates` = 기출 항목 날짜(중복 제거·정렬) · `remembered` = 이번 적용에서 회차
+    표에 저장했는지."""
+
+    cert: Optional[str] = None
+    year: Optional[int] = None
+    round: Optional[int] = None
+    kind: Optional[str] = None
+    needs: List[str] = Field(default_factory=list)
+    dates: List[str] = Field(default_factory=list)
+    remembered: bool = False
+
+
+class ExamContextRequest(BaseModel):
+    """`POST /api/import/preview/{preview_id}/exam-context` 요청(S63 — 지시서 §2 F)."""
+
+    cert: Optional[str] = Field(default=None, min_length=1, max_length=40)
+    year: Optional[int] = Field(default=None, ge=1990, le=2099)
+    round: Optional[int] = Field(default=None, ge=1)
+    kind: Optional[Literal["필기", "실기"]] = None
+    remember_round: bool = True
 
 
 class PreviewResponse(BaseModel):
@@ -103,6 +155,8 @@ class PreviewResponse(BaseModel):
     # S56(F63, 설계 §4.34 ②) — `POST /api/import/preview`(사용자 JSON 업로드)만 채운다
     # (json_upload run id). 조회·병합 응답은 null.
     run_id: Optional[int] = None
+    # S63(설계 §4.36 ⑦) — 기출 항목이 없으면 null.
+    exam_context: Optional[ExamContext] = None
 
 
 class PreviewMergeRequest(BaseModel):
@@ -136,6 +190,9 @@ class ImportDecision(BaseModel):
     approve_relations: List[int] = Field(default_factory=list)
     # B3(설계 §4.3 추기) — 검토 단계 편집분(제목·본문·정답·해설). 기본 None(미편집).
     override: Optional[ItemOverride] = None
+    # S63(설계 §4.36 ⑦) — 재출제로 연결할 기존 문서 id([새로 추가]일 때만 유효 ·
+    # document_relations(새 문서 → 기존 문서, 'reissue_of', created_by 'import')).
+    approve_reissue: List[int] = Field(default_factory=list)
 
 
 class CommitRequest(BaseModel):
@@ -162,3 +219,5 @@ class CommitResult(BaseModel):
     # S13(F40-①): 만료된 preview를 디스크 보존본으로 복구한 뒤 커밋했음을 알린다
     # (중복 판정이 최초와 달라졌을 수 있다는 소표기용 — 설계 §4.3)
     recovered: bool = False
+    # S63(설계 §4.36 ⑦) — 이번 커밋에서 새로 만든 재출제 관계 수.
+    reissue_linked: int = 0

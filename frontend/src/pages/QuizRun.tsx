@@ -15,7 +15,7 @@ import { useSettings } from '../api/settings'
 import { useDocStyle } from '../hooks/useDocStyle'
 import { MARKDOWN_SCALE_CLASS } from '../utils/docStyle'
 import ReportErrorButton from '../components/ReportErrorButton'
-import { pickManualRelations } from '../utils/relations'
+import { pickConceptRelations } from '../utils/relations'
 import { CIRCLED_DIGITS, formatAnswer } from '../utils/answerFormat'
 import type { QuizQuestion, WrongReason } from '../api/types'
 import { Button, PageContainer } from '../components/ui'
@@ -65,7 +65,7 @@ const RELATION_LABEL: Record<string, string> = {
 function RelatedConceptLinks({ documentId }: { documentId: number }) {
   const navigate = useNavigate()
   const docQuery = useDocument(documentId)
-  const relations = pickManualRelations(docQuery.data?.relations ?? [])
+  const relations = pickConceptRelations(docQuery.data?.relations ?? [])
   if (relations.length === 0) return null
 
   return (

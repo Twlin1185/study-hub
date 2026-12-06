@@ -137,12 +137,17 @@ def test_warnings_are_inherited_from_source_pieces(db):
         source_bytes=None,
         preserve=True,
     )
-    assert p2.items[0].warnings == []
+    # S63(FB-47) — 식별 없는 기출의 'exam_unidentified'는 매 판정 새로 붙는 표시용 경고다
+    # (승계 대상 아님) — 이 테스트는 승계 경고만 본다.
+    def _inherited(item):
+        return [w for w in item.warnings if w != "exam_unidentified"]
+
+    assert _inherited(p2.items[0]) == []
 
     merged = import_service.merge_previews(db, [p1.preview_id, p2.preview_id])
 
     assert "no_category" in merged.items[0].warnings
-    assert merged.items[1].warnings == []
+    assert _inherited(merged.items[1]) == []
 
 
 def test_missing_preview_id_raises_404_with_detail(db):

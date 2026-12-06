@@ -35,7 +35,10 @@ from schemas.document import DOCUMENT_TYPES
 from schemas.import_schema import (
     CommitRequest,
     CommitResult,
+    DupCandidate,
     DuplicateOf,
+    ExamContext,
+    ExamContextRequest,
     ImportEnvelope,
     NewDocumentRef,
     PreviewItem,
@@ -45,7 +48,15 @@ from schemas.import_schema import (
     SuggestCategoryResult,
     SuggestRelationResult,
 )
-from services import embed_service, import_run_service, preview_store, source_match, tag_rule_service
+from services import (
+    doc_identity,
+    embed_service,
+    import_run_service,
+    preview_store,
+    settings_service,
+    source_match,
+    tag_rule_service,
+)
 from services.document_service import _generate_doc_no
 from services.tag_service import get_or_create_tag
 
@@ -444,6 +455,11 @@ def _validate_item(raw: object, *, strict: bool = False) -> Tuple[Optional[dict]
         errors.append("'suggest_relations'는 문자열 배열이어야 합니다")
         suggest_relations = []
 
+    # S63(지시서 §2 C) — 선택 필드 `exam`·`topic`·`ask` 관대 파싱. 형식이 어긋나도 항목을
+    # 오류로 만들지 않는다(그 칸만 버리고 항목 경고 `exam_malformed` — errors에 담지 않는다).
+    exam_fields, exam_malformed = _parse_exam_field(raw.get("exam"))
+    identity_warnings = ["exam_malformed"] if exam_malformed else []
+
     if errors:
         return None, errors
 
@@ -473,27 +489,453 @@ def _validate_item(raw: object, *, strict: bool = False) -> Tuple[Optional[dict]
         # B4-S7/S1 — 'category_malformed'|'no_category'(내부 전달용, DB 미저장 —
         # create_preview가 PreviewItem.warnings로 옮긴다).
         "_category_warnings": category_warnings,
+        # S63(지시서 §2 C) — 시험 식별 조각(유효 칸만 · 정규화) · 확인 문제 제목 재료.
+        # 조각 병합(merge_previews)이 그대로 다시 이어 붙여도 재검증을 통과하는 형태다.
+        "exam": exam_fields,
+        "topic": doc_identity.clean_label(raw.get("topic")),
+        "ask": doc_identity.clean_label(raw.get("ask")),
+        "_identity_warnings": identity_warnings,
     }
     return normalized, []
+
+
+_EXAM_FIELD_CHECKS = {
+    "year": doc_identity.valid_year,
+    "round": doc_identity.valid_positive,
+    "date": doc_identity.valid_date,
+    "kind": doc_identity.valid_kind,
+    "number": doc_identity.valid_positive,
+}
+
+
+def _parse_exam_field(value: object) -> Tuple[dict, bool]:
+    """S63(지시서 §2 C) — 반입 항목 `exam` 관대 파싱 → (유효 칸 dict, 형식 위반 여부).
+
+    전 키 선택 · `null`/생략 = 모름. 객체가 아니거나 칸 값의 타입·범위가 어긋나면 그 칸만
+    버리고 위반 표시(항목 오류 아님). 알 수 없는 키는 무시한다."""
+    if value is None:
+        return {}, False
+    if not isinstance(value, dict):
+        return {}, True
+    fields: dict = {}
+    malformed = False
+    cert = value.get("cert")
+    if cert is not None:
+        norm_cert = doc_identity.normalize_cert(cert)
+        if norm_cert is None:
+            malformed = True
+        else:
+            fields["cert"] = norm_cert
+    for key, check in _EXAM_FIELD_CHECKS.items():
+        raw_value = value.get(key)
+        if raw_value is None:
+            continue
+        if check(raw_value):
+            fields[key] = raw_value
+        else:
+            malformed = True
+    return fields, malformed
 
 
 # ---------------------------------------------------------------------------
 # preview
 # ---------------------------------------------------------------------------
-def _existing_hash_map(db: Session) -> Dict[str, Tuple[int, str, str]]:
-    rows = db.execute(
+# S63(지시서 §2 E) — 미리보기가 다시 계산하는 식별·제목 경고(사이드카·병합 승계 대상 아님 —
+# 매 판정마다 현재 문맥으로 새로 붙는다). `exam_malformed`는 JSON에서 결정되는 값이라 승계해도 무해.
+_RECOMPUTED_WARNINGS = frozenset(
+    {"exam_unidentified", "exam_ref_mismatch", "title_rule_miss", "title_is_content"}
+)
+_DUP_CANDIDATES_MAX = 3
+_CONTEXT_KEYS = ("cert", "year", "round", "kind")
+
+
+class _ExistingIndex:
+    """S63(지시서 §2 E · B-4 ⓒ) — 활성 문서의 판정 재료를 **미리보기 1회에 1번만** 계산한다.
+
+    - `by_ref`: exam_ref → 행 번호 목록(id 오름차순)
+    - `by_fp`: 지문(指紋) → 행 번호 목록
+    - `legacy`: 종전 제목+본문 해시 → 첫 행(지문 판정 불가 항목의 2단계 폴백)
+    - `postings`: 문제 타입 행의 5-gram → 행 번호 목록(역색인 — 자카드를 겹치는 행만 계산)"""
+
+    def __init__(self, rows: List[dict]) -> None:
+        self.rows = rows
+        self.by_ref: Dict[str, List[int]] = {}
+        self.by_fp: Dict[str, List[int]] = {}
+        self.legacy: Dict[str, int] = {}
+        self.postings: Dict[str, List[int]] = {}
+        for i, row in enumerate(rows):
+            if row["exam_ref"]:
+                self.by_ref.setdefault(row["exam_ref"], []).append(i)
+            if row["fp"]:
+                self.by_fp.setdefault(row["fp"], []).append(i)
+            self.legacy.setdefault(row["legacy"], i)
+            for gram in row["sh"]:
+                self.postings.setdefault(gram, []).append(i)
+
+    def overlaps(self, sh: frozenset) -> Dict[int, float]:
+        """항목 5-gram 집합과 겹치는 문제 타입 행의 자카드(겹침 0인 행은 키 없음 = 0.0)."""
+        if not sh:
+            return {}
+        counts: Dict[int, int] = {}
+        for gram in sh:
+            for i in self.postings.get(gram, ()):
+                counts[i] = counts.get(i, 0) + 1
+        size = len(sh)
+        return {
+            i: c / (size + len(self.rows[i]["sh"]) - c) for i, c in counts.items()
+        }
+
+
+def _decode_choices(raw: Optional[str]) -> Optional[List[str]]:
+    if not raw:
+        return None
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if isinstance(value, list) else None
+
+
+def _existing_index(db: Session) -> _ExistingIndex:
+    """활성 문서(`is_active = 1`) 전수의 식별·지문·5-gram·레거시 해시(제목 미사용 판정의 재료)."""
+    result = db.execute(
         select(
             models.Document.id,
             models.Document.doc_no,
             models.Document.title,
+            models.Document.type,
             models.Document.content,
-        ).where(models.Document.is_active == 1)
+            models.Document.choices,
+            models.Document.exam_ref,
+        )
+        .where(models.Document.is_active == 1)
+        .order_by(models.Document.id)
     ).all()
-    mapping: Dict[str, Tuple[int, str, str]] = {}
-    for row in rows:
-        h = _normalize_hash(row.title, row.content)
-        mapping.setdefault(h, (row.id, row.doc_no, row.title))
-    return mapping
+    rows: List[dict] = []
+    for row in result:
+        choices = _decode_choices(row.choices)
+        is_question = row.type in QUESTION_TYPES
+        rows.append(
+            {
+                "id": row.id,
+                "doc_no": row.doc_no,
+                "title": row.title,
+                "type": row.type,
+                "exam_ref": row.exam_ref,
+                "fp": doc_identity.fingerprint(row.content, choices),
+                "legacy": _normalize_hash(row.title, row.content),
+                "sh": (
+                    doc_identity.shingles(doc_identity.similarity_text(row.content, choices))
+                    if is_question
+                    else frozenset()
+                ),
+            }
+        )
+    return _ExistingIndex(rows)
+
+
+def _resolve_identity(norm: dict, context: dict, profiles: dict) -> dict:
+    """S63(지시서 §2 C) — 항목 1건의 시험 식별 해석 + 제목 결정.
+
+    기출 식별 해석 순서: ① 항목 `exam` 칸 ② 빈 칸 = `infer_exam(제목, source_detail)`
+    (`exam_inferred`) ③ 빈 칸 = 미리보기 시험 정보(종목·연도·회차·구분 — 번호 제외) ④ 회차가 비고
+    날짜가 있으면 설정의 회차 표(연도가 비면 표 값·날짜의 연도로) ⑤ 전부 차면 `exam_ref` 확정 →
+    제목 = `build_past_title`, 아니면 `exam_ref = None` + `exam_unidentified`(제목 그대로).
+    확인 문제 = `build_check_title(topic, ask)` 또는 들어온 제목 + `title_rule_miss`.
+    그 밖 타입 = 들어온 제목. 제목이 바뀌면 원 제목을 `title_original`로 남긴다.
+
+    반환 키: title · title_original · exam_ref · exam_inferred · fields(해석된 칸) ·
+    round_open(①② 뒤에도 회차가 비었는지 — 회차 기억 판정용) · warnings."""
+    doc_type = norm["type"]
+    incoming = norm["title"]
+    title = incoming
+    warnings: List[str] = []
+    exam_ref: Optional[str] = None
+    exam_inferred = False
+    fields: dict = {}
+    round_open = False
+
+    if doc_type == "past_question":
+        fields = dict(norm.get("exam") or {})
+        for key, value in doc_identity.infer_exam(incoming, norm.get("source_detail")).items():
+            if key not in fields:
+                fields[key] = value
+                exam_inferred = True
+        round_open = "round" not in fields
+        for key in _CONTEXT_KEYS:
+            if key not in fields and context.get(key) is not None:
+                fields[key] = context[key]
+        date = fields.get("date")
+        cert = fields.get("cert")
+        if "round" not in fields and date and cert:
+            profile = profiles.get(cert) if isinstance(profiles, dict) else None
+            rounds = profile.get("rounds") if isinstance(profile, dict) else None
+            mapped = rounds.get(date) if isinstance(rounds, dict) else None
+            if isinstance(mapped, str) and "-" in mapped:
+                year_text, _, round_text = mapped.partition("-")
+                if year_text.isdigit() and round_text.isdigit():
+                    fields["round"] = int(round_text)
+                    fields.setdefault("year", int(year_text))
+        if "year" not in fields and date:
+            fields["year"] = int(date[:4])
+        try:
+            exam_ref = doc_identity.format_exam_ref(
+                fields.get("cert"),
+                fields.get("year"),
+                fields.get("round"),
+                fields.get("kind"),
+                fields.get("number"),
+            )
+        except ValueError:
+            exam_ref = None
+        if exam_ref is not None:
+            profile = profiles.get(fields["cert"]) if isinstance(profiles, dict) else None
+            subject = doc_identity.subject_for(profile, fields["kind"], fields["number"])
+            title = doc_identity.build_past_title(exam_ref, subject)
+        else:
+            warnings.append("exam_unidentified")
+    elif doc_type == "question":
+        check_title = doc_identity.build_check_title(norm.get("topic"), norm.get("ask"))
+        if check_title:
+            title = check_title
+        else:
+            warnings.append("title_rule_miss")
+
+    if doc_type in QUESTION_TYPES:
+        norm_title = doc_identity.normalize_text(title)
+        norm_content = doc_identity.normalize_text(norm.get("content"))
+        if len(norm_title) >= 10 and norm_content.startswith(norm_title):
+            warnings.append("title_is_content")
+
+    return {
+        "title": title,
+        "title_original": incoming if title != incoming else None,
+        "exam_ref": exam_ref,
+        "exam_inferred": exam_inferred,
+        "fields": fields,
+        "round_open": round_open,
+        "warnings": warnings,
+    }
+
+
+def _refs_differ(item_ref: Optional[str], row_ref: Optional[str]) -> bool:
+    """양쪽 다 식별이 있고 서로 다름(= 재출제 관계 — 2단계 중복에서 제외)."""
+    return bool(item_ref) and bool(row_ref) and item_ref != row_ref
+
+
+def _judge_duplicates(norm: dict, resolved: dict, index: _ExistingIndex) -> dict:
+    """S63(지시서 §2 E) — 제목 제외 3단계 판정(비교 대상 = 활성 문서).
+
+    1 식별 일치 → `duplicate_suspect`(자카드 < 0.1 그리고 지문 불일치면 `exam_ref_mismatch`) ·
+    2 지문 일치(양쪽 식별이 서로 다르면 제외 · 지문 판정 불가면 종전 제목+본문 해시 폴백) →
+    `duplicate_suspect` · 재출제(양쪽 식별 확정·서로 다름 · 지문 일치 또는 자카드 ≥ 0.6) → `ok` +
+    후보 `reissue` · 3 유사(문제 타입 · 자카드 ≥ 0.6) → `ok` + 후보 `similar`(표시만).
+    재출제·3단계는 1·2단계에 걸리지 않은 항목만 · 문제 타입끼리만."""
+    rows = index.rows
+    item_ref = resolved["exam_ref"]
+    is_question = norm["type"] in QUESTION_TYPES
+    fp = doc_identity.fingerprint(norm.get("content"), norm.get("choices"))
+    sh = (
+        doc_identity.shingles(doc_identity.similarity_text(norm.get("content"), norm.get("choices")))
+        if is_question
+        else frozenset()
+    )
+    scores = index.overlaps(sh)
+
+    def _exact(i: int) -> bool:
+        return fp is not None and rows[i]["fp"] == fp
+
+    stage: Optional[int] = None
+    dup_row: Optional[int] = None
+    warnings: List[str] = []
+    picked: List[Tuple[int, str, bool, float]] = []  # (행, kind, exact, score)
+
+    if item_ref and item_ref in index.by_ref:
+        stage = 1
+        same = index.by_ref[item_ref]
+        dup_row = same[0]  # id 최소
+        for i in same:
+            picked.append((i, "duplicate", _exact(i), scores.get(i, 0.0)))
+        if scores.get(dup_row, 0.0) < doc_identity.MISMATCH_THRESHOLD and not _exact(dup_row):
+            warnings.append("exam_ref_mismatch")
+    else:
+        if fp is not None:
+            matches = [i for i in index.by_fp.get(fp, ()) if not _refs_differ(item_ref, rows[i]["exam_ref"])]
+            for i in matches:
+                picked.append((i, "duplicate", True, 1.0))
+        else:
+            legacy_row = index.legacy.get(_normalize_hash(resolved["title"], norm.get("content")))
+            matches = (
+                [legacy_row]
+                if legacy_row is not None and not _refs_differ(item_ref, rows[legacy_row]["exam_ref"])
+                else []
+            )
+            for i in matches:
+                picked.append((i, "duplicate", True, 1.0))
+        if matches:
+            stage = 2
+            dup_row = matches[0]
+
+    if stage is None and is_question and item_ref:
+        reissue_rows = set()
+        if fp is not None:
+            for i in index.by_fp.get(fp, ()):
+                if _refs_differ(item_ref, rows[i]["exam_ref"]) and rows[i]["type"] in QUESTION_TYPES:
+                    reissue_rows.add(i)
+        for i, score in scores.items():
+            if score >= doc_identity.SIMILAR_THRESHOLD and _refs_differ(item_ref, rows[i]["exam_ref"]):
+                reissue_rows.add(i)
+        for i in reissue_rows:
+            picked.append((i, "reissue", _exact(i), 1.0 if _exact(i) else scores.get(i, 0.0)))
+
+    if stage is None and not picked and is_question:
+        for i, score in scores.items():
+            if score >= doc_identity.SIMILAR_THRESHOLD and not _refs_differ(item_ref, rows[i]["exam_ref"]):
+                picked.append((i, "similar", _exact(i), score))
+        if picked:
+            stage = 3
+
+    picked.sort(key=lambda p: (-p[3], rows[p[0]]["id"]))
+    trimmed = picked[:_DUP_CANDIDATES_MAX]
+    if dup_row is not None and all(p[0] != dup_row for p in trimmed):
+        # duplicate_of 문서는 후보 목록에 반드시 남긴다(비교 칸과 일치).
+        keep = next(p for p in picked if p[0] == dup_row)
+        trimmed = trimmed[: _DUP_CANDIDATES_MAX - 1] + [keep]
+    candidates = [
+        DupCandidate(
+            id=rows[i]["id"],
+            doc_no=rows[i]["doc_no"],
+            title=rows[i]["title"],
+            exam_ref=rows[i]["exam_ref"],
+            kind=kind,
+            exact=exact,
+            score=round(score, 2),
+        )
+        for i, kind, exact, score in trimmed
+    ]
+    return {
+        "status": "duplicate_suspect" if stage in (1, 2) else "ok",
+        "dup_stage": stage,
+        "dup_row": rows[dup_row] if dup_row is not None else None,
+        "candidates": candidates,
+        "warnings": warnings,
+    }
+
+
+def _judge_item(
+    idx: int,
+    norm: dict,
+    *,
+    gate_warnings: List[str],
+    sc_results: List[SuggestCategoryResult],
+    sr_results: List[SuggestRelationResult],
+    context: dict,
+    profiles: dict,
+    index: _ExistingIndex,
+) -> Tuple[PreviewItem, dict]:
+    """유효 항목 1건 → (PreviewItem, 캐시 항목). 원문 대조 경고(`gate_warnings`)는 받은 그대로
+    두고, 식별·제목·중복 판정과 그 경고만 현재 문맥으로 다시 계산한다(규약 F 재계산 공용)."""
+    resolved = _resolve_identity(norm, context, profiles)
+    judged = _judge_duplicates(norm, resolved, index)
+    item_warnings = list(gate_warnings)
+    for w in [*(norm.get("_identity_warnings") or []), *resolved["warnings"], *judged["warnings"]]:
+        if w not in item_warnings:
+            item_warnings.append(w)
+    dup = judged["dup_row"]
+    item = PreviewItem(
+        index=idx,
+        title=resolved["title"],
+        type=norm["type"],
+        status=judged["status"],
+        duplicate_of=(
+            DuplicateOf(id=dup["id"], doc_no=dup["doc_no"], title=dup["title"]) if dup else None
+        ),
+        suggest_categories=sc_results,
+        suggest_relations=sr_results,
+        errors=[],
+        warnings=item_warnings,
+        # B3(설계 §4.3 추기) — 검토 단계 본문 열람용 정규화 본문(기본 None).
+        content=norm.get("content"),
+        choices=norm.get("choices"),
+        answer=norm.get("answer"),
+        explanation=norm.get("explanation"),
+        exam_ref=resolved["exam_ref"],
+        exam_inferred=resolved["exam_inferred"],
+        title_original=resolved["title_original"],
+        dup_stage=judged["dup_stage"],
+        dup_candidates=judged["candidates"],
+    )
+    citem = {
+        "index": idx,
+        "status": judged["status"],
+        "doc": norm,
+        "duplicate_of": dup["id"] if dup else None,
+        "suggest_categories": [r.model_dump() for r in sc_results],
+        "suggest_relations": [r.model_dump() for r in sr_results],
+        # S63 — 재계산용 원문 대조 경고(최초 판정 유지) · 결정 제목·식별(커밋이 쓴다).
+        "gate_warnings": list(gate_warnings),
+        "title": resolved["title"],
+        "exam_ref": resolved["exam_ref"],
+        "exam_fields": resolved["fields"],
+        "round_open": resolved["round_open"],
+        "dup_candidates": [c.model_dump() for c in judged["candidates"]],
+    }
+    return item, citem
+
+
+def _summarize(items: List[PreviewItem]) -> PreviewSummary:
+    return PreviewSummary(
+        total=len(items),
+        ok=sum(1 for i in items if i.status == "ok"),
+        duplicate_suspect=sum(1 for i in items if i.status == "duplicate_suspect"),
+        error=sum(1 for i in items if i.status == "error"),
+        # S15(설계 §4.17 ⑤) — 경고가 1개 이상인 항목 수(기본 0).
+        warning=sum(1 for i in items if i.warnings),
+        # S63(설계 §4.36 ⑦).
+        similar=sum(1 for i in items if i.dup_stage == 3),
+        reissue=sum(1 for i in items if any(c.kind == "reissue" for c in i.dup_candidates)),
+        exam_unidentified=sum(1 for i in items if "exam_unidentified" in i.warnings),
+    )
+
+
+def _exam_context_view(
+    cache_items: List[dict], context: dict, *, remembered: bool = False
+) -> Optional[ExamContext]:
+    """봉투 `exam_context`(지시서 §2 F) — 기출 항목이 없으면 None. `needs` = 기출 항목 중 하나라도
+    비어 있는 칸(번호 제외) · `dates` = 회차가 항목 자체로 정해지지 않은 기출 항목의 날짜.
+    종목이 비어 있으면 첫 기출 항목의 분류 제안 첫 마디를 `cert`에 **제안**으로 싣는다(저장 0)."""
+    past = [
+        c for c in cache_items
+        if c.get("status") != "error" and c.get("doc", {}).get("type") == "past_question"
+    ]
+    if not past:
+        return None
+    needs: List[str] = []
+    for key in _CONTEXT_KEYS:
+        if any(c.get("exam_ref") is None and key not in (c.get("exam_fields") or {}) for c in past):
+            needs.append(key)
+    dates = sorted(
+        {
+            c["exam_fields"]["date"]
+            for c in past
+            if c.get("round_open") and (c.get("exam_fields") or {}).get("date")
+        }
+    )
+    cert = context.get("cert")
+    if cert is None:
+        suggestions = past[0].get("doc", {}).get("suggest_categories") or []
+        if suggestions:
+            head = _path_names(suggestions[0])
+            cert = doc_identity.normalize_cert(head[0]) if head else None
+    return ExamContext(
+        cert=cert,
+        year=context.get("year"),
+        round=context.get("round"),
+        kind=context.get("kind"),
+        needs=needs,
+        dates=dates,
+        remembered=remembered,
+    )
 
 
 def _purge_expired() -> None:
@@ -630,7 +1072,10 @@ def create_preview(
         matcher = source_match.SourceMatcher(text)
 
     # --- 항목별 검증 + 중복 + 제안 해석 ---
-    existing_hashes = _existing_hash_map(db)
+    # S63 — 판정 재료(식별·지문·5-gram·레거시 해시)는 미리보기 1회에 1번만 계산한다.
+    existing_index = _existing_index(db)
+    profiles = settings_service.get_exam_profiles(db)
+    context: dict = {}  # 시험 정보(규약 F) — 새 미리보기·복구는 비어 있다(회차 표는 자동 적용)
     items: List[PreviewItem] = []
     cache_items: List[dict] = []
 
@@ -655,9 +1100,6 @@ def create_preview(
             continue
 
         assert norm is not None
-        # 중복 감지
-        h = _normalize_hash(norm["title"], norm["content"])
-        dup = existing_hashes.get(h)
 
         # 분류 제안 해석
         sc_results = [
@@ -686,12 +1128,12 @@ def create_preview(
                 )
             )
 
-        status = "duplicate_suspect" if dup else "ok"
         saved_item_warnings = (
             warnings_override.get(idx) if warnings_override is not None else None
         )
         base_warnings = (
-            list(saved_item_warnings)
+            # S63 — 다시 계산하는 식별·제목 경고는 승계하지 않는다(현재 문맥으로 새로 붙는다).
+            [w for w in saved_item_warnings if w not in _RECOMPUTED_WARNINGS]
             if saved_item_warnings is not None
             # 사이드카에 **키가 있으면**(빈 배열 포함) 최초 판정이 정본, **키가 없으면**
             # 최초에 판정되지 않은 항목(당시 error)이므로 지금 판정한다.
@@ -701,46 +1143,22 @@ def create_preview(
         # (gate·warnings_override)와 무관하게 항상 현재 doc 기준으로 얹는다(신뢰 게이트
         # 사이드카가 담당하는 신호가 아니다).
         category_warnings = norm.get("_category_warnings") or []
-        item_warnings = base_warnings + [w for w in category_warnings if w not in base_warnings]
-        items.append(
-            PreviewItem(
-                index=idx,
-                title=norm["title"],
-                type=norm["type"],
-                status=status,
-                duplicate_of=(
-                    DuplicateOf(id=dup[0], doc_no=dup[1], title=dup[2]) if dup else None
-                ),
-                suggest_categories=sc_results,
-                suggest_relations=sr_results,
-                errors=[],
-                warnings=item_warnings,
-                # B3(설계 §4.3 추기) — 검토 단계 본문 열람용 정규화 본문(기본 None).
-                content=norm.get("content"),
-                choices=norm.get("choices"),
-                answer=norm.get("answer"),
-                explanation=norm.get("explanation"),
-            )
+        gate_warnings = base_warnings + [w for w in category_warnings if w not in base_warnings]
+        # S63(지시서 §2 C·E) — 식별·제목 결정 + 제목 제외 3단계 중복 판정.
+        item, citem = _judge_item(
+            idx,
+            norm,
+            gate_warnings=gate_warnings,
+            sc_results=sc_results,
+            sr_results=sr_results,
+            context=context,
+            profiles=profiles,
+            index=existing_index,
         )
-        cache_items.append(
-            {
-                "index": idx,
-                "status": status,
-                "doc": norm,
-                "duplicate_of": dup[0] if dup else None,
-                "suggest_categories": [r.model_dump() for r in sc_results],
-                "suggest_relations": [r.model_dump() for r in sr_results],
-            }
-        )
+        items.append(item)
+        cache_items.append(citem)
 
-    summary = PreviewSummary(
-        total=len(items),
-        ok=sum(1 for i in items if i.status == "ok"),
-        duplicate_suspect=sum(1 for i in items if i.status == "duplicate_suspect"),
-        error=sum(1 for i in items if i.status == "error"),
-        # S15(설계 §4.17 ⑤) — 경고가 1개 이상인 항목 수(기본 0).
-        warning=sum(1 for i in items if i.warnings),
-    )
+    summary = _summarize(items)
 
     preview_id = preview_id or f"imp_{uuid.uuid4().hex[:8]}"
     response = PreviewResponse(
@@ -749,6 +1167,7 @@ def create_preview(
         summary=summary,
         items=items,
         recovered=recovered,
+        exam_context=_exam_context_view(cache_items, context),
     )
     _PREVIEW_CACHE[preview_id] = {
         "created_at": dt.datetime.now(),
@@ -756,6 +1175,7 @@ def create_preview(
         "items": cache_items,
         "response": response,
         "recovered": recovered,
+        "exam_context": context,
     }
 
     saved_path = None
@@ -772,7 +1192,10 @@ def create_preview(
             source_filename=source_filename,
             source_hash=source_hash,
             warnings={
-                item.index: item.warnings for item in items if item.status != "error"
+                # S63 — 다시 계산하는 식별·제목 경고는 사이드카에 남기지 않는다.
+                item.index: [w for w in item.warnings if w not in _RECOMPUTED_WARNINGS]
+                for item in items
+                if item.status != "error"
             },
         )
 
@@ -966,6 +1389,98 @@ def merge_previews(db: Session, preview_ids: List[str]) -> PreviewResponse:
 
 
 # ---------------------------------------------------------------------------
+# 시험 정보 입력 (S63 — 지시서 §2 F · 설계 §4.36 ④)
+# ---------------------------------------------------------------------------
+def apply_exam_context(db: Session, preview_id: str, ctx: ExamContextRequest) -> PreviewResponse:
+    """`POST /api/import/preview/{preview_id}/exam-context` — 미리보기 시험 정보를 캐시 상태에
+    저장하고 식별·제목·중복 판정을 **다시 계산**한 `PreviewResponse`를 돌려준다(같은 preview_id ·
+    항목 index 불변 · 원문 대조 경고는 최초 판정 유지 · 분류·관계 제안 결과도 그대로).
+
+    - 적용 = 칸이 빈 기출 항목에만(항목 `exam`·추정으로 찬 칸은 덮지 않는다 · 번호는 채우지 않음).
+    - `remember_round`이고 회차가 항목 자체로 정해지지 않은 기출 항목의 날짜가 **한 날짜로
+      모이면** `exam.profiles[종목].rounds[날짜] = "{연도}-{회차}"`를 저장한다(여럿이면 미저장).
+    - 404 = 미리보기 없음(복구 1회 시도 뒤) · 409 = 커밋 완료분 · 422 = 값 형식."""
+    cert: Optional[str] = None
+    if ctx.cert is not None:
+        cert = doc_identity.normalize_cert(ctx.cert)
+        if cert is None:
+            raise ValidationAppError(
+                "종목 이름은 공백·'|' 없는 1~40자여야 합니다", detail={"cert": ctx.cert}
+            )
+
+    state = _preview_state_or_404(db, preview_id)
+    context = dict(state.get("exam_context") or {})
+    for key, value in (("cert", cert), ("year", ctx.year), ("round", ctx.round), ("kind", ctx.kind)):
+        if value is not None:
+            context[key] = value
+
+    # --- 회차 기억(설정 표 저장 — 사용자 입력분만) ---
+    remembered = False
+    if ctx.remember_round and context.get("round") is not None:
+        open_items = [
+            c for c in state["items"]
+            if c.get("status") != "error"
+            and c.get("doc", {}).get("type") == "past_question"
+            and c.get("round_open")
+            and (c.get("exam_fields") or {}).get("date")
+        ]
+        dates = {c["exam_fields"]["date"] for c in open_items}
+        target_cert = context.get("cert")
+        if target_cert is None:
+            item_certs = {(c.get("exam_fields") or {}).get("cert") for c in open_items}
+            if len(item_certs) == 1:
+                target_cert = next(iter(item_certs))
+        if len(dates) == 1 and target_cert:
+            date = next(iter(dates))
+            year = context.get("year") or int(date[:4])
+            settings_service.merge_exam_profiles(
+                db,
+                {target_cert: {"rounds": {date: f"{year}-{context['round']}"}}},
+                commit=True,
+            )
+            remembered = True
+
+    # --- 재계산(같은 index · 원문 대조 경고·제안 결과 유지) ---
+    existing_index = _existing_index(db)
+    profiles = settings_service.get_exam_profiles(db)
+    old_response: PreviewResponse = state["response"]
+    old_items = {item.index: item for item in old_response.items}
+    items: List[PreviewItem] = []
+    cache_items: List[dict] = []
+    for citem in state["items"]:
+        idx = citem["index"]
+        if citem.get("status") == "error" or "doc" not in citem:
+            items.append(old_items[idx])
+            cache_items.append(citem)
+            continue
+        item, new_citem = _judge_item(
+            idx,
+            citem["doc"],
+            gate_warnings=list(citem.get("gate_warnings") or []),
+            sc_results=[SuggestCategoryResult(**r) for r in citem.get("suggest_categories", [])],
+            sr_results=[SuggestRelationResult(**r) for r in citem.get("suggest_relations", [])],
+            context=context,
+            profiles=profiles,
+            index=existing_index,
+        )
+        items.append(item)
+        cache_items.append(new_citem)
+
+    response = PreviewResponse(
+        preview_id=old_response.preview_id,
+        source=old_response.source,
+        summary=_summarize(items),
+        items=items,
+        recovered=old_response.recovered,
+        exam_context=_exam_context_view(cache_items, context, remembered=remembered),
+    )
+    state["items"] = cache_items
+    state["response"] = response
+    state["exam_context"] = context
+    return response
+
+
+# ---------------------------------------------------------------------------
 # commit
 # ---------------------------------------------------------------------------
 def _create_document(db: Session, doc: dict, source_id: Optional[int]) -> models.Document:
@@ -984,6 +1499,8 @@ def _create_document(db: Session, doc: dict, source_id: Optional[int]) -> models
         difficulty=doc["difficulty"],
         source_id=source_id,
         source_detail=doc["source_detail"],
+        # S63(지시서 §2 G) — 시험 식별(past_question만 · 확정일 때만 — 그 밖은 NULL).
+        exam_ref=doc.get("exam_ref") if doc["type"] == "past_question" else None,
     )
     db.add(document)
     db.flush()  # doc_no 채번이 다음 항목에 보이도록 + id 확보
@@ -1026,6 +1543,11 @@ def _merge_document(
 
     if source_id is not None and target.source_id is None:
         target.source_id = source_id
+
+    # S63(지시서 §2 G) — 대상 식별이 비어 있고 항목 식별이 확정이면 채운다(대상 제목·본문 불변 ·
+    # 식별은 past_question에만 둔다).
+    if target.exam_ref is None and doc.get("exam_ref") and target.type == "past_question":
+        target.exam_ref = doc["exam_ref"]
 
 
 def _apply_categories(
@@ -1097,6 +1619,35 @@ def _create_relation(db: Session, concept_doc_id: int, target_doc_id: int) -> bo
     return True
 
 
+REISSUE_RELATION = "reissue_of"
+
+
+def _create_reissue_relation(db: Session, new_id: int, existing_id: int) -> bool:
+    """S63(지시서 §2 G) — 재출제 관계: from = 새 문서, to = 먼저 있던 문서, relation =
+    'reissue_of', created_by = 'import'. 의미는 대칭(조회는 양방향). 이미 있으면(어느 방향이든)
+    무시 · 없는 문서 id는 조용히 무시(`_create_relation` 전례) · 같은 트랜잭션(flush만)."""
+    if new_id == existing_id:
+        return False
+    if db.get(models.Document, existing_id) is None:
+        return False
+    for from_id, to_id in ((new_id, existing_id), (existing_id, new_id)):
+        if db.get(
+            models.DocumentRelation,
+            {"from_document_id": from_id, "to_document_id": to_id, "relation": REISSUE_RELATION},
+        ) is not None:
+            return False
+    db.add(
+        models.DocumentRelation(
+            from_document_id=new_id,
+            to_document_id=existing_id,
+            relation=REISSUE_RELATION,
+            created_by="import",
+        )
+    )
+    db.flush()  # 같은 결정 안 중복 id가 다시 들어와도 위 조회가 잡는다
+    return True
+
+
 def commit_import(db: Session, req: CommitRequest) -> CommitResult:
     _purge_expired()
     # 재커밋 차단은 **모든 경로 앞**에 둔다 — 캐시 미스 분기 안에만 두면, 그 사이의
@@ -1127,6 +1678,7 @@ def commit_import(db: Session, req: CommitRequest) -> CommitResult:
     new_docs: List[NewDocumentRef] = []
     categories_created: List[str] = []
     relations_created = 0
+    reissue_linked = 0
     # S56(F63) — 반입 건 요약용(생성 + 병합 대상 문서 id · 오류 항목 수). 응답 계약 무변.
     touched_doc_ids: List[int] = []
     errored = 0
@@ -1166,9 +1718,12 @@ def commit_import(db: Session, req: CommitRequest) -> CommitResult:
             # 다시 조회할 때 편집 전 상태가 보이게). merge에서는 `_merge_document`가
             # content/answer/explanation을 애초에 쓰지 않으므로(본문 불변 — 위 주석) title
             # 덮어쓰기도 영향이 없다(merge는 target.title을 바꾸지 않는다).
-            doc = citem["doc"]
+            # S63(지시서 §2 G) — 결정 제목(조립 제목)·식별을 사본에 싣는다. override.title이
+            # 있으면 아래에서 그 값이 이긴다(식별은 제목과 독립이라 그대로 저장된다).
+            doc = dict(citem["doc"])
+            doc["title"] = citem.get("title") or doc["title"]
+            doc["exam_ref"] = citem.get("exam_ref")
             if decision.override is not None:
-                doc = dict(doc)
                 override = decision.override
                 if override.title is not None:
                     if not override.title.strip():
@@ -1237,6 +1792,11 @@ def commit_import(db: Session, req: CommitRequest) -> CommitResult:
             for rel_doc_id in decision.approve_relations:
                 if _create_relation(db, rel_doc_id, target_id):
                     relations_created += 1
+            # S63(지시서 §2 G) — 재출제 연결은 [새로 추가]일 때만(병합·건너뛰기 = 0).
+            if decision.action == "new":
+                for existing_id in decision.approve_reissue:
+                    if _create_reissue_relation(db, target_id, existing_id):
+                        reissue_linked += 1
 
             # 트리거 1: 반입 커밋 시 — 새로 생성·병합된 문서를 태그 자동 분류 규칙으로 스캔
             # (설계 §4.9, 계획서 §11). commit_import 트랜잭션 안에서 함께 처리한다.
@@ -1250,6 +1810,7 @@ def commit_import(db: Session, req: CommitRequest) -> CommitResult:
             categories_created=sorted(set(categories_created)),
             relations_created=relations_created,
             recovered=was_recovered,
+            reissue_linked=reissue_linked,
         )
         # S56(F63, 설계 §4.34 ③) — 반입 건 `committed` 전이는 **이 트랜잭션 안**(같은 세션 ·
         # flush만 — 아래 commit 1회에 포함 · 커밋 실패 시 run도 미갱신, 불변 규칙 2 관례).

@@ -26,7 +26,7 @@ import type { EntryMode, SplitContext } from './NewImportPanel'
 import PreviewStep from './PreviewStep'
 import ResultStep from './ResultStep'
 import RunList, { RunSummaryLine } from './RunList'
-import { buildInitialDecisions, errMsg } from './importShared'
+import { buildInitialDecisions, errMsg, mergeDecisions } from './importShared'
 import type { ItemDecisionState, WizardStep } from './importShared'
 
 // 반입 화면(설계 §5.9 [S56]) — 첫 화면 = 반입 건 목록(서버 정본) + [새 반입] 접힘/펼침. 미리보기 ②·결과 ③는
@@ -378,6 +378,16 @@ export default function ImportPage() {
       ? { runId: null, resumeSplitId: splitIdParam, initialSource: null, commonPath: null }
       : null)
 
+  // stage-63(규약 L) — 시험 정보 적용 응답으로 미리보기를 교체한다. 진행 중 결정은 index 기준 유지.
+  function handleExamContextApplied(data: ImportPreviewResponse) {
+    if (preview) {
+      setDecisions((prev) => mergeDecisions(preview.items, prev, data.items))
+    } else {
+      setDecisions(buildInitialDecisions(data.items))
+    }
+    setPreview(data)
+  }
+
   function updateDecision(index: number, patch: Partial<ItemDecisionState>) {
     setDecisions((prev) => ({
       ...prev,
@@ -414,6 +424,10 @@ export default function ImportPage() {
       }
       // stage-42(B3, §4.3) — 편집한 항목만 override를 실어 보낸다.
       if (state.override) decision.override = state.override
+      // stage-63(api §4.36 ⑦) — 재출제 연결은 [새로 추가]일 때만(병합 선택 시 서버는 무시하지만 보내지 않는다).
+      if (state.action === 'new' && (state.approveReissue ?? []).length > 0) {
+        decision.approve_reissue = state.approveReissue
+      }
       return decision
     })
 
@@ -579,6 +593,7 @@ export default function ImportPage() {
             decisions={decisions}
             onUpdateDecision={updateDecision}
             onSkipAll={skipAll}
+            onPreviewReplaced={handleExamContextApplied}
             onBack={backToSelect}
             onCommit={handleCommit}
             committing={commitMutation.isPending}

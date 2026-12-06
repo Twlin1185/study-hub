@@ -182,7 +182,12 @@ export default function RegenerateJobPanel({ doc }: RegenerateJobPanelProps) {
       )}
 
       <div className="flex flex-col gap-3">
-        <CompareField label="제목" oldValue={doc.title} newValue={draft.title} />
+        {/* stage-63(규약 I) — 문제 타입은 [교체]해도 제목을 바꾸지 않는다(서버) — 초안 제목 비교는 숨기고 1줄 고지. */}
+        {doc.type === 'question' || doc.type === 'past_question' ? (
+          <p className="text-xs text-muted">제목은 바뀌지 않습니다.</p>
+        ) : (
+          <CompareField label="제목" oldValue={doc.title} newValue={draft.title} />
+        )}
         <CompareField label="지문" oldValue={doc.content} newValue={draft.content} markdown />
         <CompareField
           label="보기"

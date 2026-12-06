@@ -77,6 +77,10 @@ class Document(Base):
     explanation_extra: Mapped[str | None] = mapped_column(Text)
     source_id: Mapped[int | None] = mapped_column(ForeignKey("sources.id"))
     source_detail: Mapped[str | None] = mapped_column(Text)
+    # 시험 식별(stage-63 — FB-47 · R51). `종목|연도-회차|구분|번호` · past_question만 ·
+    # NULL = 없음 · PATCH 미노출(쓰기 = 반입 커밋 새로 추가·병합(NULL만) · 기출 일괄 정리 3곳).
+    # 비유일 인덱스 ix_documents_exam_ref(Alembic s63 — 이름 일치).
+    exam_ref: Mapped[str | None] = mapped_column(Text, index=True)
     is_active: Mapped[int] = mapped_column(Integer, default=1)
     forked_from: Mapped[int | None] = mapped_column(ForeignKey("documents.id"))
     created_at: Mapped[dt.datetime] = mapped_column(
