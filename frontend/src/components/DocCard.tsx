@@ -19,9 +19,21 @@ interface DocCardProps {
   // S51(FB-25) — 탐색 다중 선택. 체크박스는 상시 노출(선택 모드 토글 없음) · shiftKey로 범위 선택.
   selected?: boolean
   onToggleSelect?: (documentId: number, shiftKey: boolean) => void
+  // S64(FB-50) — 카드 ⋯ 메뉴 [삭제]. 없으면 항목을 렌더하지 않는다. 뮤테이션은 부모 소유.
+  onRequestDelete?: (doc: DocumentListItem) => void
+  deleteDisabled?: boolean
+  deleting?: boolean
 }
 
-export default function DocCard({ doc, onRequestLink, selected, onToggleSelect }: DocCardProps) {
+export default function DocCard({
+  doc,
+  onRequestLink,
+  selected,
+  onToggleSelect,
+  onRequestDelete,
+  deleteDisabled,
+  deleting,
+}: DocCardProps) {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const triggerRef = useRef<HTMLElement>(null)
@@ -35,7 +47,8 @@ export default function DocCard({ doc, onRequestLink, selected, onToggleSelect }
     <div
       className={`group relative flex flex-col gap-2 rounded-lg border bg-surface p-3 shadow-sm transition-shadow hover:shadow-md ${
         selected ? 'border-accent' : 'border-border'
-      }`}
+      } ${deleting ? 'opacity-60' : ''}`}
+      aria-busy={deleting ? true : undefined}
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData('application/x-document-id', String(doc.id))
@@ -102,6 +115,20 @@ export default function DocCard({ doc, onRequestLink, selected, onToggleSelect }
                   >
                     분류에 연결
                   </button>
+                  {onRequestDelete && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={deleteDisabled}
+                      className="block w-full px-3 py-1.5 text-left text-sm text-wrong hover:bg-bg disabled:opacity-50"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onRequestDelete(doc)
+                      }}
+                    >
+                      삭제
+                    </button>
+                  )}
                 </div>
               </>
             )}

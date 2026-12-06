@@ -9,7 +9,13 @@ import {
   useMoveCategory,
   useUpdateCategory,
 } from '../api/categories'
-import { useBulkDocuments, useDocuments, useLinkDocument } from '../api/documents'
+import {
+  useBulkDocuments,
+  useDeleteDocument,
+  useDocuments,
+  useLinkDocument,
+  useRestoreDocument,
+} from '../api/documents'
 import { useTags } from '../api/tags'
 import { useSuggestions } from '../api/suggestions'
 import type { DocumentBulkResult, DocumentType } from '../api/types'
@@ -22,6 +28,8 @@ import DocEditor from '../components/DocEditor'
 import DeleteCategoryModal from '../components/DeleteCategoryModal'
 import ConfirmDialog from '../components/ConfirmDialog'
 import BulkSelectionBar from '../components/BulkSelectionBar'
+import ExploreDeleteNotice from '../components/ExploreDeleteNotice'
+import type { ExploreDeleteNoticeState } from '../components/ExploreDeleteNotice'
 import { Button, Icon, Select, Skeleton } from '../components/ui'
 import { ApiError } from '../api/client'
 import { collectDescendantIds, findCategory } from '../utils/tree'
@@ -121,6 +129,10 @@ export default function ExplorePage() {
   const deleteCategory = useDeleteCategory()
   const linkDocument = useLinkDocument()
   const bulkDocuments = useBulkDocuments()
+  const deleteDocument = useDeleteDocument()
+  const restoreDocument = useRestoreDocument()
+  // S64(FB-50) — 카드 [삭제] 알림 띠 상태(최신 1건). 필터 초기화 effect는 건드리지 않는다.
+  const [deleteNotice, setDeleteNotice] = useState<ExploreDeleteNoticeState | null>(null)
 
   const treeNodes = useMemo(() => treeQuery.data ?? [], [treeQuery.data])
   const selectedNode = selectedCategoryId != null ? findCategory(treeNodes, selectedCategoryId) : null
@@ -206,6 +218,47 @@ export default function ExplorePage() {
 
   function errMsg(e: unknown, fallback: string) {
     return e instanceof ApiError ? e.message : fallback
+  }
+
+  function requestDeleteDoc(doc: { id: number; title: string }) {
+    deleteDocument.mutate(doc.id, {
+      onSuccess: () => {
+        setSelectedDocIds((prev) => {
+          if (!prev.has(doc.id)) return prev
+          const next = new Set(prev)
+          next.delete(doc.id)
+          return next
+        })
+        setAnchorId((prev) => (prev === doc.id ? null : prev))
+        setDeleteNotice({ kind: 'deleted', docId: doc.id, title: doc.title })
+      },
+      onError: (e) =>
+        setDeleteNotice({
+          kind: 'delete-error',
+          docId: doc.id,
+          title: doc.title,
+          message: errMsg(e, '삭제에 실패했습니다.'),
+        }),
+    })
+  }
+
+  function undoDeleteDoc() {
+    const target = deleteNotice
+    if (!target || target.kind !== 'deleted') return
+    // 결과 띠는 **그 "삭제됨" 띠가 아직 떠 있을 때만** 바꾼다 — 그 사이 다른 문서를 지웠거나(새 띠) 닫았으면
+    // 늦게 끝난 되돌리기가 덮어쓰지 않는다(검토 경미 1 · 문서는 어느 쪽이든 서버 결과대로).
+    const replaceIfCurrent = (next: ExploreDeleteNoticeState) =>
+      setDeleteNotice((prev) => (prev?.kind === 'deleted' && prev.docId === target.docId ? next : prev))
+    restoreDocument.mutate(target.docId, {
+      onSuccess: () => replaceIfCurrent({ kind: 'restored', docId: target.docId, title: target.title }),
+      onError: (e) =>
+        replaceIfCurrent({
+          kind: 'restore-error',
+          docId: target.docId,
+          title: target.title,
+          message: errMsg(e, '복원에 실패했습니다.'),
+        }),
+    })
   }
 
   return (
@@ -400,10 +453,21 @@ export default function ExplorePage() {
               selected={selectedDocIds.has(doc.id)}
               onToggleSelect={toggleDocSelect}
               onRequestLink={(documentId) => setModal({ kind: 'link-document', documentId })}
+              onRequestDelete={requestDeleteDoc}
+              // 되돌리는 중에도 막는다 — 늦게 끝난 되돌리기 결과가 새 삭제 띠를 덮어쓰지 않게.
+              deleteDisabled={deleteDocument.isPending || restoreDocument.isPending}
+              deleting={deleteDocument.isPending && deleteDocument.variables === doc.id}
             />
           ))}
         </div>
       </section>
+
+      <ExploreDeleteNotice
+        notice={deleteNotice}
+        restoring={restoreDocument.isPending}
+        onUndo={undoDeleteDoc}
+        onClose={() => setDeleteNotice(null)}
+      />
 
       {/* 모달 */}
       {modal.kind === 'add-category' && (
