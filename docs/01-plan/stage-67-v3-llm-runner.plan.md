@@ -1,7 +1,7 @@
 # Stage 67 — V3-03 LLM 호출 단일화: 엔진 디스패치·폴백 루프 10묶음 → 1곳 · 실행기 `llm_runner.py` 이동 · 진단 ping 인자 통일 (v2.0.x · 사소)
 
-> 상태: **착수 전** · 편성 2026-12-07 · 번호 67 · 선행 = V3-P1(stage-65·66 — **충족** · v2.07.4 발행) · 진행 중 stage 0 · **사용자 확정 대기 0**(세부 규약 §2는 위임 판정 = 권고안 확정 · 이견 시 해당 규약만 변경) · **사용자 확인 항목 0**(실 CLI 호출 1회는 메인 세션 몫 — 이 PC에 CLI가 없거나 미로그인이면 그때만 사용자 항목으로 전환 · §5).
-> **버전 영향: 사소**(CHANGELOG 머리 규약 ③ — "버그픽스·다듬기·문서·운영 정비"): 동작 무변 리팩토링. 새 기능 표면 0 · DDL 0 · API 0 · 응답 스키마 0 · settings 키 0 · 기능 퇴역 0 · 프론트 0 · 사용자 대면 변경 0. **의도된 동작 변경은 1건뿐** — 진단 ping의 CLI 인자에 도구 제한 3종이 붙는다(FB-40ⓑ · R49 ① 강화 · §2 H). → 산출 버전 = 규약 ② PP+1 = **v2.07.5 예정**("선점 없음" — 완료 순서로 확정). 마스터 §14 M 행 · §5 F 행 **추가 없음**(사소) · R 신설 0(관련 = 마스터 §15 **R49** · `v3.plan.md` §8 **V-R4**).
+> 상태: **완료 (발행 대기 — v2.07.5)** · 구현·검토 2026-12-07 · DoD 1~7 충족 · Opus 검토 **통과**(치명 0 · 중요 0 · 경미 1 — 이 stage에서 고치지 않고 FB-54ⓑ 등재) · 머지 PR #136~#139 + 문서 PR · 경위 = §7 · 편성 2026-12-07 · 번호 67 · 선행 = V3-P1(stage-65·66 — **충족** · v2.07.4 발행) · 진행 중 stage 0 · **사용자 확정 대기 0**(세부 규약 §2는 위임 판정 = 권고안 확정 · 이견 시 해당 규약만 변경) · **사용자 확인 항목 0**(실 CLI 호출 1회는 메인 세션 몫 — 이 PC에 CLI가 없거나 미로그인이면 그때만 사용자 항목으로 전환 · §5).
+> **버전 영향: 사소**(CHANGELOG 머리 규약 ③ — "버그픽스·다듬기·문서·운영 정비"): 동작 무변 리팩토링. 새 기능 표면 0 · DDL 0 · API 0 · 응답 스키마 0 · settings 키 0 · 기능 퇴역 0 · 프론트 0 · 사용자 대면 변경 0. **의도된 동작 변경은 1건뿐** — 진단 ping의 CLI 인자에 도구 제한 3종이 붙는다(FB-40ⓑ · R49 ① 강화 · §2 H). → 산출 버전 = 규약 ② PP+1 = **v2.07.5(발행 대기)**("선점 없음" — 완료 순서로 확정 2026-12-07). 마스터 §14 M 행 · §5 F 행 **추가 없음**(사소) · R 신설 0(관련 = 마스터 §15 **R49** · `v3.plan.md` §8 **V-R4**).
 > 생성 경위: `backlog.md` §1 **V3-P2**(정본 `v3.plan.md` §4 P2 **V3-03** 79~88행 — 게이트 **G2**의 첫 조각 · 마감 아님) + 흡수 **FB-40ⓑ**(별지 §13 — 진단 ping 도구 집합) + 동승 **FB-52**(테스트 격리 autouse 누락) · **FB-53**(`httpx` 미고정). V3-P2 행의 나머지(V3-04~07)와 FB-40ⓐⓒⓔⓕ는 이 stage 밖(미편성 그대로).
 > 정본 포인터: 범위·순서 = `v3.plan.md` V3-03 · 원칙 = 같은 문서 §1("성숙한 로직은 옮기되 다시 쓰지 않는다 — 재작성은 잡 러너·LLM 실행기에 한정" · "리팩토링 stage는 동작 무변을 테스트로 증명") · CLI 인자 규약 = 마스터 §15 R49 ①("CLI 호출부를 추가·변경할 때마다 인자 조립 함수 1곳과 그 테스트를 거친다") · 패치 지점 = `v3.plan.md` §8 V-R4(재수출 단계 유지 → V3-07 일괄 이전) · **설계 3분할 무변 · DDL 0 · API 0**(설계 `.api.md`에 CLI 인자·진단 ping 인자 기술 없음 — Grep `--tools|max-turns` 0건) · 불변 규칙 9·10 · D10/R40(신규 의존 0 — `httpx`는 이미 설치된 전이 의존의 명시).
 
@@ -157,34 +157,34 @@ PR 분할 기본값 = **4개**: PR-A(`V-0`) · PR-B(`B-1`~`B-4` — 커밋은 �
 
 소유 파일: `backend/services/convert_service.py` · `backend/services/llm_runner.py`(신설) · `backend/services/claude_cli_adapter.py`(인자 조립 3개 추가만 — 기존 함수 수정 0) · `backend/services/llm_engine_service.py`(`_check_claude_cli_login`의 인자 1곳만) · `backend/requirements.txt`(1줄 + 주석). 그 밖 `backend/services/**` · `routers/**` · `models` · `schemas` · `alembic/**` 변경 0.
 
-- [ ] B-0 착수 실측(코드 0 · 결과를 §7에): ① 전체 테스트 기준선(`scripts/run-tests.ps1 -Full` — 919 passed 예상 · 다르면 그 수가 기준선) ② `convert_service.py`에서 `_run_claude_cli_streaming\(`·`_run_api_streaming\(`·`_run_codex_streaming\(` Grep — 정의 3 + 호출 **10·10·10**인지(§1 전수 표와 대조 · 다르면 멈추고 보고) ③ `backend/` 전체(테스트 제외)에서 `_find_claude_executable`·`_run_claude_cli_streaming_body`·`ClaudeCliError`·`_claude_cli_args`·`_register_job_proc`를 `convert_service` **밖**에서 쓰는 곳(라우터·타 서비스) Grep — 있으면 재수출 목록(§2 D)에 추가 ④ §1 "보존해야 할 패치 지점" 표를 `backend/tests/` Grep으로 재확인(`setattr\(\s*(cs|convert_service)` 여러 줄 형태 포함) ⑤ `record_engine_result(engine, success=True)` 줄 수(9 예상) ⑥ `python-embed\python.exe -m pip show httpx`의 Version·License·Requires.
-- [ ] B-1 `_dispatch_engine_call` · `_run_llm_with_fallback` 추가(§2 B·C — `_handle_engine_failure` 정의 바로 아래) → `_do_regenerate`(#4)의 루프(`:2748~2777`)를 `text_result = _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))`로 교체. `_set_phase("preparing")`·`"parsing"` 무변. → 전체 테스트 게이트.
-- [ ] B-2 #6 `_run_text_prompt`(이름·시그니처·`preparing` 유지 · docstring의 "V3-03 전 과도 형태" 문구만 현행에 맞게) · #7 `_do_applied_exam_job` · #8 `_do_improve_proposal_job` 교체 → 게이트.
-- [ ] B-3 #10 `_do_split_analyze_job` · #5 `_do_answer_key_job`(엔진별 지역 함수 — 분기 본문 이동) · #9 `_regression_run_case`(`fallback=False` · 바깥 `try/except`·`engine` 지역 변수·`_tmp_for_case` 무변) 교체 → 게이트.
-- [ ] B-4 #1 `_do_convert`(`suffix` 결합 위치 무변) · #2+#3 `_do_fetch`(`file_mode` 분기를 지역 함수 1개로) 교체 → 게이트. 이 시점 Grep: `convert_service.py`의 실행기 호출 = 각 1곳(`_dispatch_engine_call` 안) · `record_engine_result(engine, success=True)` = 1줄.
-- [ ] B-5 실행기 이동(§2 D·E·G): ① `claude_cli_adapter`에 도구 제한 상수 + `stream_args` 추가(`ping_args`는 B-6) ② `llm_runner.py` 신설 — `ClaudeCliError` · `RunHooks` · `find_claude_executable` · `run_claude_cli`(+ 내부 body) · `run_api` · `run_codex`(본문은 §2 D의 5종 치환만) ③ `convert_service.py` — 원 정의 삭제 → `_job_run_hooks` + 얇은 어댑터 3개 + 재수출(`ClaudeCliError` · `_claude_cli_args` · B-0 ③에서 필요로 판명된 것) ④ `llm_runner.py`에 `convert_service` 문자열이 import 문으로 0건인지 확인 → 게이트(`test_security_guards.py` 기존 2건 · `test_job_center.py`의 취소·프로세스 종료 계열이 무수정 통과하는지 따로 확인).
-- [ ] B-6 `claude_cli_adapter.ping_args` 추가 → `llm_engine_service._check_claude_cli_login`의 인자 리스트 교체(§2 H — 그 함수의 다른 줄 변경 0) → 게이트.
-- [ ] B-7 FB-53: `backend/requirements.txt`에 `httpx==<B-0 ⑥ 실측>` + 주석(§2 K) → 조건 ⓐ~ⓒ 확인. (`V-0` 커밋에 포함.)
+- [x] B-0 착수 실측(코드 0 · 결과를 §7에): ① 전체 테스트 기준선(`scripts/run-tests.ps1 -Full` — 919 passed 예상 · 다르면 그 수가 기준선) ② `convert_service.py`에서 `_run_claude_cli_streaming\(`·`_run_api_streaming\(`·`_run_codex_streaming\(` Grep — 정의 3 + 호출 **10·10·10**인지(§1 전수 표와 대조 · 다르면 멈추고 보고) ③ `backend/` 전체(테스트 제외)에서 `_find_claude_executable`·`_run_claude_cli_streaming_body`·`ClaudeCliError`·`_claude_cli_args`·`_register_job_proc`를 `convert_service` **밖**에서 쓰는 곳(라우터·타 서비스) Grep — 있으면 재수출 목록(§2 D)에 추가 ④ §1 "보존해야 할 패치 지점" 표를 `backend/tests/` Grep으로 재확인(`setattr\(\s*(cs|convert_service)` 여러 줄 형태 포함) ⑤ `record_engine_result(engine, success=True)` 줄 수(9 예상) ⑥ `python-embed\python.exe -m pip show httpx`의 Version·License·Requires.
+- [x] B-1 `_dispatch_engine_call` · `_run_llm_with_fallback` 추가(§2 B·C — `_handle_engine_failure` 정의 바로 아래) → `_do_regenerate`(#4)의 루프(`:2748~2777`)를 `text_result = _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))`로 교체. `_set_phase("preparing")`·`"parsing"` 무변. → 전체 테스트 게이트.
+- [x] B-2 #6 `_run_text_prompt`(이름·시그니처·`preparing` 유지 · docstring의 "V3-03 전 과도 형태" 문구만 현행에 맞게) · #7 `_do_applied_exam_job` · #8 `_do_improve_proposal_job` 교체 → 게이트.
+- [x] B-3 #10 `_do_split_analyze_job` · #5 `_do_answer_key_job`(엔진별 지역 함수 — 분기 본문 이동) · #9 `_regression_run_case`(`fallback=False` · 바깥 `try/except`·`engine` 지역 변수·`_tmp_for_case` 무변) 교체 → 게이트.
+- [x] B-4 #1 `_do_convert`(`suffix` 결합 위치 무변) · #2+#3 `_do_fetch`(`file_mode` 분기를 지역 함수 1개로) 교체 → 게이트. 이 시점 Grep: `convert_service.py`의 실행기 호출 = 각 1곳(`_dispatch_engine_call` 안) · `record_engine_result(engine, success=True)` = 1줄.
+- [x] B-5 실행기 이동(§2 D·E·G): ① `claude_cli_adapter`에 도구 제한 상수 + `stream_args` 추가(`ping_args`는 B-6) ② `llm_runner.py` 신설 — `ClaudeCliError` · `RunHooks` · `find_claude_executable` · `run_claude_cli`(+ 내부 body) · `run_api` · `run_codex`(본문은 §2 D의 5종 치환만) ③ `convert_service.py` — 원 정의 삭제 → `_job_run_hooks` + 얇은 어댑터 3개 + 재수출(`ClaudeCliError` · `_claude_cli_args` · B-0 ③에서 필요로 판명된 것) ④ `llm_runner.py`에 `convert_service` 문자열이 import 문으로 0건인지 확인 → 게이트(`test_security_guards.py` 기존 2건 · `test_job_center.py`의 취소·프로세스 종료 계열이 무수정 통과하는지 따로 확인).
+- [x] B-6 `claude_cli_adapter.ping_args` 추가 → `llm_engine_service._check_claude_cli_login`의 인자 리스트 교체(§2 H — 그 함수의 다른 줄 변경 0) → 게이트.
+- [x] B-7 FB-53: `backend/requirements.txt`에 `httpx==<B-0 ⑥ 실측>` + 주석(§2 K) → 조건 ⓐ~ⓒ 확인. (`V-0` 커밋에 포함.)
 
 ### 묶음 V — 검증(메인 세션 · 테스트 작성은 backend-dev)
 
 소유 파일: `backend/tests/test_llm_dispatch.py`(신설) · `backend/tests/conftest.py`(`dirs` 3줄) · `backend/tests/test_security_guards.py`(끝에 **추가만**). **기존 테스트 함수의 수정·삭제·skip 표시 0**.
 
-- [ ] V-0 특성 테스트 `test_llm_dispatch.py`(§2 I) — **B-1 이전에** 작성해 현행 코드에서 전건 통과 확인 → 통과 수 기록(= 추가분 계수 N1). 덮지 못한 조합 목록을 §7에.
-- [ ] V-1 FB-52: `conftest.py` `dirs`에 3상수(§2 J · import 줄에 `split_service`·`upload_service` 추가) → 전체 테스트 실행 전후 실 `import/split/`·`sources/images/` 파일 수 무변 확인.
-- [ ] V-2 커밋별 게이트 기록: `V-0`·`B-1`~`B-6` 각각 뒤 `scripts/run-tests.ps1 -Full` 결과(= 919 + 추가분 · 실패 0)와 `test_llm_dispatch.py` diff 0(작성 뒤 무수정)을 §7 표로.
-- [ ] V-3 ping 테스트 4건(§2 H ⓐ~ⓓ)을 `B-6`과 같은 커밋에 추가(= 추가분 N2).
-- [ ] V-4 `scripts/invariant-scan.ps1` PASS(신규 위반 0 — 기준선 갱신 금지).
-- [ ] V-5 Grep 판정(§5 DoD 1·2의 5개 패턴)을 실행해 수치를 §7에.
-- [ ] V-6 CI: PR-A~D 각각 `backend`·`frontend` 2잡 통과(프론트는 무변이라 통과만 확인 · dist 재빌드 불요 — `frontend/**` 변경 0).
-- [ ] V-7 실 CLI 호출(§2 L ⓐⓑ) — `B-5` 머지 전 ⓐ 1회 · `B-6` 머지 전 ⓑ 1회. 결과(반환 길이 · `(logged_in, error_kind)` · 소요 시간) · 잔존 프로세스 0 확인을 §7에. 선택: 새 ping 인자를 `--output-format stream-json --verbose`로 1회 수동 실행해 `init.tools == ["Read"]` · MCP 0을 확인하면 R49 추기에 실측으로 적는다.
+- [x] V-0 특성 테스트 `test_llm_dispatch.py`(§2 I) — **B-1 이전에** 작성해 현행 코드에서 전건 통과 확인 → 통과 수 기록(= 추가분 계수 N1). 덮지 못한 조합 목록을 §7에.
+- [x] V-1 FB-52: `conftest.py` `dirs`에 3상수(§2 J · import 줄에 `split_service`·`upload_service` 추가) → 전체 테스트 실행 전후 실 `import/split/`·`sources/images/` 파일 수 무변 확인.
+- [x] V-2 커밋별 게이트 기록: `V-0`·`B-1`~`B-6` 각각 뒤 `scripts/run-tests.ps1 -Full` 결과(= 919 + 추가분 · 실패 0)와 `test_llm_dispatch.py` diff 0(작성 뒤 무수정)을 §7 표로.
+- [x] V-3 ping 테스트 4건(§2 H ⓐ~ⓓ)을 `B-6`과 같은 커밋에 추가(= 추가분 N2).
+- [x] V-4 `scripts/invariant-scan.ps1` PASS(신규 위반 0 — 기준선 갱신 금지).
+- [x] V-5 Grep 판정(§5 DoD 1·2의 5개 패턴)을 실행해 수치를 §7에.
+- [x] V-6 CI: PR-A~D 각각 `backend`·`frontend` 2잡 통과(프론트는 무변이라 통과만 확인 · dist 재빌드 불요 — `frontend/**` 변경 0).
+- [x] V-7 실 CLI 호출(§2 L ⓐⓑ) — `B-5` 머지 전 ⓐ 1회 · `B-6` 머지 전 ⓑ 1회. 결과(반환 길이 · `(logged_in, error_kind)` · 소요 시간) · 잔존 프로세스 0 확인을 §7에. 선택: 새 ping 인자를 `--output-format stream-json --verbose`로 1회 수동 실행해 `init.tools == ["Read"]` · MCP 0을 확인하면 R49 추기에 실측으로 적는다.
 
 ### 묶음 D — 문서
 
-- [ ] D-1 이 문서 체크박스 `[x]` · §7 완료 기록(커밋·PR · B-0 실측 · 게이트 표 · 추가 테스트 수 N1·N2 · Grep 수치 · `convert_service.py`·`llm_runner.py` 줄 수 · `httpx` 버전·라이선스 · 실 CLI 호출 결과 · 미덮음 조합 · 검토 결과).
-- [ ] D-2 `v3.plan.md` — V3-03 절 `← 완료(날짜): stage-67` 1줄(§2 A의 DoD 해석 = "호출부 1곳은 `convert_service._dispatch_engine_call` · `llm_runner` 이전은 V3-05·07" 포함) · §2 G2 행에 "V3-03 조각 완료 — 디스패치 1곳 · 실행기 본체 `llm_runner`" 추기 · §8 V-R4 행에 "실행기 3종 = 얇은 어댑터로 패치 지점 유지" 추기.
-- [ ] D-3 마스터 §15 R49 행 추기 1구(§2 M) — 행 종결 아님.
-- [ ] D-4 설계 3분할 · 매뉴얼 · `frontend/**` **무접촉** 확인(diff 0).
+- [x] D-1 이 문서 체크박스 `[x]` · §7 완료 기록(커밋·PR · B-0 실측 · 게이트 표 · 추가 테스트 수 N1·N2 · Grep 수치 · `convert_service.py`·`llm_runner.py` 줄 수 · `httpx` 버전·라이선스 · 실 CLI 호출 결과 · 미덮음 조합 · 검토 결과).
+- [x] D-2 `v3.plan.md` — V3-03 절 `← 완료(날짜): stage-67` 1줄(§2 A의 DoD 해석 = "호출부 1곳은 `convert_service._dispatch_engine_call` · `llm_runner` 이전은 V3-05·07" 포함) · §2 G2 행에 "V3-03 조각 완료 — 디스패치 1곳 · 실행기 본체 `llm_runner`" 추기 · §8 V-R4 행에 "실행기 3종 = 얇은 어댑터로 패치 지점 유지" 추기.
+- [x] D-3 마스터 §15 R49 행 추기 1구(§2 M) — 행 종결 아님.
+- [x] D-4 설계 3분할 · 매뉴얼 · `frontend/**` **무접촉** 확인(diff 0).
 
 ## 4. 이 단계에서 하지 않는 것 (불변 규칙 9 — 이 절이 우선)
 
@@ -227,4 +227,140 @@ PR 분할 기본값 = **4개**: PR-A(`V-0`) · PR-B(`B-1`~`B-4` — 커밋은 �
 
 ## 7. 완료 기록
 
-(착수 후 추기)
+**완료 2026-12-07** — 구현(backend-dev) · 게이트·실 CLI 호출(메인 세션) · 검토(stage-reviewer · Opus) · 머지까지 같은 날. 사용자 확인 항목 없음. 산출 버전 = **v2.07.5(발행 대기)** — 사용자 대면 변경 0 → release PR(`VERSION` 2.07.5)은 별도(이 문서의 `docs/04-archive/stages/` 이동도 그때).
+
+### 7.1 커밋·PR
+
+전부 CI `backend`·`frontend` 2잡 통과 후 머지 커밋으로 머지(2026-12-07).
+
+| PR | 브랜치 | 커밋 | 내용 | main 머지 |
+|---|---|---|---|---|
+| PR-A #136 | `stage-67-v3-llm-runner` | `13e814c`(편성) · `17c454a`(V-0) | 특성 테스트 220 + FB-52 + FB-53 | `97883c8` |
+| PR-B #137 | `stage-67b-dispatch` | `6613474`(B-1) · `f0a2445`(B-2) · `c74583c`(B-3) · `5e923d4`(B-4) | 디스패치 10묶음 교체 | `4831c5e` |
+| PR-C #138 | `stage-67c-runner` | `5a19f8e`(B-5) | 실행기 본체 이동 | `8c4b310` |
+| PR-D #139 | `stage-67d-ping` | `64b12cf`(B-6 + ping 테스트 4) | 진단 ping 인자 | `d87bef6` |
+| PR-E(문서 PR) | `stage-67e-docs` | 이 문서 커밋 | 완료 절차 | — |
+
+### 7.2 B-0 착수 실측
+
+1. 전체 테스트 기준선 = **919 passed**.
+2. 실행기 호출 = 정의 3 + 호출 10·10·10 — §1 전수 표와 일치.
+3. `convert_service` 밖(라우터·타 서비스)에서 `_find_claude_executable`·`_run_claude_cli_streaming_body`·`ClaudeCliError`·`_claude_cli_args`·`_register_job_proc` 참조 **0건**(`llm_engine_service._find_claude_executable`은 별개의 자체 함수) → 추가 재수출 0 · `_find_claude_executable` 별칭 미존치.
+4. §1 "보존해야 할 패치 지점" 표 일치(테스트 참조 = `test_job_center.py:298` `ClaudeCliError` · `test_security_guards.py:291·302` `_claude_cli_args` 등).
+5. `record_engine_result(engine, success=True)` = 9줄.
+6. `httpx` 0.28.1 · BSD-3-Clause · Requires anyio·certifi·httpcore·idna. **`httpcore`(1.0.9 · BSD-3-Clause · Requires certifi·h11)가 `requirements.txt`에 고정돼 있지 않음을 발견** → §2 K ⓑ대로 추가하지 않고 등재(FB-54ⓐ — §7.11).
+
+### 7.3 게이트 표 (V-2)
+
+전체 테스트 — 메인 세션이 각 커밋을 체크아웃해 재실행. `test_llm_dispatch.py`는 V-0 이후 diff 0(작성 뒤 무수정).
+
+| 커밋 | 결과 |
+|---|---|
+| 기준선 | 919 passed |
+| V-0 `17c454a` | 1139 passed(919 + N1 220) |
+| B-1 `6613474` | 1139 |
+| B-2 `f0a2445` | 1139 |
+| B-3 `c74583c` | 1139 |
+| B-4 `5e923d4` | 1139 |
+| B-5 `5a19f8e` | 1139 |
+| B-6 `64b12cf` | 1143 passed(+ N2 4) |
+
+- **N1 = 220 · N2 = 4 · 최종 1143 passed · 실패 0.**
+- `invariant-scan` PASS(기준선 갱신 0) — V-0·B-4·B-5·B-6 시점 확인(V-4).
+- CI(V-6): PR #136·#137·#138·#139 각각 `backend`·`frontend` 2잡 pass.
+
+### 7.4 특성 테스트 구성 (V-0 · N1 = 220)
+
+- 220건 = 기본 디스패치 66 + 루프 5종 × 27 = 135 + #9 계열 19. 엔진 3종 × 9함수 × 모델 유무.
+- 폴백 전환 3종(claude-cli→claude-api · claude-api→codex-cli · codex-cli→claude-cli) · 8개 루프 전부.
+- §2 I ⓗ에 더해 고정한 것: "폴백 재시도 사이 취소 확정 → 다음 실행기 호출 0" · "#9는 취소 플래그가 있어도 실행기 호출(취소 체크 없음)".
+- §1 전수 표와 다른 현행 동작 = **없음**.
+- 함수별 `_set_phase` 고정값:
+
+| 묶음 | 순서 |
+|---|---|
+| #1 | preparing → llm_running → parsing(`_url` 없는 입력) |
+| #2 | fetching → preparing → llm_running → parsing |
+| #3 | fetching → fetching(이미지 다운로드) → preparing → llm_running → parsing |
+| #4 · #5 · #7 · #8 · #10 | preparing → llm_running → parsing |
+| #6 | preparing → llm_running |
+| #9 | 0회 |
+
+**미덮음 조합**(§2 I — 조용히 생략 금지):
+
+- #1 `_do_convert` · #5 `_do_answer_key_job` · #9 `_regression_run_case`의 pdf·image·docx·xlsx 입력(텍스트 utf8·cp949만 덮음).
+- #2 `_do_fetch` 파일 모드의 PDF 외 입력(text·docx·xlsx·image).
+- #1의 `_url` 다운로드 경로(`downloading` 단계).
+- 파싱 이후 단계(미리보기 생성 · DB 저장 · `_normalize_*`) — `_parse_json_payload` 센티넬 예외로 절단.
+- #9의 정상 JSON 응답 이후 판정.
+- #2 codex 프롬프트는 `codex_adapter.build_text_for_prompt`를 가짜로 대체(추출 텍스트 포함 여부만 단언).
+- **§2 I ⓘ의 codex·API 쪽 tmp 미생성 단언 · cp949 입력 폴백 시 지연 생성** — 검토 경미 1 → FB-54ⓑ(§7.9·§7.11).
+
+### 7.5 Grep 수치 (V-5 · DoD 1·2 — 최종)
+
+| 패턴 | 결과 |
+|---|---|
+| `_run_claude_cli_streaming\(` · `_run_api_streaming\(` · `_run_codex_streaming\(` | `convert_service.py` 각 2건(어댑터 정의 1 + `_dispatch_engine_call` 안 1) · 타 파일 0 |
+| `record_engine_result\(engine, success=True\)` | 1건 |
+| 엔진 예외 `except (…)` | 2건(`_run_llm_with_fallback` · `_regression_run_case`) |
+| `llm_runner\.run_(claude_cli\|api\|codex)\(` | `convert_service.py` 각 1건 |
+| `llm_runner.py`의 `convert_service` import | 0건 |
+| 리터럴 `"--tools"` | `claude_cli_adapter.py` 1건(`TOOL_RESTRICTION_ARGS`) |
+| `convert_service.py`의 `subprocess.Popen(` | 0건 |
+
+### 7.6 줄 수
+
+`convert_service.py` 4,353 → 4,174(B-4) → **3,967**(B-5) · `llm_runner.py` 신설 **280줄**.
+
+### 7.7 FB-52 · FB-53
+
+- **FB-52**: `conftest.py` `dirs`에 3상수(`split_service.SPLIT_DIR` · `convert_service`/`upload_service.SOURCES_IMAGES_DIR` — 뒤 둘은 같은 격리 경로). 전체 테스트 전후 실 `import/split/`·`sources/images/` = 워크트리에 디렉터리 자체가 생기지 않음(0 → 0).
+- **FB-53**: `httpx==0.28.1` + 주석 2줄(`httptools`와 `idna` 사이) · `pip install -r --dry-run` 전부 already satisfied(해석 버전 변화 0) · `pip check` No broken requirements · 라이선스 BSD-3-Clause.
+
+### 7.8 실 CLI 호출 (V-7 · DoD 6)
+
+메인 세션 · 서버 미구동 · 서비스 함수 직접 호출 · 스크래치 스니펫 미커밋 · 리스너 신설 0.
+
+| 시점 | 호출 | 결과 | 소요 | 잔존 프로세스 |
+|---|---|---|---|---|
+| ⓐ B-5 머지 전 | `convert_service._run_claude_cli_streaming("OK 한 단어만 출력하라.", timeout_seconds=120, job_id="s67-smoke", model=None)` | `'OK'`(길이 2) | 2.1초 | 스니펫이 띄운 PID 1개 잔존 0 |
+| ⓑ B-6 머지 전 | `llm_engine_service._check_claude_cli_login()` | `(True, None)` | 2.4초 | PID 1개 잔존 0 |
+
+V-7의 선택 항목(`stream-json --verbose`로 `init.tools == ["Read"]` 확인)은 **미수행** — R49 추기에 그 실측은 적지 않았다.
+
+### 7.9 검토 결과 (stage-reviewer · Opus)
+
+**통과 — DoD 7/7 · 치명 0 · 중요 0 · 경미 1.**
+
+검토자가 한 것:
+- 9함수 분기 본문을 원본과 줄 단위 대조(프롬프트 · blocks · `suffix` · `directives` 동일).
+- `llm_runner.py`를 원본과 대조(§2 D의 5종 치환 외 차이 0).
+- V-0 시점 코드를 따로 풀어 특성 테스트가 교체 전 코드에서 통과함을 직접 확인.
+- 변이 실험: 프롬프트 조립을 루프 앞으로 올리면 특성 테스트 9건 실패(= 회귀 포착).
+- `services.llm_runner` 단독 import 시 `convert_service` 미로드(전이 순환 0).
+- 재수출 동일성: `cs.ClaudeCliError is llm_runner.ClaudeCliError` · `cs._claude_cli_args is claude_cli_adapter.stream_args`.
+
+**경미 1**: 특성 테스트가 "cp949 입력 + codex·API 엔진에서는 재인코딩 tmp를 만들지 않는다"와 "cp949 입력에서 CLI로 폴백할 때 tmp가 그 시점에 지연 생성된다"를 단언하지 않는다 — 변이 실험: `_do_convert`의 조립 맨 앞에서 엔진과 무관하게 `_ensure_cli_recoded_tmp`를 불러도 220건 통과. 현행 운영 코드는 올바르다. V-0 파일 무수정 원칙상 **이 stage에서 고치지 않고 등재**(FB-54ⓑ · 처분 = 사용자).
+
+### 7.10 지시서 대비 편차 (전부 동작 무관)
+
+1. `convert_service.py` typing import에 `Callable` 추가(B-1 — `PromptBuilder`용).
+2. `claude_cli_adapter.py` typing import에 `List` 추가(B-5).
+3. `_check_claude_cli_login`에 함수 안 `from services import claude_cli_adapter` 1줄(B-6 — §2 H가 지정한 방식).
+4. `requirements.txt` 주석 = 2줄.
+5. `conftest.py` 머리 docstring의 "5개" → "8개" 갱신.
+6. PR 5개(구현 4 + 문서 1).
+7. `scripts/run-tests.ps1`의 `-Full`은 "전체 실행"이 아니라 상세 출력 옵션 — 게이트는 인자 없는 기본 실행(전체)으로 수행(§3 B-0 ①·V-2의 `-Full` 표기는 이 뜻으로 읽는다).
+8. 교체 보류 묶음 0.
+
+### 7.11 범위 밖 발견·등재
+
+**FB-54**(별지 §13 · backlog §2 · 미편성 · 사소 · 다음 백엔드 stage(V3-04/05) 동승 후보 · DDL 0):
+- ⓐ `backend/requirements.txt`에 `httpcore`(1.0.9 · BSD-3-Clause · `httpx` 0.28.1의 직접 의존)가 고정돼 있지 않다(`httpx`의 나머지 의존 anyio·certifi·idna와 `httpcore`의 의존 h11은 고정됨 — FB-53과 같은 종류의 위험).
+- ⓑ §7.9 경미 1(특성 테스트의 cp949 tmp 미생성·지연 생성 단언 누락).
+
+### 7.12 완료 절차 이행 · 다음
+
+- CHANGELOG v2.07.5(발행 대기) 1항목 · stage-index 67행 · backlog(FB-52·FB-53 §2 → §4 종결 · V3-P2 비고 · FB-40 ⓑ 완료 · FB-54 등재 · 기준일 줄) · 별지 §13(FB-52·FB-53 `← 완료` · FB-40 `← ⓑ 완료` · FB-54 신규 행) · `v3.plan.md` V3-03·G2·V-R4 추기 · 마스터 §15 R49 추기 1구(+ 헤더 Draft v0.72).
+- 설계 3분할 · 매뉴얼 · `CLAUDE.md` · `VERSION` · `frontend/**` 무접촉.
+- **다음**: backlog V3-P2의 V3-04(프롬프트 파일화) 또는 V3-05(잡 러너 추출) 편성(`/stage-plan`).
