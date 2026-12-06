@@ -301,3 +301,60 @@ def test_claude_cli_args_read_only_and_no_bypass():
 def test_claude_cli_args_model_branch():
     args = convert_service._claude_cli_args("claude.exe", "opus")
     assert args[-2:] == ["--model", "opus"]
+
+
+# ---------------------------------------------------------------------------
+# ⓕ' 진단 ping 인자 (stage-67 B-6 · FB-40 ⓑ · R49 ①) — 실행기와 같은 도구 제한
+# ---------------------------------------------------------------------------
+def test_ping_args_read_only_and_no_bypass():
+    from services import claude_cli_adapter
+
+    args = claude_cli_adapter.ping_args("claude.exe")
+    assert args[0] == "claude.exe"
+    assert args[args.index("--tools") + 1] == "Read"
+    assert args[args.index("--allowedTools") + 1] == "Read"
+    assert "--strict-mcp-config" in args
+    assert "bypassPermissions" not in args
+    assert "--permission-mode" not in args
+    assert "--mcp-config" not in args
+
+
+def test_ping_args_positional_ping_precedes_variadic_tools():
+    from services import claude_cli_adapter
+
+    args = claude_cli_adapter.ping_args("claude.exe")
+    assert args.index("ping") < args.index("--tools")
+
+
+def test_check_claude_cli_login_passes_ping_args_to_subprocess(monkeypatch):
+    from services import claude_cli_adapter, llm_engine_service
+
+    captured: dict = {}
+
+    class _Proc:
+        returncode = 0
+        stdout = '{"is_error": false, "result": "pong"}'
+        stderr = ""
+
+    def _fake_run(args, **kwargs):
+        captured["args"] = args
+        return _Proc()
+
+    monkeypatch.setattr(claude_cli_adapter, "find_executable", lambda: "claude-fake.exe")
+    monkeypatch.setattr(llm_engine_service.subprocess, "run", _fake_run)
+
+    assert llm_engine_service._check_claude_cli_login() == (True, None)
+    assert captured["args"] == claude_cli_adapter.ping_args("claude-fake.exe")
+
+
+def test_stream_and_ping_args_share_tool_restriction_constant():
+    from services import claude_cli_adapter
+
+    restriction = list(claude_cli_adapter.TOOL_RESTRICTION_ARGS)
+
+    def _contains_run(args: list) -> bool:
+        n = len(restriction)
+        return any(args[i : i + n] == restriction for i in range(len(args) - n + 1))
+
+    assert _contains_run(claude_cli_adapter.stream_args("claude.exe", None))
+    assert _contains_run(claude_cli_adapter.ping_args("claude.exe"))
