@@ -42,20 +42,23 @@ def run_alembic(db_file: Path, action: str, revision: str) -> None:
     # 안전 단언 — 실 DB(및 그 WAL/SHM 사이드카)를 가리키면 수집 단계에서 멈춘다.
     assert target != real_db, "Alembic 대상이 실 study.db다 — 중단"
     assert target.parent != real_db.parent, "Alembic 대상이 프로젝트 루트 아래다 — 임시 디렉터리만 허용"
+    # 프로젝트 트리 안(하위 디렉터리 포함) 어디도 허용하지 않는다 — 임시 디렉터리만(검토 경미 1).
+    assert not target.is_relative_to(real_db.parent), "Alembic 대상이 프로젝트 트리 안이다 — 임시 디렉터리만 허용"
 
     cfg = Config()
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     original_url = database.DATABASE_URL
-    database.DATABASE_URL = f"sqlite:///{target.as_posix()}"
+    injected_url = f"sqlite:///{target.as_posix()}"
+    database.DATABASE_URL = injected_url
     try:
-        assert database.DATABASE_URL != original_url
-        assert str(real_db.as_posix()) not in database.DATABASE_URL
         if action == "upgrade":
             command.upgrade(cfg, revision)
         elif action == "downgrade":
             command.downgrade(cfg, revision)
         else:  # pragma: no cover
             raise ValueError(action)
+        # env.py가 실제로 쓴 URL이 주입한 값인지 확인한다(env.py가 바뀌어 주입이 무력해지면 여기서 드러난다).
+        assert cfg.get_main_option("sqlalchemy.url") == injected_url, "Alembic이 주입한 URL을 쓰지 않았다"
     finally:
         database.DATABASE_URL = original_url
 

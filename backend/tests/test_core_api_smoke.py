@@ -31,6 +31,17 @@ QUERY_BUDGET = {
 }
 
 FORBIDDEN_KEYS = {"answer", "explanation", "explanation_extra"}
+FORBIDDEN_PREFIXES = ("answer", "explanation")  # 앞으로 생길 answer_*·explanation_* 필드까지(검토 경미 2)
+SEEDED_SECRETS = ("두 번째가 정답이다",)  # 시드한 해설 원문 — 키 이름과 무관하게 값으로도 확인
+
+
+def _assert_no_answer_leak(payload, where):
+    keys = set(_walk_keys(payload))
+    leaked = {k for k in keys if k in FORBIDDEN_KEYS or k.startswith(FORBIDDEN_PREFIXES)}
+    assert not leaked, f"{where} 응답에 정답·해설 키가 있다: {leaked}"
+    text = json.dumps(payload, ensure_ascii=False)
+    for secret in SEEDED_SECRETS:
+        assert secret not in text, f"{where} 응답에 해설 원문이 실려 있다"
 
 
 def _walk_keys(node):
@@ -138,7 +149,7 @@ def test_core_api_smoke(client, db_session, query_counter):
     assert r.status_code == 200
     session = r.json()
     assert len(session["items"]) == 2
-    assert not (FORBIDDEN_KEYS & set(_walk_keys(session))), "quiz/session 응답에 정답·해설 키가 있다"
+    _assert_no_answer_leak(session, "quiz/session")
 
     r = _call(
         client,
@@ -163,7 +174,7 @@ def test_core_api_smoke(client, db_session, query_counter):
     assert r.status_code == 200
     exam = r.json()
     assert exam["total_count"] == 2
-    assert not (FORBIDDEN_KEYS & set(_walk_keys(exam))), "exam/session 응답에 정답·해설 키가 있다"
+    _assert_no_answer_leak(exam, "exam/session")
 
     r = _call(client, query_counter, "GET", "/api/exam/history")
     assert r.status_code == 200 and r.json() == []
@@ -187,3 +198,21 @@ def test_error_format_follows_design_section_3(client):
     assert r.status_code == 404
     error = r.json()["error"]
     assert set(error) == {"code", "message", "detail"}
+    assert error["code"] == "NOT_FOUND"
+
+
+def test_migrated_db_fixture_has_head_schema_and_pragmas(migrated_db):
+    """공용 픽스처 자가 점검 — Alembic head · FTS 트리거 3개 · WAL · FK(DoD 3 · 검토 경미 3)."""
+    from sqlalchemy import text
+
+    with migrated_db.connect() as conn:
+        assert conn.execute(text("PRAGMA journal_mode")).scalar().lower() == "wal"
+        assert conn.execute(text("PRAGMA foreign_keys")).scalar() == 1
+        triggers = {
+            row[0]
+            for row in conn.execute(
+                text("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'documents_fts_%'")
+            )
+        }
+        assert triggers == {"documents_fts_ai", "documents_fts_ad", "documents_fts_au"}
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
