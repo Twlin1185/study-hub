@@ -7,8 +7,9 @@
 - blocks_version INTEGER NULL — content_blocks.version의 컬럼 사본(서버가 채움).
   전환 판정·지연 마이그레이션 SQL 조회의 단일 기준(blocks_version IS NOT NULL = 전환 문서).
 기존 행 소급 0(전부 NULL로 남는다 = 미전환으로 태어난다). 인덱스 신설 없음(YAGNI).
-SQLite는 컬럼 추가는 일반 ALTER로 가능하나, downgrade(컬럼 제거)는 SQLite가 DROP COLUMN을
-직접 지원하지 않는 버전 호환을 위해 batch_alter_table(recreate)을 쓴다(a1c9f3d8e421 전례).
+upgrade·downgrade 모두 일반 ALTER(ADD COLUMN / 네이티브 DROP COLUMN)다. downgrade를
+batch_alter_table(recreate)로 하면 documents 재생성 과정에서 FTS 트리거 3개가 소실되므로
+네이티브 `op.drop_column`을 쓴다(FB-42 — e8b3c5d1f402·f3a7c9e2b815 전례).
 
 Revision ID: 9b1e0f7c4a2d
 Revises: 630a4c2531e8
@@ -38,7 +39,9 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Downgrade schema."""
-    with op.batch_alter_table('documents', schema=None, recreate='always') as batch_op:
-        batch_op.drop_column('blocks_version')
-        batch_op.drop_column('explanation_blocks')
-        batch_op.drop_column('content_blocks')
+    # 네이티브 DROP COLUMN — 테이블 재생성(batch recreate)을 하지 않으므로 documents의 FTS
+    # 트리거 3개(documents_fts_ai/ad/au)가 보존된다(FB-42 — 재생성 시 트리거가 함께 소실됐다).
+    # 3컬럼은 인덱스·트리거·뷰에서 참조되지 않는다(트리거는 title·content·explanation만 참조).
+    op.drop_column('documents', 'blocks_version')
+    op.drop_column('documents', 'explanation_blocks')
+    op.drop_column('documents', 'content_blocks')

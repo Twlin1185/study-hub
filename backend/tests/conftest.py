@@ -1,5 +1,185 @@
 """테스트 공통 설정 — stage-58 Host 가드: TestClient의 기본 Host(`testserver`)를 허용한다.
-앱(main) import 전에 설정돼야 하므로 모듈 머리에서 1회 실행한다(다른 픽스처 추가 0)."""
+앱(main) import 전에 설정돼야 하므로 모듈 머리에서 1회 실행한다(다른 픽스처 추가 0).
+
+stage-65(V3-01) 공용 픽스처 — 신규 테스트용(기존 파일의 로컬 `db`/`client`는 그대로 — 로컬이 이긴다):
+- `migrated_db`: Alembic head를 적용한 임시 SQLite 파일 엔진(템플릿 1회 생성 → 테스트마다 복사).
+- `db_session` · `client`: 위 엔진 위의 세션 / `get_db`를 오버라이드한 TestClient.
+- `alembic_runner`: 임시 파일 DB에 대고 Alembic upgrade/downgrade(실 `study.db` 무접촉 단언).
+- `query_counter`: `before_cursor_execute` 계수(엔드포인트별 쿼리 수 상한 테스트용).
+- 파일 시스템 격리(autouse): 모듈 전역 디렉터리 상수 5개를 `tmp_path` 아래로(FB-40 ⓓ).
+"""
 import os
 
 os.environ.setdefault("STUDY_HUB_ALLOWED_HOSTS", "testserver")
+
+import shutil  # noqa: E402
+from contextlib import contextmanager  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import pytest  # noqa: E402
+from sqlalchemy import create_engine, event  # noqa: E402
+from sqlalchemy.orm import sessionmaker  # noqa: E402
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+# ---------------------------------------------------------------------------
+# Alembic 임시 파일 DB 구동 (실 study.db 무접촉)
+# ---------------------------------------------------------------------------
+def run_alembic(db_file: Path, action: str, revision: str) -> None:
+    """`db_file`(임시 파일 DB)에 Alembic `upgrade`/`downgrade`를 적용한다.
+
+    env.py는 실행 때마다 `database.DATABASE_URL`을 읽어 ini 값을 덮어쓰므로, 호출 동안만
+    그 모듈 속성을 임시 경로로 바꿨다가 finally에서 반드시 원복한다. ini 파일 없는
+    `Config`(script_location만)라 env.py의 `fileConfig`가 pytest 로깅을 건드리지 않는다.
+    """
+    import database
+    from alembic import command
+    from alembic.config import Config
+
+    real_db = Path(database.DB_PATH).resolve()
+    target = Path(db_file).resolve()
+    # 안전 단언 — 실 DB(및 그 WAL/SHM 사이드카)를 가리키면 수집 단계에서 멈춘다.
+    assert target != real_db, "Alembic 대상이 실 study.db다 — 중단"
+    assert target.parent != real_db.parent, "Alembic 대상이 프로젝트 루트 아래다 — 임시 디렉터리만 허용"
+
+    cfg = Config()
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    original_url = database.DATABASE_URL
+    database.DATABASE_URL = f"sqlite:///{target.as_posix()}"
+    try:
+        assert database.DATABASE_URL != original_url
+        assert str(real_db.as_posix()) not in database.DATABASE_URL
+        if action == "upgrade":
+            command.upgrade(cfg, revision)
+        elif action == "downgrade":
+            command.downgrade(cfg, revision)
+        else:  # pragma: no cover
+            raise ValueError(action)
+    finally:
+        database.DATABASE_URL = original_url
+
+
+def make_engine(db_file: Path):
+    """`database.py`와 같은 PRAGMA 리스너(WAL + foreign_keys=ON)를 단 임시 DB 엔진."""
+    engine = create_engine(
+        f"sqlite:///{Path(db_file).as_posix()}", connect_args={"check_same_thread": False}
+    )
+
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, connection_record):  # noqa: ANN001
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    return engine
+
+
+@pytest.fixture(scope="session")
+def _migrated_template(tmp_path_factory) -> Path:
+    """Alembic head를 1회 적용한 템플릿 DB 파일(세션당 1개)."""
+    template = tmp_path_factory.mktemp("migrated_template") / "template.db"
+    run_alembic(template, "upgrade", "head")
+    return template
+
+
+@pytest.fixture
+def alembic_runner(tmp_path):
+    """`runner(action, revision)` — 이 테스트 전용 임시 파일 DB에 Alembic 적용. `.path` = DB 경로."""
+    db_file = tmp_path / "alembic_roundtrip.db"
+
+    def runner(action: str, revision: str) -> None:
+        run_alembic(db_file, action, revision)
+
+    runner.path = db_file
+    return runner
+
+
+# ---------------------------------------------------------------------------
+# 공용 DB 픽스처
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def migrated_db(_migrated_template, tmp_path):
+    """Alembic head가 적용된 임시 파일 DB의 엔진(FTS 가상 테이블·트리거 포함)."""
+    db_file = tmp_path / "migrated.db"
+    shutil.copyfile(_migrated_template, db_file)
+    engine = make_engine(db_file)
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture
+def db_session(migrated_db):
+    session = sessionmaker(autocommit=False, autoflush=False, bind=migrated_db)()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+@pytest.fixture
+def client(db_session):
+    from fastapi.testclient import TestClient
+
+    import main
+    from database import get_db
+
+    def _override():
+        yield db_session
+
+    main.app.dependency_overrides[get_db] = _override
+    try:
+        yield TestClient(main.app)  # `with` 없이 — lifespan 미실행
+    finally:
+        main.app.dependency_overrides.pop(get_db, None)
+
+
+# ---------------------------------------------------------------------------
+# 쿼리 수 계수
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def query_counter(migrated_db):
+    """`with query_counter() as c: ...` → 블록 안에서 실행된 SQL 문 수(`c.count`)."""
+
+    class _Counter:
+        count = 0
+
+    @contextmanager
+    def counting():
+        counter = _Counter()
+
+        def _on_execute(conn, cursor, statement, parameters, context, executemany):  # noqa: ANN001
+            counter.count += 1
+
+        event.listen(migrated_db, "before_cursor_execute", _on_execute)
+        try:
+            yield counter
+        finally:
+            event.remove(migrated_db, "before_cursor_execute", _on_execute)
+
+    return counting
+
+
+# ---------------------------------------------------------------------------
+# 파일 시스템 격리 (FB-40 ⓓ) — 실 convert_tmp/·improve/·backups/·import/auto/ 오염 차단
+# ---------------------------------------------------------------------------
+@pytest.fixture(autouse=True)
+def _isolate_runtime_dirs(tmp_path_factory, monkeypatch):
+    # 모듈 import는 환경변수 설정(위)보다 늦어야 하므로 픽스처 안에서 한다.
+    from services import backup_service, convert_service, improve_service, preview_store
+
+    # 테스트 자신의 `tmp_path`와 섞이지 않게 별도 임시 루트를 쓴다(tmp_path를 나열하는 테스트 보호).
+    tmp_path = tmp_path_factory.mktemp("iso")
+    dirs = {
+        (convert_service, "CONVERT_TMP_DIR"): tmp_path / "_iso_convert_tmp",
+        (improve_service, "CASES_DIR"): tmp_path / "_iso_improve" / "cases",
+        (improve_service, "PROPOSALS_DIR"): tmp_path / "_iso_improve" / "proposals",
+        (backup_service, "BACKUPS_DIR"): tmp_path / "_iso_backups",
+        (preview_store, "AUTO_DIR"): tmp_path / "_iso_import" / "auto",
+    }
+    for (module, name), path in dirs.items():
+        path.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setattr(module, name, path)

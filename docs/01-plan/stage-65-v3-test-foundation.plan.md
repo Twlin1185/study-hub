@@ -63,15 +63,15 @@
 
 소유 파일: `backend/tests/conftest.py` · `backend/tests/test_core_api_smoke.py`(신설) · `backend/tests/test_migration_roundtrip.py`(신설) · `backend/tests/test_applied_exam.py`(해당 2개 테스트만) · `backend/alembic/versions/9b1e0f7c4a2d_s35_documents_blocks.py` · `backend/alembic/versions/a1c9f3d8e421_s28_document_style.py`(둘 다 downgrade 본문 + docstring만). `services/**`·`routers/**`·`models.py`·`database.py`·`main.py` 변경 0.
 
-- [ ] B-0 착수 실측(코드 0): ① `scripts/run-tests.ps1` 전체 실행으로 기준선 확인(915 passed 예상 — 다르면 수치를 §7에 적고 그 값을 기준선으로) ② 실 디렉터리 파일 수 **실행 전** 기록 — `convert_tmp/` · `improve/`(하위 포함) · `backups/` · `import/auto/` ③ §1 ②의 5개 상수에 대해 여러 줄 `from … import` 재결속 · import 시점 파생 상수 · 기본 인자 포착 여부 Grep ④ 실 디렉터리의 기존 파일을 읽는 테스트 유무 ⑤ `before_cursor_execute` 기존 사용 0 확인 ⑥ §1 "환경 의존 2건"이 현재도 실 PATH를 타는지 코드로 확인 ⑦ 스모크 대상 엔드포인트가 `get_db` 의존성으로만 DB에 닿는지(서비스 안 `SessionLocal()` 직접 생성 여부) — 직접 생성하는 엔드포인트는 스모크에서 빼고 §7에 적는다.
-- [ ] B-1 `conftest.py` — §2 B: 세션 범위 템플릿(Alembic head · URL 임시 주입 + 원복 + 안전 단언 · ini 없는 `Config`) → `migrated_db` → `db_session` → `client`. 머리의 환경변수 설정 줄은 그대로 맨 위.
-- [ ] B-2 `conftest.py` — §2 C: 파일 시스템 격리 autouse(5개 상수 → `tmp_path` 하위). B-0 ③④에서 나온 추가 지점 처리.
-- [ ] B-3 `conftest.py` — §2 E: 쿼리 계수 도우미.
-- [ ] B-4 `test_core_api_smoke.py` 신설 — §2 D: 시드 헬퍼 + 8라우터 호출·단언 + 정답·해설 키 부재 단언 + `QUERY_BUDGET` 실측값 고정.
-- [ ] B-5 `test_migration_roundtrip.py` 신설 — §2 F 검증 테스트. **수정 전 실패 확인**(실패 메시지 1줄을 §7에 기록).
-- [ ] B-6 마이그레이션 2파일 downgrade 수정 — §2 F(네이티브 `drop_column` · docstring 정정) → B-5 통과 확인.
-- [ ] B-7 `test_applied_exam.py` 2건 밀폐 — §2 H(B-0 ⑥ 결과에 따라 수정 또는 "불요" 기록).
-- [ ] B-8 자기 점검: `scripts/run-tests.ps1` 전체 실패 0(기준선 + 신규 건수 기록) · 신규 테스트만 `-Path`로 2회 연속 실행해 결과 동일(순서·잔류 상태 의존 0) · 소유 파일 밖 변경 0(`git diff --stat -- . ':!frontend/dist'`).
+- [x] B-0 착수 실측(코드 0): ① `scripts/run-tests.ps1` 전체 실행으로 기준선 확인(915 passed 예상 — 다르면 수치를 §7에 적고 그 값을 기준선으로) ② 실 디렉터리 파일 수 **실행 전** 기록 — `convert_tmp/` · `improve/`(하위 포함) · `backups/` · `import/auto/` ③ §1 ②의 5개 상수에 대해 여러 줄 `from … import` 재결속 · import 시점 파생 상수 · 기본 인자 포착 여부 Grep ④ 실 디렉터리의 기존 파일을 읽는 테스트 유무 ⑤ `before_cursor_execute` 기존 사용 0 확인 ⑥ §1 "환경 의존 2건"이 현재도 실 PATH를 타는지 코드로 확인 ⑦ 스모크 대상 엔드포인트가 `get_db` 의존성으로만 DB에 닿는지(서비스 안 `SessionLocal()` 직접 생성 여부) — 직접 생성하는 엔드포인트는 스모크에서 빼고 §7에 적는다.
+- [x] B-1 `conftest.py` — §2 B: 세션 범위 템플릿(Alembic head · URL 임시 주입 + 원복 + 안전 단언 · ini 없는 `Config`) → `migrated_db` → `db_session` → `client`. 머리의 환경변수 설정 줄은 그대로 맨 위.
+- [x] B-2 `conftest.py` — §2 C: 파일 시스템 격리 autouse(5개 상수 → `tmp_path` 하위). B-0 ③④에서 나온 추가 지점 처리.
+- [x] B-3 `conftest.py` — §2 E: 쿼리 계수 도우미.
+- [x] B-4 `test_core_api_smoke.py` 신설 — §2 D: 시드 헬퍼 + 8라우터 호출·단언 + 정답·해설 키 부재 단언 + `QUERY_BUDGET` 실측값 고정.
+- [x] B-5 `test_migration_roundtrip.py` 신설 — §2 F 검증 테스트. **수정 전 실패 확인**(실패 메시지 1줄을 §7에 기록).
+- [x] B-6 마이그레이션 2파일 downgrade 수정 — §2 F(네이티브 `drop_column` · docstring 정정) → B-5 통과 확인.
+- [x] B-7 `test_applied_exam.py` 2건 밀폐 — §2 H(B-0 ⑥ 결과에 따라 수정 또는 "불요" 기록).
+- [x] B-8 자기 점검: `scripts/run-tests.ps1` 전체 실패 0(기준선 + 신규 건수 기록) · 신규 테스트만 `-Path`로 2회 연속 실행해 결과 동일(순서·잔류 상태 의존 0) · 소유 파일 밖 변경 0(`git diff --stat -- . ':!frontend/dist'`).
 
 ### 묶음 F — 프론트(frontend-dev)
 
