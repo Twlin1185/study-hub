@@ -3,6 +3,13 @@ import type { SVGAttributes } from 'react'
 import { ICONS } from './icons'
 import type { IconName } from './icons'
 
+// S65(FB-51) — 아이콘 이름별 `{ __html }` 객체를 모듈에서 **한 번만** 만든다(참조 고정).
+// 렌더마다 새 객체를 넘기면 React가 매번 innerHTML을 다시 주입해 svg 안쪽 노드가 교체되고,
+// 아이콘 버튼을 누르는 도중(mousedown~mouseup) 재렌더가 끼면 두 이벤트의 대상이 갈려 click이 발화하지 않는다.
+const ICON_HTML = Object.fromEntries(
+  (Object.keys(ICONS) as IconName[]).map((name) => [name, { __html: ICONS[name] }]),
+) as Record<IconName, { __html: string }>
+
 export interface IconProps extends Omit<SVGAttributes<SVGSVGElement>, 'children'> {
   name: IconName
   /** 16 / 20(기본) / 24 */
@@ -33,7 +40,7 @@ const Icon = forwardRef<SVGSVGElement, IconProps>(function Icon(
       focusable="false"
       {...a11y}
       {...rest}
-      dangerouslySetInnerHTML={{ __html: ICONS[name] }}
+      dangerouslySetInnerHTML={ICON_HTML[name]}
     />
   )
 })
