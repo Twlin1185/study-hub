@@ -24,7 +24,7 @@ import subprocess
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from database import BASE_DIR
 from exceptions import UpstreamError
@@ -204,3 +204,27 @@ def install_or_raise_upstream() -> Dict[str, Any]:
         return install()
     except ClaudeInstallError as exc:
         raise UpstreamError(f"Claude Code CLI 설치에 실패했습니다: {exc}") from exc
+
+
+# ---------------------------------------------------------------------------
+# 호출 인자 조립 (stage-67 G — R49 ①: 도구 제한 인자는 저장소에서 이 1곳)
+# ---------------------------------------------------------------------------
+# 가용 도구 집합 자체를 Read로 좁히고 MCP 서버 로드를 0으로 만드는 인자(stage-58 규약 A).
+TOOL_RESTRICTION_ARGS = ("--tools", "Read", "--allowedTools", "Read", "--strict-mcp-config")
+
+
+def stream_args(exe: str, model: Optional[str] = None) -> List[str]:
+    """claude CLI 인자 조립(stage-58 규약 A) — `bypassPermissions`를 쓰지 않고 가용 도구 집합
+    자체를 Read로 좁힌다(`--tools Read` + `--allowedTools Read`) · MCP 서버 로드 0
+    (`--strict-mcp-config`, `--mcp-config` 없이). `--permission-mode`는 넘기지 않는다."""
+    args = [
+        exe,
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        *TOOL_RESTRICTION_ARGS,
+    ]
+    if model:
+        args.extend(["--model", model])
+    return args
