@@ -19,6 +19,7 @@ const SCRIPTS = [
   's41-columns-editor',
   's41-columns-roundtrip',
   's47-mark-escape',
+  'ci-break-fail',
 ]
 
 const failed = []
