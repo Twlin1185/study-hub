@@ -49,11 +49,13 @@ from services import (
     import_run_service,
     import_service,
     llm_engine_service,
+    llm_runner,
     net_safety,
     preview_store,
     settings_service,
     tag_rule_service,
 )
+from services.llm_runner import ClaudeCliError  # 재수출 — 같은 클래스 객체(`except` 절 동일성 유지)
 from services.fetchers.base import (
     AdapterServiceError,
     FetchedExam,
@@ -92,11 +94,6 @@ _CURRENT_JOB_ID: Optional[str] = None  # 워커가 지금 실제로 처리 중�
 _QUEUE_PAUSED = False  # 조회용 플래그(응답 표시) — 실제 보류는 아래 이벤트가 담당
 _QUEUE_RESUME_EVENT = threading.Event()
 _QUEUE_RESUME_EVENT.set()  # 기본 = 일시정지 아님
-
-
-class ClaudeCliError(Exception):
-    """claude CLI 실행 실패/부재 — llm_engine_service.classify_cli_failure로 사람이 읽는
-    error_info로 변환된 뒤에만 사용자에게 노출된다(원문 그대로 노출 금지)."""
 
 
 class _JobCancelled(Exception):
@@ -558,36 +555,32 @@ def _detection_input_size(detected: ImportDetection, fallback_bytes: int) -> int
 # ---------------------------------------------------------------------------
 # claude CLI 실행 — stream-json (S8, 잡 진행 가시화)
 # ---------------------------------------------------------------------------
-def _find_claude_executable() -> str:
-    exe = claude_cli_adapter.find_executable()
-    if exe:
-        return exe
-    raise ClaudeCliError(
-        "claude CLI를 찾을 수 없습니다. 설정 > LLM 엔진의 [설치] 버튼으로 설치하거나 PATH에 "
-        "등록하세요. 설치 전까지는 API 엔진으로 전환하거나, 반입 화면에서 JSON을 직접 만들어 "
-        "수동으로 반입해 주세요(A방식)."
+# claude CLI 인자 조립 정본 = `claude_cli_adapter.stream_args`(stage-67 G) — 같은 객체 재수출.
+_claude_cli_args = claude_cli_adapter.stream_args
+
+
+def _job_run_hooks(job_id: str) -> llm_runner.RunHooks:
+    """실행기(`llm_runner`)가 잡 레지스트리에 닿는 지점을 콜백으로 묶는다 — 락 범위는 이동 전과
+    같다. 잡이 레지스트리에 없으면 핸들 등록·해제는 무동작, 취소 확인은 False(`if job is not None`)."""
+
+    def _on_api_stream(stream: Optional[Any]) -> None:
+        with _JOBS_LOCK:
+            job = _JOBS.get(job_id)
+            if job is not None:
+                job["_api_stream"] = stream
+
+    def _is_cancelled() -> bool:
+        with _JOBS_LOCK:
+            job = _JOBS.get(job_id)
+            return bool(job is not None and job.get("_cancel_requested"))
+
+    return llm_runner.RunHooks(
+        on_activity=lambda **kwargs: _touch_activity(job_id, **kwargs),
+        on_process=lambda proc: _register_job_proc(job_id, proc),
+        on_api_stream=_on_api_stream,
+        is_cancelled=_is_cancelled,
+        cancel_exc=_JobCancelled,
     )
-
-
-def _claude_cli_args(exe: str, model: Optional[str] = None) -> List[str]:
-    """claude CLI 인자 조립(stage-58 규약 A) — `bypassPermissions`를 쓰지 않고 가용 도구 집합
-    자체를 Read로 좁힌다(`--tools Read` + `--allowedTools Read`) · MCP 서버 로드 0
-    (`--strict-mcp-config`, `--mcp-config` 없이). `--permission-mode`는 넘기지 않는다."""
-    args = [
-        exe,
-        "-p",
-        "--output-format",
-        "stream-json",
-        "--verbose",
-        "--tools",
-        "Read",
-        "--allowedTools",
-        "Read",
-        "--strict-mcp-config",
-    ]
-    if model:
-        args.extend(["--model", model])
-    return args
 
 
 def _run_claude_cli_streaming(
@@ -597,128 +590,11 @@ def _run_claude_cli_streaming(
     usage를 갱신한다. 반환값은 최종 result 텍스트(기존 `_extract_text_result`와 동일 의미).
 
     `model`(설계 §4.23 ⓑ) — `None`이면 `--model` 플래그를 전달하지 않는다(사용자 CLI
-    구성 기본값 — 무설정 시 동작 불변)."""
-    exe = _find_claude_executable()
-    args = _claude_cli_args(exe, model)
-    try:
-        proc = subprocess.Popen(
-            args,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            cwd=str(BASE_DIR),
-        )
-    except OSError as exc:
-        raise ClaudeCliError(f"claude CLI 실행 파일을 찾지 못했습니다: {exc}") from exc
-
-    # S22(F48 ②·ⓑ) — 취소 엔드포인트가 다른 스레드에서 이 핸들로 프로세스(트리)를 종료할 수
-    # 있도록 잡 레코드에 등록한다(잡 종료 시 반드시 해제 — try/finally).
-    _register_job_proc(job_id, proc)
-
-    try:
-        return _run_claude_cli_streaming_body(proc, prompt, timeout_seconds=timeout_seconds, job_id=job_id)
-    finally:
-        _register_job_proc(job_id, None)
-
-
-def _run_claude_cli_streaming_body(
-    proc: subprocess.Popen, prompt: str, *, timeout_seconds: int, job_id: str
-) -> str:
-    try:
-        if proc.stdin is not None:
-            proc.stdin.write(prompt)
-            proc.stdin.close()
-    except (BrokenPipeError, OSError):
-        pass
-
-    state: Dict[str, Any] = {
-        "result_text": None,
-        "is_error": False,
-        "usage": {"input_tokens": 0, "output_tokens": 0},
-    }
-
-    def _reader() -> None:
-        if proc.stdout is None:
-            return
-        for line in proc.stdout:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            etype = event.get("type")
-            if etype == "assistant":
-                message = event.get("message") or {}
-                usage = message.get("usage") or {}
-                if usage.get("input_tokens") is not None:
-                    state["usage"]["input_tokens"] = usage["input_tokens"]
-                if usage.get("output_tokens") is not None:
-                    state["usage"]["output_tokens"] = usage["output_tokens"]
-                _touch_activity(job_id, usage=dict(state["usage"]))
-            elif etype in ("user", "system"):
-                _touch_activity(job_id)
-            elif etype == "result":
-                state["is_error"] = bool(event.get("is_error"))
-                result = event.get("result")
-                state["result_text"] = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
-                cost = event.get("total_cost_usd")
-                if cost is not None:
-                    _touch_activity(job_id, usage={"cost_usd": cost})
-                _touch_activity(job_id)
-
-    stderr_chunks: List[str] = []
-
-    def _stderr_reader() -> None:
-        if proc.stderr is None:
-            return
-        for line in proc.stderr:
-            stderr_chunks.append(line)
-
-    reader_thread = threading.Thread(target=_reader, daemon=True)
-    stderr_thread = threading.Thread(target=_stderr_reader, daemon=True)
-    reader_thread.start()
-    stderr_thread.start()
-
-    try:
-        proc.wait(timeout=timeout_seconds)
-    except subprocess.TimeoutExpired as exc:
-        proc.kill()
-        proc.wait()
-        raise ClaudeCliError(
-            f"claude CLI 실행이 {timeout_seconds}초 내에 끝나지 않았습니다(타임아웃). "
-            "파일이 너무 크거나 응답이 지연되고 있을 수 있습니다."
-        ) from exc
-    # stdout·stderr 파이프를 각각 별도 스레드로 동시에 배수한다 — 한쪽만 읽으면 다른 쪽
-    # 버퍼가 가득 차 자식 프로세스가 블로킹되는 교착 상태를 원천 차단한다.
-    reader_thread.join(timeout=5)
-    stderr_thread.join(timeout=5)
-    stderr_text = "".join(stderr_chunks)
-
-    # S22(F48 ②) — 취소 확정 잡은 프로세스가 어떻게 끝났든(킬로 인한 비정상 종료 포함)
-    # 조기 종료 신호로 마무리한다 — 사용자에게는 이미 'cancelled'로 노출되므로 아래의
-    # 일반 실패 분류(엔진 오류·폴백 시도)를 타지 않는다(§4.24 ⓑ, 결과 폐기).
-    with _JOBS_LOCK:
-        job = _JOBS.get(job_id)
-        cancelled = bool(job is not None and job.get("_cancel_requested"))
-    if cancelled:
-        raise _JobCancelled()
-
-    if state["result_text"] is None:
-        if proc.returncode != 0:
-            raise ClaudeCliError(
-                f"claude CLI 실행 실패(exit={proc.returncode}): {stderr_text.strip()[:4000]}"
-            )
-        raise ClaudeCliError("claude CLI 스트림에서 결과를 찾지 못했습니다.")
-
-    if state["is_error"]:
-        raise ClaudeCliError(f"claude 실행 결과가 오류를 반환했습니다: {str(state['result_text'])[:2000]}")
-
-    return state["result_text"]
+    구성 기본값 — 무설정 시 동작 불변). 본체는 `llm_runner.run_claude_cli` — 이 어댑터는
+    잡 결합(`_job_run_hooks`)만 주입한다(테스트 패치 지점)."""
+    return llm_runner.run_claude_cli(
+        prompt, timeout_seconds=timeout_seconds, model=model, hooks=_job_run_hooks(job_id)
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -763,83 +639,15 @@ def _run_api_streaming(
     job_id: str,
     model: str,
 ) -> str:
-    try:
-        import anthropic
-    except ImportError as exc:
-        raise llm_engine_service.ApiEngineError(
-            "서버에 anthropic SDK가 설치되어 있지 않습니다.",
-            kind="not_installed",
-            action="서버에서 `pip install anthropic`을 실행하거나 CLI 엔진을 사용하세요.",
-        ) from exc
-
-    api_key = llm_engine_service.get_api_key()
-    if not api_key:
-        raise llm_engine_service.ApiEngineError(
-            "API 키가 등록되어 있지 않습니다.",
-            kind="not_installed",
-            action="설정에서 API 키를 등록하거나 CLI 엔진을 사용하세요.",
-        )
-
-    client = anthropic.Anthropic(api_key=api_key, timeout=timeout_seconds)
-    content_blocks: List[dict] = list(file_blocks or [])
-    content_blocks.append({"type": "text", "text": prompt_text})
-
-    text_parts: List[str] = []
-    cancelled = False
-    try:
-        with client.messages.stream(
-            model=model,
-            max_tokens=API_MAX_OUTPUT_TOKENS,
-            messages=[{"role": "user", "content": content_blocks}],
-        ) as stream:
-            # S22(F48 ②·ⓑ) — 취소 엔드포인트가 다른 스레드에서 이 핸들로 스트림(연결)을
-            # 종료할 수 있도록 잡 레코드에 등록한다.
-            with _JOBS_LOCK:
-                job = _JOBS.get(job_id)
-                if job is not None:
-                    job["_api_stream"] = stream
-            for event in stream:
-                etype = getattr(event, "type", None)
-                if etype == "content_block_delta":
-                    delta = getattr(event, "delta", None)
-                    text = getattr(delta, "text", None) if delta is not None else None
-                    if text:
-                        text_parts.append(text)
-                    _touch_activity(job_id)
-                elif etype in ("message_start", "content_block_start", "message_delta", "ping"):
-                    _touch_activity(job_id)
-                with _JOBS_LOCK:
-                    job = _JOBS.get(job_id)
-                    if job is not None and job.get("_cancel_requested"):
-                        cancelled = True
-                if cancelled:
-                    break
-            if cancelled:
-                raise _JobCancelled()
-            final_message = stream.get_final_message()
-        usage = getattr(final_message, "usage", None)
-        if usage is not None:
-            _touch_activity(
-                job_id,
-                usage={
-                    "input_tokens": getattr(usage, "input_tokens", None),
-                    "output_tokens": getattr(usage, "output_tokens", None),
-                },
-            )
-    except anthropic.APIError as exc:
-        raise llm_engine_service.ApiEngineError(str(exc), original=exc) from exc
-    finally:
-        with _JOBS_LOCK:
-            job = _JOBS.get(job_id)
-            if job is not None:
-                job["_api_stream"] = None
-
-    result_text = "".join(text_parts).strip()
-    if not result_text:
-        raise llm_engine_service.ApiEngineError(
-            "API 엔진 응답이 비어 있습니다.", kind="other", action="잠시 후 다시 시도하세요."
-        )
-    return result_text
+    # 본체는 `llm_runner.run_api` — 이 어댑터는 잡 결합(`_job_run_hooks`)만 주입한다(테스트 패치 지점).
+    return llm_runner.run_api(
+        prompt_text,
+        file_blocks=file_blocks,
+        timeout_seconds=timeout_seconds,
+        model=model,
+        max_tokens=API_MAX_OUTPUT_TOKENS,
+        hooks=_job_run_hooks(job_id),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1870,26 +1678,11 @@ def _register_job_proc(job_id: str, proc: Optional[subprocess.Popen]) -> None:
 def _run_codex_streaming(
     prompt: str, *, timeout_seconds: int, job_id: str, model: Optional[str] = None
 ) -> str:
-    """`model`(설계 §4.23 ⓑ) — `None`이면 `-m` 플래그를 전달하지 않는다(현행 동작 불변)."""
-    try:
-        result = codex_adapter.run_exec(
-            prompt,
-            cwd=BASE_DIR,
-            timeout_seconds=timeout_seconds,
-            on_activity=lambda: _touch_activity(job_id),
-            model=model,
-            on_process_start=lambda proc: _register_job_proc(job_id, proc),
-        )
-    finally:
-        _register_job_proc(job_id, None)
-    # S22(F48 ②) — 취소 확정 잡은(킬로 인한 비정상 종료로 CodexCliError가 나든, 정상
-    # 종료로 결과가 나왔든) 조기 종료 신호로 마무리한다(§4.24 ⓑ, 결과 폐기).
-    with _JOBS_LOCK:
-        job = _JOBS.get(job_id)
-        cancelled = bool(job is not None and job.get("_cancel_requested"))
-    if cancelled:
-        raise _JobCancelled()
-    return result
+    """`model`(설계 §4.23 ⓑ) — `None`이면 `-m` 플래그를 전달하지 않는다(현행 동작 불변).
+    본체는 `llm_runner.run_codex` — 이 어댑터는 잡 결합(`_job_run_hooks`)만 주입한다(테스트 패치 지점)."""
+    return llm_runner.run_codex(
+        prompt, timeout_seconds=timeout_seconds, model=model, hooks=_job_run_hooks(job_id)
+    )
 
 
 # ---------------------------------------------------------------------------
