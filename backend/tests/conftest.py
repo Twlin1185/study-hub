@@ -6,7 +6,8 @@ stage-65(V3-01) 공용 픽스처 — 신규 테스트용(기존 파일의 로컬
 - `db_session` · `client`: 위 엔진 위의 세션 / `get_db`를 오버라이드한 TestClient.
 - `alembic_runner`: 임시 파일 DB에 대고 Alembic upgrade/downgrade(실 `study.db` 무접촉 단언).
 - `query_counter`: `before_cursor_execute` 계수(엔드포인트별 쿼리 수 상한 테스트용).
-- 파일 시스템 격리(autouse): 모듈 전역 디렉터리 상수 5개를 `tmp_path` 아래로(FB-40 ⓓ).
+- 파일 시스템 격리(autouse): 모듈 전역 디렉터리 상수 8개를 `tmp_path` 아래로(FB-40 ⓓ · FB-52 —
+  split_service.SPLIT_DIR · convert_service/upload_service.SOURCES_IMAGES_DIR 추가).
 """
 import os
 
@@ -172,16 +173,29 @@ def query_counter(migrated_db):
 @pytest.fixture(autouse=True)
 def _isolate_runtime_dirs(tmp_path_factory, monkeypatch):
     # 모듈 import는 환경변수 설정(위)보다 늦어야 하므로 픽스처 안에서 한다.
-    from services import backup_service, convert_service, improve_service, preview_store
+    from services import (
+        backup_service,
+        convert_service,
+        improve_service,
+        preview_store,
+        split_service,
+        upload_service,
+    )
 
     # 테스트 자신의 `tmp_path`와 섞이지 않게 별도 임시 루트를 쓴다(tmp_path를 나열하는 테스트 보호).
     tmp_path = tmp_path_factory.mktemp("iso")
+    # sources/images/ — 운영에서 convert_service·upload_service가 같은 디렉터리(upload_service가 이름을 복사해 쓴다)
+    # 이므로 격리도 같은 경로를 가리키게 한다(FB-52).
+    iso_images = tmp_path / "_iso_sources_images"
     dirs = {
         (convert_service, "CONVERT_TMP_DIR"): tmp_path / "_iso_convert_tmp",
         (improve_service, "CASES_DIR"): tmp_path / "_iso_improve" / "cases",
         (improve_service, "PROPOSALS_DIR"): tmp_path / "_iso_improve" / "proposals",
         (backup_service, "BACKUPS_DIR"): tmp_path / "_iso_backups",
         (preview_store, "AUTO_DIR"): tmp_path / "_iso_import" / "auto",
+        (split_service, "SPLIT_DIR"): tmp_path / "_iso_import" / "split",
+        (convert_service, "SOURCES_IMAGES_DIR"): iso_images,
+        (upload_service, "SOURCES_IMAGES_DIR"): iso_images,
     }
     for (module, name), path in dirs.items():
         path.mkdir(parents=True, exist_ok=True)

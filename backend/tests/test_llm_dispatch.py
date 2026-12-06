@@ -1,0 +1,546 @@
+"""stage-67(V3-03) V-0 — 엔진 디스패치 10묶음 / 9함수의 **현행 동작을 고정하는 특성 테스트**.
+
+이 파일은 `convert_service`의 엔진 호출 루프가 공용 함수로 교체되기 **전** 코드에서 먼저 통과시키고,
+교체 커밋들 동안 **수정 없이** 계속 통과해야 한다(= "동작 무변"의 증명).
+
+관찰 지점은 모듈 전역 이름뿐이다 — 실행기 3종(`_run_claude_cli_streaming`·`_run_codex_streaming`·
+`_run_api_streaming`) · `_set_phase` · `_handle_engine_failure` · `llm_engine_service.record_engine_result` ·
+`_raise_if_cancelled`(패치하지 않고 `job["_cancel_requested"]`로 구동) · `_JobCancelled`.
+함수 내부 구조·지역 변수에는 의존하지 않는다. 실 프로세스·네트워크 호출 0(가짜 실행기만).
+
+파싱 이후 단계(미리보기 생성·DB 저장 등)는 `_parse_json_payload`를 센티넬 예외로 끊어 건너뛴다 —
+디스패치 구간(실행기 호출 → record → `parsing` 단계 진입)의 단언은 모두 수행된다.
+"""
+from pathlib import Path
+
+import pytest
+
+from services import convert_service, improve_service, llm_engine_service, preview_store
+from services import codex_adapter
+from services.fetchers import registry as fetch_registry
+from services.fetchers.base import FetchedExam, FetchedFile, FetchedQuestion
+
+CLI = llm_engine_service.ENGINE_CLAUDE_CLI
+CODEX = llm_engine_service.ENGINE_CODEX_CLI
+API = llm_engine_service.ENGINE_CLAUDE_API
+ENGINES = [CLI, CODEX, API]
+
+JOB_ID = "job_dispatch"
+TIMEOUT = 123
+RESULT = "RESULT_TEXT"
+MARKER = "MARKER_본문"
+SRC_TEXT = (MARKER + "\n문제 1. 다음 중 올바른 것은?\n① 가나다 ② 라마바 ③ 사아자 ④ 차카타\n정답 ①\n") * 3
+CATEGORY_PATH = "테스트자격증/필기/2024년 1회"
+
+
+class _StopAfterParse(Exception):
+    """파싱 이후 단계를 건너뛰기 위한 센티넬."""
+
+
+# ---------------------------------------------------------------------------
+# 가짜 실행기 · 관찰 장치
+# ---------------------------------------------------------------------------
+class _Rig:
+    def __init__(self) -> None:
+        self.calls: list = []  # 실행기 호출 기록(dict)
+        self.phases: list = []  # `_set_phase` 호출의 phase 이름 순서
+        self.records: list = []  # (engine, success) — record_engine_result
+        self.handle_calls: list = []  # (job_id, engine, exc, attempted_fallback)
+        self.script: dict = {e: [] for e in ENGINES}  # 엔진별 응답 대본(문자열 또는 예외)
+        self.handle_script: list = []  # ("switch", engine, model) | ("cancel_switch", engine, model)
+        self.parsed: list = []
+        self.real_parse = False  # True면 `_parse_json_payload`가 실제 구현으로 위임(#9)
+
+    def engines_called(self) -> list:
+        return [c["engine"] for c in self.calls]
+
+
+def _exc_for(engine: str) -> Exception:
+    if engine == CLI:
+        return convert_service.ClaudeCliError("cli boom")
+    if engine == CODEX:
+        return codex_adapter.CodexCliError("codex boom")
+    return llm_engine_service.ApiEngineError("api boom", kind="other")
+
+
+@pytest.fixture
+def rig(monkeypatch) -> _Rig:
+    r = _Rig()
+
+    def _next(engine: str):
+        queue = r.script[engine]
+        item = queue.pop(0) if queue else RESULT
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    def fake_cli(prompt, *, timeout_seconds, job_id, model=None):
+        r.calls.append(
+            {"engine": CLI, "prompt": prompt, "file_blocks": None, "timeout_seconds": timeout_seconds,
+             "job_id": job_id, "model": model}
+        )
+        return _next(CLI)
+
+    def fake_codex(prompt, *, timeout_seconds, job_id, model=None):
+        r.calls.append(
+            {"engine": CODEX, "prompt": prompt, "file_blocks": None, "timeout_seconds": timeout_seconds,
+             "job_id": job_id, "model": model}
+        )
+        return _next(CODEX)
+
+    def fake_api(prompt_text, *, file_blocks, timeout_seconds, job_id, model):
+        r.calls.append(
+            {"engine": API, "prompt": prompt_text, "file_blocks": file_blocks, "timeout_seconds": timeout_seconds,
+             "job_id": job_id, "model": model}
+        )
+        return _next(API)
+
+    def fake_set_phase(job_id, phase, detail=None):
+        r.phases.append(phase)
+
+    def fake_record(engine, *, success, error_kind=None):
+        r.records.append((engine, success))
+
+    def fake_handle(job_id, job, engine, exc, attempted_fallback):
+        r.handle_calls.append((job_id, engine, exc, attempted_fallback))
+        if not r.handle_script:
+            return False
+        action, new_engine, new_model = r.handle_script.pop(0)
+        job["_engine"] = new_engine
+        job["_model"] = new_model
+        if action == "cancel_switch":
+            job["_cancel_requested"] = True
+        return True
+
+    real_parse = convert_service._parse_json_payload
+
+    def fake_parse(text):
+        if r.real_parse:
+            return real_parse(text)
+        r.parsed.append(text)
+        raise _StopAfterParse()
+
+    monkeypatch.setattr(convert_service, "_run_claude_cli_streaming", fake_cli)
+    monkeypatch.setattr(convert_service, "_run_codex_streaming", fake_codex)
+    monkeypatch.setattr(convert_service, "_run_api_streaming", fake_api)
+    monkeypatch.setattr(convert_service, "_set_phase", fake_set_phase)
+    monkeypatch.setattr(convert_service, "_handle_engine_failure", fake_handle)
+    monkeypatch.setattr(convert_service, "_parse_json_payload", fake_parse)
+    monkeypatch.setattr(llm_engine_service, "record_engine_result", fake_record)
+    monkeypatch.setattr(improve_service, "load_convert_prompt_with_casebook", lambda: "CONVERT_MD")
+    monkeypatch.setattr(codex_adapter, "build_text_for_prompt", lambda path, group=None: "EXTRACTED_TEXT")
+    return r
+
+
+def _base_job(engine: str, model, **extra) -> dict:
+    job = convert_service._new_job_base("x", resolved_engine=engine, requested_engine="auto", model=model)
+    job["_timeout"] = TIMEOUT
+    job.update(extra)
+    return job
+
+
+def _src_bytes(enc: str) -> bytes:
+    return SRC_TEXT.encode("cp949" if enc == "cp949" else "utf-8")
+
+
+# ---------------------------------------------------------------------------
+# 케이스 빌더 — (job, invoke, check) 반환. check(engine, call, job, enc)는 엔진별 프롬프트 형태를 고정한다.
+# ---------------------------------------------------------------------------
+def _check_fixed(engine, call, job, enc):
+    assert call["prompt"] == job["_prompt"]
+    assert call["file_blocks"] is None
+
+
+def _write_src(tmp_path: Path, name: str, enc: str) -> Path:
+    p = tmp_path / name
+    p.write_bytes(_src_bytes(enc))
+    return p
+
+
+def _check_text_source(engine, call, job, enc, *, with_category: bool):
+    """#1 convert · #5 answer_key 공통 — CLI는 파일 경로, codex·API는 추출 텍스트(API는 블록)."""
+    prompt = call["prompt"]
+    if with_category:
+        assert prompt.startswith("CONVERT_MD")
+        assert "분류 경로" in prompt
+    recoded = job.get("_cli_recoded_path")
+    if engine == CLI:
+        path = recoded if (enc == "cp949") else job["_tmp_path"]
+        assert path, "cp949면 CLI 재인코딩 tmp가 있어야 한다"
+        assert str(Path(path).resolve()) in prompt
+        assert MARKER not in prompt
+        assert call["file_blocks"] is None
+        if enc == "cp949":
+            assert Path(recoded).read_bytes().decode("utf-8") == SRC_TEXT  # utf-8 재인코딩 본
+            assert job["_extra_tmp_paths"] == [recoded]
+        else:
+            assert recoded is None and job["_extra_tmp_paths"] == []
+    elif engine == CODEX:
+        assert MARKER in prompt
+        assert call["file_blocks"] is None
+    else:
+        assert MARKER not in prompt
+        blocks = call["file_blocks"]
+        assert blocks and blocks[0]["type"] == "text" and MARKER in blocks[0]["text"]
+
+
+def _build_convert(engine, model, tmp_path, monkeypatch, enc):
+    src = _write_src(tmp_path, "기출.txt", enc)
+    job = _base_job(
+        engine, model, _tmp_path=str(src), _source_filename="기출.txt", _category_path=CATEGORY_PATH
+    )
+    job["_source_bytes"] = src.read_bytes()
+    invoke = lambda: convert_service._do_convert(JOB_ID, job)  # noqa: E731
+    return job, invoke, lambda e, c, j, en: _check_text_source(e, c, j, en, with_category=True)
+
+
+def _build_answer_key(engine, model, tmp_path, monkeypatch, enc):
+    src = _write_src(tmp_path, "답지.txt", enc)
+    job = _base_job(engine, model, _tmp_path=str(src), _source_filename="답지.txt")
+    job["_source_bytes"] = src.read_bytes()
+    invoke = lambda: convert_service._do_answer_key_job(JOB_ID, job)  # noqa: E731
+    return job, invoke, lambda e, c, j, en: _check_text_source(e, c, j, en, with_category=False)
+
+
+def _build_fetch_adapter(monkeypatch, fetched):
+    class _Adapter:
+        id = "fake"
+
+        def fetch_exam(self, cert_ref, exam_ref, client, on_activity=None):
+            return fetched
+
+    adapter = _Adapter()
+    monkeypatch.setattr(fetch_registry, "get_adapter", lambda aid: adapter)
+    monkeypatch.setattr(fetch_registry, "new_client", lambda on_activity=None: object())
+
+
+def _fetch_job(engine, model):
+    return _base_job(
+        engine,
+        model,
+        _adapter_id="fake",
+        _cert_ref="cert",
+        _exam_ref="exam",
+        _fetch_source_url=None,
+        _exam_key_override=None,
+    )
+
+
+def _build_fetch_file(engine, model, tmp_path, monkeypatch, enc):
+    fetched = FetchedFile(
+        filename="representative.pdf",
+        data=b"%PDF-1.4 fake pdf body",
+        content_type="application/pdf",
+        cert_name="테스트자격증",
+        exam_key="2024-1",
+        exam_label="2024년 1회",
+        level_hint="필기",
+    )
+    _build_fetch_adapter(monkeypatch, fetched)
+    job = _fetch_job(engine, model)
+
+    def check(e, call, j, en):
+        prompt = call["prompt"]
+        assert prompt.startswith("CONVERT_MD")
+        assert "사이트 반입 — 추가 지시(엄수)" in prompt  # "\n\n" + directives 뒤붙임
+        if e == CLI:
+            assert str(Path(j["_tmp_path"]).resolve()) in prompt
+            assert call["file_blocks"] is None
+        elif e == CODEX:
+            assert "EXTRACTED_TEXT" in prompt
+            assert call["file_blocks"] is None
+        else:
+            assert call["file_blocks"][0]["type"] == "document"
+
+    return job, (lambda: convert_service._do_fetch(JOB_ID, job)), check
+
+
+def _build_fetch_structured(engine, model, tmp_path, monkeypatch, enc):
+    fetched = FetchedExam(
+        cert_name="테스트자격증",
+        exam_key="2024-1",
+        exam_label="2024년 1회",
+        level_hint="필기",
+        questions=[FetchedQuestion(no=1, stem=MARKER, choices=["a", "b", "c", "d"], answer="1")],
+    )
+    _build_fetch_adapter(monkeypatch, fetched)
+    job = _fetch_job(engine, model)
+
+    def check(e, call, j, en):
+        prompt = call["prompt"]  # 3엔진 같은 문자열 · file_blocks=None
+        assert prompt.startswith("CONVERT_MD\n\n---\n\n")
+        assert prompt.endswith("\n\n최종 출력은 순수 JSON 객체 하나만.")
+        assert MARKER in prompt  # 구조화 텍스트가 directives에 포함
+        assert call["file_blocks"] is None
+
+    return job, (lambda: convert_service._do_fetch(JOB_ID, job)), check
+
+
+def _fixed_builder(func_name: str, **extra):
+    def build(engine, model, tmp_path, monkeypatch, enc):
+        job = _base_job(engine, model, _prompt="FIXED_PROMPT 고정 프롬프트", **extra)
+        fn = getattr(convert_service, func_name)
+        return job, (lambda: fn(JOB_ID, job)), _check_fixed
+
+    return build
+
+
+# 이름 → (빌더, 정상 경로 phase 순서, enc 변형들)
+CASES = {
+    "convert": (_build_convert, ["preparing", "llm_running", "parsing"], ("utf8", "cp949")),
+    "fetch_file": (_build_fetch_file, ["fetching", "preparing", "llm_running", "parsing"], ("utf8",)),
+    "fetch_structured": (
+        _build_fetch_structured,
+        ["fetching", "fetching", "preparing", "llm_running", "parsing"],
+        ("utf8",),
+    ),
+    "regenerate": (_fixed_builder("_do_regenerate"), ["preparing", "llm_running", "parsing"], ("utf8",)),
+    "answer_key": (_build_answer_key, ["preparing", "llm_running", "parsing"], ("utf8", "cp949")),
+    "text_prompt": (_fixed_builder("_run_text_prompt"), ["preparing", "llm_running"], ("utf8",)),
+    "applied_exam": (_fixed_builder("_do_applied_exam_job"), ["preparing", "llm_running", "parsing"], ("utf8",)),
+    "improve_proposal": (
+        _fixed_builder("_do_improve_proposal_job"),
+        ["preparing", "llm_running", "parsing"],
+        ("utf8",),
+    ),
+    "split_analyze": (
+        _fixed_builder("_do_split_analyze_job", _split_id="spl_x"),
+        ["preparing", "llm_running", "parsing"],
+        ("utf8",),
+    ),
+}
+
+BASIC_PARAMS = [(name, enc) for name, (_b, _p, encs) in CASES.items() for enc in encs]
+LOOP_NAMES = list(CASES)
+TRANSITIONS = [(CLI, API), (API, CODEX), (CODEX, CLI)]
+MODELS = [None, "model-x"]
+
+
+def _expected_model(engine: str, model):
+    if model:
+        return model
+    return llm_engine_service.DEFAULT_API_MODEL if engine == API else None
+
+
+def _run(invoke):
+    """파싱 센티넬을 정상 종료로 취급한다."""
+    try:
+        return invoke()
+    except _StopAfterParse:
+        return None
+
+
+def _build(name, engine, model, tmp_path, monkeypatch, enc="utf8"):
+    return CASES[name][0](engine, model, tmp_path, monkeypatch, enc)
+
+
+# ---------------------------------------------------------------------------
+# ⓐⓑⓒⓓ + ⓘ — 묶음별 기본 디스패치 (9함수 × 엔진 3종 × 모델 유무)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("model", MODELS)
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("name,enc", BASIC_PARAMS)
+def test_basic_dispatch(name, enc, engine, model, rig, tmp_path, monkeypatch):
+    job, invoke, check = _build(name, engine, model, tmp_path, monkeypatch, enc)
+
+    result = _run(invoke)
+
+    # ⓐ 선택 엔진의 실행기만 정확히 1회
+    assert rig.engines_called() == [engine]
+    call = rig.calls[0]
+    # ⓑ 프롬프트 · timeout · job_id · model
+    check(engine, call, job, enc)
+    assert call["timeout_seconds"] == TIMEOUT == job["_timeout"]
+    assert call["job_id"] == JOB_ID
+    assert call["model"] == _expected_model(engine, model)
+    # ⓒ 단계 순서
+    assert rig.phases == CASES[name][1]
+    # ⓓ 성공 기록 1회 · 실패 처리기 미호출
+    assert rig.records == [(engine, True)]
+    assert rig.handle_calls == []
+    if name == "text_prompt":
+        assert result == RESULT
+    else:
+        assert rig.parsed == [RESULT]  # 응답 원문이 그대로 파서로 간다
+
+
+# ---------------------------------------------------------------------------
+# ⓔⓕⓖⓗ — 폴백 루프 공통 (8개 루프 전부 × 엔진 전환 3종)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("src,dst", TRANSITIONS)
+@pytest.mark.parametrize("name", LOOP_NAMES)
+def test_fallback_retries_with_new_engine_and_prompt(name, src, dst, rig, tmp_path, monkeypatch):
+    """ⓔ 실패 → `_handle_engine_failure` 참 → 새 엔진의 실행기가 새 엔진용 프롬프트·모델로 다시 불린다."""
+    job, invoke, check = _build(name, src, "old-model", tmp_path, monkeypatch)
+    exc = _exc_for(src)
+    rig.script[src] = [exc]
+    rig.handle_script = [("switch", dst, "new-model")]
+
+    _run(invoke)
+
+    assert rig.engines_called() == [src, dst]
+    assert rig.handle_calls == [(JOB_ID, src, exc, False)]
+    first, second = rig.calls
+    assert first["model"] == _expected_model(src, "old-model")
+    assert second["model"] == "new-model"
+    assert second["timeout_seconds"] == TIMEOUT and second["job_id"] == JOB_ID
+    check(dst, second, job, "utf8")
+    assert rig.records == [(dst, True)]  # 실패 기록은 `_handle_engine_failure` 몫(가짜라 0)
+    assert rig.phases.count("llm_running") == 2
+    assert rig.phases[-1] == CASES[name][1][-1]
+
+
+@pytest.mark.parametrize("src,dst", TRANSITIONS)
+@pytest.mark.parametrize("name", LOOP_NAMES)
+def test_second_failure_propagates_without_retry(name, src, dst, rig, tmp_path, monkeypatch):
+    """ⓕ 폴백 뒤 두 번째 실패는 재시도 없이 전파 — 두 번째 `_handle_engine_failure`는 attempted_fallback=True."""
+    job, invoke, _check = _build(name, src, None, tmp_path, monkeypatch)
+    exc1, exc2 = _exc_for(src), _exc_for(dst)
+    rig.script[src] = [exc1]
+    rig.script[dst] = [exc2]
+    rig.handle_script = [("switch", dst, None)]  # 두 번째 호출은 대본 소진 → False
+
+    with pytest.raises(type(exc2)) as info:
+        invoke()
+
+    assert info.value is exc2
+    assert rig.engines_called() == [src, dst]
+    assert rig.handle_calls == [(JOB_ID, src, exc1, False), (JOB_ID, dst, exc2, True)]
+    assert rig.records == []
+    assert rig.parsed == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("name", LOOP_NAMES)
+def test_handler_false_propagates_immediately(name, engine, rig, tmp_path, monkeypatch):
+    """ⓖ `_handle_engine_failure`가 거짓이면 즉시 전파(재시도 0)."""
+    job, invoke, _check = _build(name, engine, None, tmp_path, monkeypatch)
+    exc = _exc_for(engine)
+    rig.script[engine] = [exc]
+
+    with pytest.raises(type(exc)) as info:
+        invoke()
+
+    assert info.value is exc
+    assert rig.engines_called() == [engine]
+    assert rig.handle_calls == [(JOB_ID, engine, exc, False)]
+    assert rig.records == []
+    assert "parsing" not in rig.phases
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("name", LOOP_NAMES)
+def test_cancel_requested_blocks_executor(name, engine, rig, tmp_path, monkeypatch):
+    """ⓗ 취소 확정 잡은 실행기 호출 0 · `_JobCancelled` — `llm_running` 단계에도 들어가지 않는다."""
+    job, invoke, _check = _build(name, engine, None, tmp_path, monkeypatch)
+    job["_cancel_requested"] = True
+
+    with pytest.raises(convert_service._JobCancelled):
+        invoke()
+
+    assert rig.calls == []
+    assert rig.handle_calls == []
+    assert rig.records == []
+    assert "llm_running" not in rig.phases
+
+
+@pytest.mark.parametrize("src,dst", TRANSITIONS)
+@pytest.mark.parametrize("name", LOOP_NAMES)
+def test_cancel_between_fallback_attempts(name, src, dst, rig, tmp_path, monkeypatch):
+    """ⓗ' 폴백 재시도 사이에 취소가 확정되면 다음 엔진 실행기를 부르기 전에 `_JobCancelled`."""
+    job, invoke, _check = _build(name, src, None, tmp_path, monkeypatch)
+    rig.script[src] = [_exc_for(src)]
+    rig.handle_script = [("cancel_switch", dst, None)]
+
+    with pytest.raises(convert_service._JobCancelled):
+        invoke()
+
+    assert rig.engines_called() == [src]
+    assert len(rig.handle_calls) == 1
+    assert rig.records == []
+
+
+# ---------------------------------------------------------------------------
+# #9 `_regression_run_case` — 단발(루프·취소 체크·_set_phase 없음) · 실패 시 `_handle_engine_failure` 미경유
+# ---------------------------------------------------------------------------
+def _regression_setup(engine, model, monkeypatch, enc, original_kind="invalid_output"):
+    data = _src_bytes(enc)
+    monkeypatch.setattr(preview_store, "read_source_bytes", lambda hash12: data)
+    record = {
+        "case_id": "fc_disp01",
+        "kind": original_kind,
+        "source": {"hash12": "a" * 12, "filename": "src.txt"},
+    }
+    job = {"_engine": engine, "_timeout": TIMEOUT, "_model": model, "_extra_tmp_paths": []}
+    return job, record
+
+
+@pytest.mark.parametrize("model", MODELS)
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("enc", ["utf8", "cp949"])
+def test_regression_single_shot_dispatch(enc, engine, model, rig, monkeypatch):
+    rig.real_parse = True
+    job, record = _regression_setup(engine, model, monkeypatch, enc)
+    rig.script[engine] = ["not json at all"]
+
+    outcome, detail = convert_service._regression_run_case(JOB_ID, job, record)
+
+    assert rig.engines_called() == [engine]
+    call = rig.calls[0]
+    assert call["timeout_seconds"] == TIMEOUT and call["job_id"] == JOB_ID
+    assert call["model"] == _expected_model(engine, model)
+    assert call["prompt"].startswith("CONVERT_MD")
+    if engine == CLI:
+        # CLI는 항상 tmp 파일 경로 전달(cp949면 utf-8 재인코딩본) — 케이스 tmp는 `_extra_tmp_paths`에 등록
+        assert len(job["_extra_tmp_paths"]) == 1
+        assert str(Path(job["_extra_tmp_paths"][0]).resolve()) in call["prompt"]
+        assert MARKER not in call["prompt"]
+        assert call["file_blocks"] is None
+    elif engine == CODEX:
+        assert MARKER in call["prompt"] and job["_extra_tmp_paths"] == []
+        assert call["file_blocks"] is None
+    else:
+        assert MARKER not in call["prompt"] and job["_extra_tmp_paths"] == []
+        assert call["file_blocks"][0]["type"] == "text" and MARKER in call["file_blocks"][0]["text"]
+    # 단계 표시 없음(호출부가 이미 설정) · 성공 기록 1회 · 실패 처리기 0
+    assert rig.phases == []
+    assert rig.records == [(engine, True)]
+    assert rig.handle_calls == []
+    assert "_error_info" not in job
+    # 응답이 JSON이 아니므로 invalid_output 재현 — 원 사례가 invalid_output이면 still_failing
+    assert outcome == "still_failing"
+    assert isinstance(detail, str) and detail.startswith("재현 결과")
+
+
+@pytest.mark.parametrize("original_matches", [True, False])
+@pytest.mark.parametrize("engine", ENGINES)
+def test_regression_failure_skips_handler_and_maps_kind(engine, original_matches, rig, monkeypatch):
+    """ⓙ 실패 시 `_handle_engine_failure` 0회 · `record_engine_result(success=False)` 0회 ·
+    `_error_info` 없음 · outcome은 `classify_engine_failure` kind와 원 사례 kind의 비교 결과."""
+    exc = _exc_for(engine)
+    new_kind = llm_engine_service.classify_engine_failure(engine, exc).get("kind") or "other"
+    original_kind = new_kind if original_matches else "zz_other_kind"
+    rig.real_parse = True
+    job, record = _regression_setup(engine, None, monkeypatch, "utf8", original_kind=original_kind)
+    rig.script[engine] = [exc]
+
+    outcome, detail = convert_service._regression_run_case(JOB_ID, job, record)
+
+    assert rig.engines_called() == [engine]  # 재시도 없음
+    assert rig.handle_calls == []
+    assert rig.records == []
+    assert "_error_info" not in job
+    assert rig.phases == []
+    assert outcome == ("still_failing" if original_matches else "failed_differently")
+    assert detail.startswith("재현 결과")
+
+
+def test_regression_ignores_cancel_flag(rig, monkeypatch):
+    """#9에는 `_raise_if_cancelled`가 없다 — 취소 플래그가 있어도 실행기는 호출된다(취소 확인은 호출부 몫)."""
+    job, record = _regression_setup(CODEX, None, monkeypatch, "utf8")
+    job["_cancel_requested"] = True
+    rig.script[CODEX] = [_exc_for(CODEX)]
+
+    convert_service._regression_run_case(JOB_ID, job, record)
+
+    assert rig.engines_called() == [CODEX]
