@@ -13,6 +13,14 @@
 | ④ | 버전 단일 출처 | 루트 **`VERSION` 파일**(한 줄, 예 `2.00.1`). 서버가 기동 시 읽어 `GET /api/app-version`의 `version` 필드로 노출 → 설정 화면 하단 표시. 발행 시에만 갱신 |
 | ⑤ | stage 완료 절차 표준 항목 | **CHANGELOG 1항목 + (발행 시) VERSION 갱신 + stage-index 1행 갱신** + **`backlog.md` 편성 행 종결 이동**(잔여 등록부 — 2026-09-03 추가) + CLAUDE.md는 버전 줄 1곳만 |
 
+## v2.07.4 (**발행 대기** — 구현·검토 2026-12-07 · `VERSION`은 2.07.2 그대로 · tag 없음 · stage-66 · 사소) — V3 안전망 2: CI·품질 게이트 — PR마다 GitHub Actions가 테스트·불변 검사·타입·lint·편집기 검증·빌드 신선도·빌드를 자동 실행 (stage-66 · 사소)
+
+- **stage-66** (구현·검토 2026-12-07 · **사소** — 운영 정비 · 사용자 대면 기능 변경 0 · 규약 ② PP+1 · V3 계획 P1 안전망의 V3-02 · 게이트 G4) **CI·품질 게이트**(V3-P1 행 종결).
+  - **달라진 것**: (내부) `.github/workflows/ci.yml` — PR과 main push마다 **`backend`**(windows · Python 3.12 · pytest 919 · `invariant-scan`)·**`frontend`**(ubuntu · Node 24 · typecheck → lint → verify(편집기 검증 11개) → dist 신선도 → build) 2잡 · 프론트 스크립트 `npm run typecheck`·`verify`·`lint:ci`(경고 상한 21 — 늘면 실패) · `tsconfig.app.json` `strict` 명시 · `jiti`·`jsdom` 명시 의존 · lint가 커밋된 dist를 검사하지 않게.
+  - **계약**: 운영 코드 변경 0 · 백엔드 테스트 변경 0 · `frontend/src` 변경 0 · **신규 엔드포인트 0 · DDL 0** · 신규 의존 = devDependencies 명시 2(MIT · lock 해석 버전 무변) · 설계·매뉴얼 무변 · 시크릿·배포·서드파티 액션 0.
+  - 검증: 정상 실행 2잡 통과(약 1분 30초) · **일부러 깨뜨린 PR 7종**(pytest · invariant-scan · typecheck · lint · verify · dist 신선도 · build)이 각각 해당 step에서 실패 · 러너 pytest 919 = 로컬 919(러너 때문에 고친 테스트 0) · 로컬 회귀 0 · Opus 검토 **조건부 통과 → 경미 2 반영**. 새 등재 **FB-53**(`httpx` 미고정).
+- 발행 게이트: 사용자 확인 항목 없음 → 발행은 release PR. **사용자 조작 1건(발행과 무관)**: main 보호 규칙에 필수 체크 `backend`·`frontend` 등록(등록 전에는 CI가 돌지만 병합을 막지는 않는다 — G4 완전 충족 조건).
+
 ## v2.07.3 (**발행 대기** — 구현·검토 2026-12-07 · `VERSION`은 2.07.2 그대로 · tag 없음 · stage-65 · 사소) — V3 안전망 1: 테스트 기반(공용 픽스처 · 테스트가 실제 작업 폴더를 더럽히지 않음 · 코어 API 스모크) + 아이콘 버튼 클릭 유실 수정 + 마이그레이션 되돌리기 시 검색 색인 보존 (stage-65 · 사소)
 
 - **stage-65** (구현·검토 2026-12-07 · **사소** — 테스트 토대 + 잠재 결함 2건 · 사용자 대면 기능 변경 0 · 규약 ② PP+1 · V3 계획 P1 안전망의 V3-01) **테스트 기반 + FB-40ⓓ·FB-42·FB-51 동승**.

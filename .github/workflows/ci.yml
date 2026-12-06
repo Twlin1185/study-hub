@@ -1,0 +1,71 @@
+# CI·품질 게이트 (stage-66 · V3-02 · G4)
+# - 잡 id/이름 `backend`·`frontend`는 main 보호 규칙의 필수 체크 이름이다 — 바꾸면 재등록이 필요하다.
+# - `paths` 필터·조건부 skip을 두지 않는다(필수 체크가 "건너뜀"이 되면 문서만 고친 PR이 병합 불가로 고착된다).
+# - 로컬 절차(scripts/run-tests.ps1 등)는 그대로다. 규약 정본 = stage-66 지시서 §2.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # PR의 이전 실행만 취소한다 — main push 실행은 연달아 머지해도 커밋마다 끝까지 돈다(검증 기록 보존).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: backend
+    runs-on: windows-latest
+    timeout-minutes: 20 # 멈춘 실행이 필수 체크를 기본 360분 동안 묶지 않게
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: 의존 설치
+        run: python -m pip install -r backend/requirements.txt
+      - name: pytest
+        working-directory: backend
+        run: python -m pytest -q
+      - name: invariant-scan
+        shell: pwsh
+        run: ./scripts/invariant-scan.ps1
+
+  frontend:
+    name: frontend
+    # 러너 OS 실측(stage-66): Node 도구뿐이라 ubuntu에서 전 step 통과 · 약 42% 빠름(1분 24초 vs 2분 25초).
+    # backend 잡은 invariant-scan.ps1이 역슬래시 경로에 묶여 있어 windows 고정.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # verify의 s30-roundtrip이 과거 커밋(git show)을 읽는다
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: npm ci
+        run: npm ci
+      - name: typecheck
+        run: npm run typecheck
+      - name: lint
+        run: npm run lint:ci
+      - name: verify
+        run: npm run verify
+      # 신선도 검사는 반드시 build 앞 — postbuild가 해시 파일을 다시 쓴다.
+      - name: dist 신선도
+        run: node scripts/source-hash.mjs --check
+      - name: build
+        run: npm run build
