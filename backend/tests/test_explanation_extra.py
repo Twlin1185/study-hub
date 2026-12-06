@@ -490,3 +490,25 @@ def test_applied_exam_result_item_carries_extra(db):
         ),
     )
     assert report.results[0].explanation_extra.endswith("응용본문")
+
+
+def test_regenerate_apply_keeps_question_title_but_changes_concept_title(db):
+    """stage-63 규약 I(ⓦ) — 문제 타입 제목은 재생성 [교체]로 바뀌지 않는다(그 밖 타입은 현행)."""
+    q = _doc(db, doc_no="DOC-Q1", type_="question")
+    pq = _doc(db, doc_no="DOC-Q2", type_="past_question")
+    concept = _doc(db, doc_no="DOC-Q3", type_="concept")
+    for i, doc in enumerate((q, pq, concept)):
+        jid = f"rgn_t63_{i}"
+        with cs._JOBS_LOCK:
+            cs._JOBS[jid] = {
+                "kind": "regenerate", "status": "done", "document_id": doc.id,
+                "result": {"draft": {"title": "LLM이 바꾼 제목", "content": "새", "choices": None, "answer": "1",
+                                     "explanation": "새 해설", "difficulty": None, "tags": []}},
+                "error": None, "_error_info": None, "_engine": "claude-cli", "created_at": dt.datetime.now(),
+            }
+        cs.apply_regenerate_job(db, doc.id, jid)
+    db.expire_all()
+    assert db.get(models.Document, q.id).title == "제목"
+    assert db.get(models.Document, pq.id).title == "제목"
+    assert db.get(models.Document, concept.id).title == "LLM이 바꾼 제목"
+    assert db.get(models.Document, q.id).content == "새"  # 본문 교체는 현행 그대로

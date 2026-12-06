@@ -60,6 +60,9 @@ def _payload(suggest_categories, *, title: str = "1번 문항") -> bytes:
             "content": "본문",
             "answer": "1",
             "suggest_categories": suggest_categories,
+            # S63(FB-47) — 시험 식별을 채워 'exam_unidentified'(표시만) 잡음을 피한다 — 이 파일은
+            # 분류 경고(category_malformed·no_category)만 검증한다.
+            "exam": {"cert": "품질경영기사", "year": 2022, "round": 2, "kind": "필기"},
         }
     ]
     return json.dumps(

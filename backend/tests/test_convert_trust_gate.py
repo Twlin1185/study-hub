@@ -113,6 +113,9 @@ def _question(**overrides) -> dict:
         # match_unavailable)만 검증한다. 분류를 비워두면 'no_category' 경고가 섞여 들어와
         # 그 검증을 흐리므로, 관련 없는 잡음을 피하려고 기본 경로를 하나 채워 둔다.
         "suggest_categories": ["품질경영기사/필기/2022년 2회"],
+        # S63(FB-47) — 같은 이유로 시험 식별을 채워 둔다(종목·구분 + 제목의 회차·번호 추정 →
+        # 식별 확정). 비우면 'exam_unidentified' 경고(표시만)가 섞여 게이트 신호 검증을 흐린다.
+        "exam": {"cert": "품질경영기사", "kind": "필기"},
     }
     doc.update(overrides)
     return doc

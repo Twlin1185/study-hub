@@ -12,6 +12,7 @@ import type {
 } from '../../api/types'
 import { TYPE_LABEL, categoryApprovalKey, choiceLabel, hasExclusionWarning, toggleValue } from './importShared'
 import type { ItemDecisionState } from './importShared'
+import ExamContextPanel from './ExamContextPanel'
 
 interface PreviewStepProps {
   preview: ImportPreviewResponse
@@ -22,6 +23,8 @@ interface PreviewStepProps {
   decisions: Record<number, ItemDecisionState>
   onUpdateDecision: (index: number, patch: Partial<ItemDecisionState>) => void
   onSkipAll: () => void
+  // stage-63 — 시험 정보 적용 응답으로 미리보기 교체(진행 중 결정은 부모가 index 기준으로 유지).
+  onPreviewReplaced: (data: ImportPreviewResponse) => void
   onBack: () => void
   onCommit: () => void
   committing: boolean
@@ -35,12 +38,21 @@ export default function PreviewStep({
   decisions,
   onUpdateDecision,
   onSkipAll,
+  onPreviewReplaced,
   onBack,
   onCommit,
   committing,
   commitError,
 }: PreviewStepProps) {
   const { summary, source, items } = preview
+  // stage-63 — 유사·재출제 집계는 서버 요약이 있으면 그것, 없으면(구버전 응답) 항목에서 센다.
+  const similarCount = summary.similar ?? items.filter((i) => i.dup_stage === 3).length
+  const reissueCount =
+    summary.reissue ?? items.filter((i) => (i.dup_candidates ?? []).some((c) => c.kind === 'reissue')).length
+  const examContext = preview.exam_context
+  const emptyExamCount = items.filter(
+    (i) => i.type === 'past_question' && i.status !== 'error' && !i.exam_ref,
+  ).length
 
   return (
     <div className="flex flex-col gap-4">
@@ -82,6 +94,13 @@ export default function PreviewStep({
           <span className="text-warning">중복 의심 {summary.duplicate_suspect}</span>
           <span className="text-wrong">오류 {summary.error}</span>
           {(summary.warning ?? 0) > 0 && <span className="text-warning">경고 {summary.warning}</span>}
+          {(similarCount > 0 || reissueCount > 0) && (
+            <span className="text-muted">
+              {[similarCount > 0 ? `유사 ${similarCount}` : null, reissueCount > 0 ? `재출제 ${reissueCount}` : null]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {showJsonDownload && (
@@ -102,6 +121,16 @@ export default function PreviewStep({
           </button>
         </div>
       </div>
+
+      {/* stage-63(규약 L) — 시험 정보 패널: 기출 항목이 있고 비어 있는 칸이 있을 때만. */}
+      {examContext && examContext.needs.length > 0 && (
+        <ExamContextPanel
+          previewId={preview.preview_id}
+          context={examContext}
+          emptyCount={emptyExamCount}
+          onApplied={onPreviewReplaced}
+        />
+      )}
 
       <div className="flex flex-col gap-3">
         {items.map((item) => (
@@ -156,6 +185,30 @@ const WARNING_BADGE: Record<ImportItemWarning, { label: string; className: strin
   // 경로를 직접 입력해 분류할 수 있다(항상 렌더).
   no_category: { label: '분류 제안 없음', className: 'border border-border text-muted' },
   category_malformed: { label: '분류 제안 형식 오류 — 일부만 반영됨', className: 'bg-warning text-on-accent' },
+  // stage-63(규약 L) — 표시만(기본 결정 불변 · 반입 제외 대상 아님).
+  exam_unidentified: { label: '시험 정보 없음', className: 'border border-border text-muted' },
+  exam_malformed: { label: '시험 정보 형식 오류', className: 'bg-warning text-on-accent' },
+  exam_ref_mismatch: { label: '식별·본문 불일치', className: 'bg-warning text-on-accent' },
+  title_rule_miss: { label: '제목 규칙 밖', className: 'border border-border text-muted' },
+  title_is_content: { label: '제목이 지문 그대로', className: 'border border-border text-muted' },
+}
+
+// stage-63(규약 L) — 상태 배지 옆 단계 보조 배지. 1·2단계는 중복 의심의 사유, 3단계·재출제는 정상 항목의
+// 참고 표시(기본 결정 불변).
+function StageBadges({ item }: { item: ImportItem }) {
+  const hasReissue = (item.dup_candidates ?? []).some((c) => c.kind === 'reissue')
+  const stageLabel =
+    item.dup_stage === 1 ? '같은 시험 문항' : item.dup_stage === 2 ? '본문 일치' : item.dup_stage === 3 ? '유사 문항' : null
+  const stageCls =
+    item.dup_stage === 3 ? 'bg-accent-soft text-accent' : 'border border-warning text-warning'
+  return (
+    <>
+      {stageLabel && <span className={`rounded px-2 py-0.5 text-xs font-medium ${stageCls}`}>{stageLabel}</span>}
+      {hasReissue && (
+        <span className="rounded bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent">재출제</span>
+      )}
+    </>
+  )
 }
 
 function WarningBadges({ warnings }: { warnings: ImportItemWarning[] | undefined }) {
@@ -184,6 +237,7 @@ interface ItemRowProps {
 function ItemRow({ item, state, onUpdateDecision }: ItemRowProps) {
   const isSkipped = state?.action === 'skip'
   const isQuestionType = item.type === 'question' || item.type === 'past_question'
+  const candidates = item.dup_candidates ?? []
 
   // stage-42(B3, §4.3) — 검토 단계 본문 열람·편집(구 편집기 재사용 금지 — 제목 input · 본문/정답/
   // 해설 textarea만). 편집분은 decisions[index].override에 보관, commit에 그대로 실린다.
@@ -238,10 +292,11 @@ function ItemRow({ item, state, onUpdateDecision }: ItemRowProps) {
     <div className="rounded-lg border border-border bg-surface p-3">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <StatusBadge status={item.status} />
+        <StageBadges item={item} />
         <span className="rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
           {TYPE_LABEL[item.type] ?? item.type}
         </span>
-        <span className="text-sm font-medium text-primary">
+        <span className="min-w-0 break-words text-sm font-medium text-primary">
           #{item.index} {effectiveTitle}
         </span>
         {hasOverride && (
@@ -249,6 +304,10 @@ function ItemRow({ item, state, onUpdateDecision }: ItemRowProps) {
         )}
         <WarningBadges warnings={item.warnings} />
       </div>
+      {/* stage-63(규약 L) — 서버가 제목을 규칙대로 다시 만들었으면 원래 제목 병기([편집]으로 고친 제목이 최종). */}
+      {item.title_original && item.title_original !== effectiveTitle && (
+        <p className="-mt-1 mb-2 break-words text-xs text-muted">원래 제목: {item.title_original}</p>
+      )}
 
       {/* stage-42(B3) — 본문·선택지·정답·해설 열람·편집. error 항목은 서버가 정규화 본문을 싣지
           않으므로(§4.3) 토글을 숨긴다(검토 1차 경미 ⑤). merge 선택 항목은 본문 불변(기존 문서에
@@ -380,15 +439,48 @@ function ItemRow({ item, state, onUpdateDecision }: ItemRowProps) {
 
       {item.status !== 'error' && state && (
         <div className="flex flex-col gap-3">
-          {item.status === 'duplicate_suspect' && item.duplicate_of && (
+          {((item.status === 'duplicate_suspect' && item.duplicate_of) || candidates.length > 0) && (
             <div className="grid grid-cols-1 gap-2 rounded border border-border bg-bg p-2 text-xs sm:grid-cols-2">
-              <div>
+              <div className="min-w-0">
                 <p className="mb-1 font-semibold text-muted">새 항목</p>
-                <p className="text-primary">{item.title}</p>
+                <p className="break-words text-primary">{item.title}</p>
               </div>
-              <div>
-                <p className="mb-1 font-semibold text-muted">기존 문서 ({item.duplicate_of.doc_no})</p>
-                <p className="text-primary">{item.duplicate_of.title}</p>
+              <div className="min-w-0">
+                <p className="mb-1 font-semibold text-muted">
+                  기존 문서{candidates.length === 0 && item.duplicate_of ? ` (${item.duplicate_of.doc_no})` : ''}
+                </p>
+                {candidates.length === 0 ? (
+                  <p className="break-words text-primary">{item.duplicate_of?.title}</p>
+                ) : (
+                  <ul className="flex flex-col gap-1.5">
+                    {candidates.map((c) => (
+                      <li key={c.id} className="min-w-0">
+                        <p className="break-words text-primary">
+                          {c.doc_no} · {c.title}{' '}
+                          <span className="text-muted">
+                            ({c.exact ? '일치' : `${Math.round(c.score * 100)}%`})
+                          </span>
+                        </p>
+                        {c.kind === 'reissue' && (
+                          <label className="mt-0.5 flex items-center gap-1 text-primary">
+                            <input
+                              type="checkbox"
+                              disabled={state.action !== 'new'}
+                              checked={(state.approveReissue ?? []).includes(c.id)}
+                              onChange={() =>
+                                onUpdateDecision(item.index, {
+                                  approveReissue: toggleValue(state.approveReissue ?? [], c.id),
+                                })
+                              }
+                            />
+                            재출제로 연결
+                            {state.action !== 'new' && <span className="text-muted">([새로 추가]일 때만)</span>}
+                          </label>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
           )}

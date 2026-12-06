@@ -2901,7 +2901,8 @@ def apply_regenerate_job(db: Session, document_id: int, job_id: str) -> models.D
         raise ConflictError("재생성 초안이 없습니다")
 
     document = document_service.get_document_or_404(db, document_id)
-    if draft.get("title"):
+    # stage-63(규약 I) — 문제 타입의 제목은 재생성 [교체]로 바꾸지 않는다(제목은 서버 조립 규칙).
+    if draft.get("title") and document.type not in ("question", "past_question"):
         document.title = draft["title"]
     document.content = draft.get("content")
     document.choices = (
@@ -3646,29 +3647,37 @@ _APPLIED_EXAM_TAGS_INSTRUCTION = (
     "관례와 같은 수준의 짧은 단어·구 — 문장형 금지).\n"
 )
 
+# stage-63(규약 J) — 두 모드 공통 출력 키 `topic`(제목 조립 재료 — 서버가 `[과목] 주제`로 조립).
+_APPLIED_EXAM_TOPIC_INSTRUCTION = (
+    "- 각 문항마다 이 문항이 다루는 개념을 한 마디(30자 이하)로 topic에 적어라 — "
+    "정답·보기 문구를 넣지 마라.\n"
+)
+
 _APPLIED_EXAM_SCHEMA_ONESHOT = (
     "\n## 출력 형식(엄수)\n"
     "코드펜스·설명 문장 없이, 아래 형식의 JSON 객체 하나만 출력하라:\n"
     '{"items": [{"content": "...", "choices": ["...", "...", "...", "..."], '
-    '"answer": "1", "explanation": "...", "basis": ["DOC-0012"]}, ...]}\n'
+    '"answer": "1", "explanation": "...", "basis": ["DOC-0012"], "topic": "..."}, ...]}\n'
     "- content: 문항 지문.\n"
     "- choices: 보기 4개(배열 길이 정확히 4).\n"
     "- answer: 정답 보기 번호(1~4, 1부터 시작하는 문자열).\n"
     "- explanation: 해설.\n"
     "- basis: 근거로 삼은 문서의 doc_no 목록.\n"
+    "- topic: 이 문항이 다루는 개념 한 마디(30자 이하 · 정답·보기 문구 금지).\n"
 )
 
 _APPLIED_EXAM_SCHEMA_ACCUMULATE = (
     "\n## 출력 형식(엄수)\n"
     "코드펜스·설명 문장 없이, 아래 형식의 JSON 객체 하나만 출력하라:\n"
     '{"items": [{"content": "...", "choices": ["...", "...", "...", "..."], '
-    '"answer": "1", "explanation": "...", "basis": ["DOC-0012"], '
+    '"answer": "1", "explanation": "...", "basis": ["DOC-0012"], "topic": "...", '
     '"tags": ["키워드1", "키워드2", "키워드3"]}, ...]}\n'
     "- content: 문항 지문.\n"
     "- choices: 보기 4개(배열 길이 정확히 4).\n"
     "- answer: 정답 보기 번호(1~4, 1부터 시작하는 문자열).\n"
     "- explanation: 해설.\n"
     "- basis: 근거로 삼은 문서의 doc_no 목록.\n"
+    "- topic: 이 문항이 다루는 개념 한 마디(30자 이하 · 정답·보기 문구 금지).\n"
     "- tags: 문항 핵심 키워드 3~6개(누적 모드 전용 — 태그 자동 분류 규칙과 연계된다).\n"
 )
 
@@ -3678,10 +3687,15 @@ def _build_applied_exam_prompt(
 ) -> str:
     if mode == "accumulate":
         instructions = (
-            _APPLIED_EXAM_INSTRUCTIONS + _APPLIED_EXAM_TAGS_INSTRUCTION + _APPLIED_EXAM_SCHEMA_ACCUMULATE
+            _APPLIED_EXAM_INSTRUCTIONS
+            + _APPLIED_EXAM_TOPIC_INSTRUCTION
+            + _APPLIED_EXAM_TAGS_INSTRUCTION
+            + _APPLIED_EXAM_SCHEMA_ACCUMULATE
         )
     else:
-        instructions = _APPLIED_EXAM_INSTRUCTIONS + _APPLIED_EXAM_SCHEMA_ONESHOT
+        instructions = (
+            _APPLIED_EXAM_INSTRUCTIONS + _APPLIED_EXAM_TOPIC_INSTRUCTION + _APPLIED_EXAM_SCHEMA_ONESHOT
+        )
     lines = [
         instructions,
         "---",
@@ -3731,6 +3745,7 @@ def _normalize_applied_exam_items(payload: Any) -> List[dict]:
                 # 실제 정규화·위반 무시는 `applied_exam_service.validate_items`(단일
                 # 출처, `_normalize_tags`)가 맡는다(봉투 정제 vs 게이트 판정 경계 유지).
                 "tags": raw.get("tags"),
+                "topic": raw.get("topic"),  # stage-63(규약 J) — 정제는 validate_items(clean_label)
             }
         )
     return items

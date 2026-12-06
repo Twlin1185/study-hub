@@ -56,7 +56,7 @@
 
 ### 4.3 반입 Import (S2 · S6 — convert 연결 · **S13 — F40-① 변환 결과 보존·복구**)
 
-> **[S63] 포인터(편성 2026-12-06 · Design v1.85 · 착수 전 — 정본 = §4.36)**: 미리보기의 **중복 판정이 "제목+본문 해시 1종" → 제목 제외 3단계**(1 시험 식별 `exam_ref` 일치 · 2 지문+보기 지문(指紋) 일치 · 3 유사 표시만 + 재출제 후보)로 바뀐다. 이 절의 `status` 값(`ok`·`duplicate_suspect`·`error`)·`duplicate_of`·`merge_into`·기본 결정·복구 재계산 원칙은 **무변** — 단계·후보는 항목 가산 필드(`dup_stage`·`dup_candidates`·`exam_ref`·`title_original` 등 §4.36 ⑦)로 실린다. 반입 항목 선택 필드 `exam`·`topic`·`ask`(§4.36 ③) · 신규 `POST /api/import/preview/{preview_id}/exam-context`(§4.36 ④) · `commit` 결정 `approve_reissue` + 결과 `reissue_linked`(§4.36 ⑦). 아래 `preview` 응답 예시의 제목 `"2023-2회 17번: 정규화"`는 S63 이후 형식이 아니다(기출 제목에 주제 없음 — 예시 정정은 stage-63 D-1).
+> **[S63] 포인터(편성 2026-12-06 · Design v1.85 → 구현 실측 확정(2026-12-06) · Design v1.86 — 정본 = §4.36)**: 미리보기의 **중복 판정이 "제목+본문 해시 1종" → 제목 제외 3단계**(1 시험 식별 `exam_ref` 일치 · 2 지문+보기 지문(指紋) 일치 · 3 유사 표시만 + 재출제 후보)로 바뀌었다. 이 절의 `status` 값(`ok`·`duplicate_suspect`·`error`)·`duplicate_of`·`merge_into`·기본 결정·복구 재계산 원칙은 **무변** — 단계·후보는 항목 가산 필드(`dup_stage`·`dup_candidates`·`exam_ref`·`title_original` 등 §4.36 ⑦)로 실린다. 반입 항목 선택 필드 `exam`·`topic`·`ask`(§4.36 ③) · 신규 `POST /api/import/preview/{preview_id}/exam-context`(§4.36 ④) · `commit` 결정 `approve_reissue` + 결과 `reissue_linked`(§4.36 ⑦). 아래 `preview` 응답 예시의 제목은 S63 형식(기출 제목에 주제 없음)으로 정정했다 — 구 예시 `"2023-2회 17번: 정규화"` → `"2023-2회 필기 17번"`(과목 표가 없는 종목이라 `[과목]` 생략 · stage-63 D-1 · 2026-12-06). **한계(실측 확정)**: `preview/merge`로 합친 미리보기와 복구(TTL·재시작)로 다시 만든 미리보기는 **입력한 시험 정보(§4.36 ④ `exam-context`)를 잃는다** — 회차 표에 저장된 것만 자동 재적용되고, 커밋 시점에 복구가 일어나면 들어온 제목 + `exam_ref` NULL로 저장된다(알림은 기존 `recovered` 표기뿐 — 잔여 = 별지 §13 FB-47).
 
 > **[S58](구현·검토 2026-11-10 · 실측 확정 · stage-58 §2 D)**: 파일 업로드 상한 **50MB** — `POST /api/import/preview`(JSON·`source_file`)·`POST /api/import/answer-key` 초과 = **422 `VALIDATION_ERROR`** · `detail.reason:"upload_too_large"`. 계약 그 외 무변 · DDL 0.
 
@@ -77,7 +77,7 @@
   "summary": { "total": 120, "ok": 112, "duplicate_suspect": 6, "error": 2 },
   "items": [
     {
-      "index": 0, "title": "2023-2회 17번: 정규화", "type": "past_question",
+      "index": 0, "title": "2023-2회 필기 17번", "type": "past_question",
       "status": "duplicate_suspect",
       "duplicate_of": { "id": 211, "doc_no": "DOC-0211", "title": "..." },
       "suggest_categories": [ { "path": "정보처리기사/필기/DB", "category_id": 5, "exists": true } ],
@@ -214,7 +214,7 @@
 
 ### 4.10 설정·변환·백업
 
-> **[S63] 포인터(편성 2026-12-06 · Design v1.85 · 착수 전 — 정본 = §4.36 ⑤)**: settings 키 **`exam.profiles`** 1개 가산(기본 `{}` · 종목별 날짜 → 회차 표 + 필기·실기 번호 구간 → 과목 표 · 키별 검증 422 · 실제 값은 사용자 입력·확인분만 — 코드 기본값에 값 0). `GET`·`PUT /api/settings` 계약 그 외 무변 · DDL 0.
+> **[S63] 포인터(편성 2026-12-06 · Design v1.85 → 구현 실측 확정(2026-12-06) · Design v1.86 — 정본 = §4.36 ⑤)**: settings 키 **`exam.profiles`** 1개 가산(기본 `{}` · 종목별 날짜 → 회차 표 + 필기·실기 번호 구간 → 과목 표 · 키별 검증 422 · 실제 값은 사용자 입력·확인분만 — 코드 기본값에 값 0). `GET`·`PUT /api/settings` 계약 그 외 무변 · DDL 0. 실측 확정: 검증기는 객체가 아닌 값(null 포함)·모르는 키·구간 키가 정확히 `{from, to, name}`이 아닌 것도 422 · 서버 내부 병합(`merge_exam_profiles`)은 `rounds` = 날짜 키 단위 덮어쓰기 · `subjects` = 구분 단위 배열 통째 교체(§4.36 ⑤).
 
 > **[S58](구현·검토 2026-11-10 · 실측 확정 · stage-58 §2 A·B·D·J)**: ⓐ `POST /api/convert` 파일 50MB 초과 = **422 `VALIDATION_ERROR`**(`detail.reason:"upload_too_large"` — 변환 잡 `error_kind:"too_large"`와 별개) ⓑ `POST /api/backups/{id}/restore` — `id`가 `^[A-Za-z0-9_-]{1,64}$` 불일치·`backups/` 밖 = **404 `NOT_FOUND`** · 대기·실행 중 LLM 잡 존재 = **409 `CONFLICT`** · WAL 체크포인트 busy = **409 `CONFLICT`**(덮어쓰기 미실행) ⓒ Claude CLI 엔진은 Read 도구만 허용해 실행(권한 우회 플래그 제거 — 응답 계약 무변). DDL 0.
 
@@ -845,7 +845,7 @@ backend/services/fetchers/
 
 ### 4.21 응용 모의고사 — 범위 기반 LLM 응용 문항 생성·응시 (S19 — F45. **계약 확정 2026-08-02, stage-19 착수 전 결정 ①~⑦ 해소분**)
 
-> **[S63] 포인터(편성 2026-12-06 · Design v1.85 · 착수 전 — 정본 = §4.36 ②·⑧ · 지시서 stage-63 §2 J)**: 생성 출력에 **`topic` 1키 가산**(두 모드 공통 · 30자 이하 · 정답·보기 문구 금지 지시) → 저장 제목 = `[{과목}] {주제}`(과목 = 그 문항 `basis` 문서들의 `exam_ref`에서 과목 표로 얻은 값이 하나로 모일 때만 · 아니면 주제만). `topic` 누락·형식 위반 = **종전 "지문 첫 줄 40자" 폴백**(문항 폐기 0 — S24 `tags` 전례). 생성 규약 2의 "title 필드 없음"은 그대로(서버 합성) · 마커·`source_detail`·격리 분류·`derived_from`·검증·폐기 사유 계약 무변.
+> **[S63] 포인터(편성 2026-12-06 · Design v1.85 → 구현 실측 확정(2026-12-06) · Design v1.86 — 정본 = §4.36 ②·⑧ · 지시서 stage-63 §2 J · `topic` 지시 위치 = `convert_service._build_applied_exam_prompt`(+ `_normalize_applied_exam_items`가 `topic` 통과) — 지시서 B-9가 적은 `applied_exam_service.py`가 아니다)**: 생성 출력에 **`topic` 1키 가산**(두 모드 공통 · 30자 이하 · 정답·보기 문구 금지 지시) → 저장 제목 = `[{과목}] {주제}`(과목 = 그 문항 `basis` 문서들의 `exam_ref`에서 과목 표로 얻은 값이 하나로 모일 때만 · 아니면 주제만). `topic` 누락·형식 위반 = **종전 "지문 첫 줄 40자" 폴백**(문항 폐기 0 — S24 `tags` 전례). 생성 규약 2의 "title 필드 없음"은 그대로(서버 합성) · 마커·`source_detail`·격리 분류·`derived_from`·검증·폐기 사유 계약 무변.
 
 > **[S58](구현·검토 2026-11-10 · 실측 확정 · stage-58 §2 G)**: 응용 모의고사 제출도 `answers[]` `document_id` 중복 = **422 `VALIDATION_ERROR`**(§4.14 `[S58]`과 같은 검사 함수 · 채점·기록 0). DDL 0.
 
@@ -1891,7 +1891,7 @@ backend/services/fetchers/
 
 **말미 확인**: **DDL 1(§6.2 등재 · Alembic 1 · R50) · 신규 엔드포인트 3 · 기존 응답 순수 가산 5 · 잡 kind +1(`explain_extra`) · 신규 의존 0 · 파일 조작 0 · 채점 전 응답에 정답·해설·추가 해설 0 · 정답·원 해설 자동 변경 0(R7).**
 
-### 4.36 문서 제목 규칙·시험 식별·반입 중복 3단계 판정 (S63 — FB-47 · F66 · M43. **편성 추기 2026-12-06 · Design v1.85 — 착수 전**(코드 0 · 실측 재개정은 완료 시 다음 판번) · 사용자 확정 대기 0(제목 3형식·기출 제목 주제 없음 = 사용자 확정 · 착수 전 결정 ⓐ~ⓘ = 권고안 확정 · 이견 시 변경) · 지시서 `stage-63-title-rule-import-dedupe.plan.md` §2 정본)
+### 4.36 문서 제목 규칙·시험 식별·반입 중복 3단계 판정 (S63 — FB-47 · F66 · M43. 편성 2026-12-06 · Design v1.85 → **구현 실측 확정(2026-12-06) · Design v1.86**(구현·검토 완료 · Alembic `f3a7c9e2b815` · 편차 = 각 항의 "실측 확정" 문단 · 경위 정본 = 지시서 §7 · **브라우저 실측 통과**(Playwright · 사본 DB 임시 서버 — 발견 1건 수정·재실측 · stage-63 §7.6)) · 사용자 확정 대기 0(제목 3형식·기출 제목 주제 없음 = 사용자 확정 · 착수 전 결정 ⓐ~ⓘ = 권고안 확정 · 이견 시 변경) · 지시서 `stage-63-title-rule-import-dedupe.plan.md` §2 정본)
 
 > **[S63]** 근거: 별지 `editor-v2.plan.md` §13 FB-47(사용자 요구 + 반입 시뮬레이션 실측 2026-12-06) · 마스터 §5 F66 · §6.2 `documents.exam_ref`(DDL 1 · Alembic 1 · R51). 구현 중 이 계약과 어긋나는 필요(추가 DDL·새 `status` 값·본문 변경)가 발견되면 임의 확정 없이 중단 후 보고.
 > 원칙: **제목은 중복 판정에 쓰지 않는다** · **기출 제목에 주제·단서 0**(풀이 화면이 제목을 그대로 보여 준다 — 불변 규칙 1의 취지) · **중복이어도 삭제·자동 병합 0**(불변 규칙 3 — 기본 결정만 건너뛰기) · **종목·회차·과목의 실제 값은 코드에 두지 않는다**(설정 키 — 사용자 입력·확인분만) · 식별·주제는 LLM이 **원본에 있는 것만**(R7) · 에러 규약 §3.
@@ -1911,6 +1911,8 @@ backend/services/fetchers/
 
 **③ 반입 JSON 선택 필드 3(§8.2 `format_version` 1 유지 — 기존 파일 전부 통과)** — `exam: {cert?, year?, round?, date?, kind?, number?}`(기출) · `topic` · `ask`(확인 문제). 형식 위반은 **그 칸만 버리고 항목 경고**(오류 아님 — §4.17 ⑤ 부분 반입). 식별 해석 순서 = 항목 `exam` → 제목·`source_detail` 패턴 추정(`exam_inferred`) → 미리보기 시험 정보(④) → 날짜는 회차 표 조회(⑤) → 전부 차면 확정, 아니면 `exam_ref: null` + 경고 `exam_unidentified`.
 
+> **③ 실측 확정(2026-12-06)**: 제목·`source_detail` 추정(`infer_exam`) — "YYYY년 N회 N번" 패턴에도 선택 필기/실기 그룹을 둔다 · 패턴이 구분을 못 잡으면 문자열에 `필기`/`실기` 중 **하나만** 있을 때 그것을 채택 · 날짜형(`YYYY-MM-DD … N번`)은 연도를 날짜에서 얻는다(회차는 ⑤ 표 조회).
+
 **④ 엔드포인트(신규 3)**
 
 | 메서드/경로 | 설명 |
@@ -1921,7 +1923,13 @@ backend/services/fetchers/
 
 두 `title-cleanup` 라우트는 `/{document_id}` 계열 앞에 선언(§4.31 `/bulk` 전례).
 
+> **④ 실측 확정(2026-12-06) — `exam-context`**: 요청에 `cert`가 없으면 응답 `exam_context.cert`에 **제안값을 싣되 `needs`에는 `cert`를 그대로 둔다**(제안과 적용을 구분 — 화면은 종목 칸을 제안으로 미리 채우고 [적용]해야 반영) · `dates`와 회차 기억은 **항목 자체로 회차가 정해지지 않은** 기출의 날짜만 대상 · 기억할 종목 = 요청 종목 → 없으면 항목들의 단일 종목 · 연도 = 요청 → 없으면 날짜의 연도 · 422 = `cert` 1~40자 · `year` 1990~2099 · `round` ≥ 1 · 종목 정규화 실패 · 응답 `run_id`는 null.
+>
+> **④ 실측 확정(2026-12-06) — `title-cleanup`**: 묶음 빈 칸 채움 순서 = 제목·`source_detail` 추정 → 요청 `groups` → 설정 표(**요청이 추정값을 덮지 않는다**) · **종목은 요청에서만**(제안 `cert_suggestion` 자동 채택 0) · `groups[].kind` ∈ `필기`·`실기`(그 밖 422) · `subject_proposal`의 키 = 요청 종목 → `cert_suggestion` → `""` · 과목 우선순위 = 요청 `subjects`(구분 키가 있으면 **빈 목록도 권위** — "과목 없음") → 설정 표 → 제안 · 제안값으로 조립만 한 과목은 저장하지 않는다(요청 `subjects`만 저장 — 화면이 제안을 표 행으로 보내므로 실사용에서는 저장된다) · `conflicts`에는 이미 같은 `exam_ref`를 가진 활성 문서도 포함 · `summary.ready` = `ok` + `unchanged` · `unresolved` = `needs_input` + `no_number` · `target`은 제외분 포함 · apply `skipped` = 대상 − ready · 과목 구간 스키마 필드 = `from_`(alias `from` — JSON 키는 `from`). **한계**: 제목 추정이 틀린 문서는 `exclude_ids`로 빼는 것 외에 정정 수단이 없다(잔여 = 별지 §13 FB-47).
+
 **⑤ 설정 키 `exam.profiles`(§4.10 — 기본 `{}` · DDL 0)** — `{종목: {rounds: {"YYYY-MM-DD": "YYYY-N"}, subjects: {"필기"|"실기": [{from, to, name}]}}}`. 검증 422: 형식 · 구간 `1 ≤ from ≤ to` · 같은 구분 안 겹침 금지 · `name` 1~20자. 쓰기 = ④ 첫째(회차 1건)·셋째(회차 + 과목) + 기존 `PUT /api/settings`.
+
+> **⑤ 실측 확정(2026-12-06)**: 서버 내부 병합 `merge_exam_profiles` — `rounds`는 날짜 키 단위 덮어쓰기 · `subjects`는 구분(`필기`/`실기`) 단위 **배열 통째 교체**(구간 단위 병합 아님). 검증기는 객체가 아닌 값(null 포함) · 모르는 키 · 구간 키가 정확히 `{from, to, name}`이 아닌 것도 422.
 
 **⑥ 중복 판정 3단계(미리보기 — 비교 대상 = 활성 문서 · 제목 미사용)**
 
@@ -1935,6 +1943,8 @@ backend/services/fetchers/
 | 3 유사 | 문제 타입 · 자카드 ≥ 0.6 | `ok` | `dup_stage: 3` · `dup_candidates[].kind: "similar"` — **표시만** |
 
 `status` 값·`duplicate_of`·`merge_into`·기본 결정 규칙(§4.3)은 **무변**. 같은 미리보기 안 항목끼리는 판정하지 않는다. 복구 미리보기는 복구 시점 DB 기준 재판정(§4.3 그대로).
+
+> **⑥ 실측 확정(2026-12-06)**: 지문(指紋) 15자 기준 = **지문 + 보기 합산 길이**(`[img]` 토큰 제외) · 재출제·3단계는 **1·2단계에 걸리지 않은 항목만** 판정하고, 유사(`similar`) 후보는 재출제 후보가 없을 때만 싣는다 · `dup_candidates` = 점수 내림차순(동점은 id 오름차순) 최대 3건 — `duplicate_of` 문서는 항상 포함 · 2단계 폴백(종전 제목+본문 해시) 일치 = `exact: true, score: 1.0` · 폴백 해시에 쓰는 제목 = 결정(조립) 제목. **계측**: 사본 DB(활성 약 233건) 100항목 미리보기 0.03초 · 합성 2,000건 상대 0.259초(역색인 — 5-gram을 공유하는 문서에만 자카드). **알려진 오탐 가능성(표본 미확인 · R51)**: 이미지를 고정 토큰 `[img]`로 바꾸므로, 일반 지문 + 이미지뿐인 보기를 가진 서로 다른 문항이 2단계로 잡힐 수 있다.
 
 **⑦ 기존 계약 순수 가산(전부 기본값 있음)**
 
@@ -1951,11 +1961,19 @@ backend/services/fetchers/
 
 커밋: [새로 추가] = 조립 제목 + `exam_ref` 저장(**`override.title`이 있으면 그 제목이 이긴다** — 식별은 제목과 독립) · [병합] = 대상 `exam_ref`가 NULL이면 채움(대상 제목·본문 불변).
 
+> **⑦ 실측 확정(2026-12-06)**: 재계산 경고 4종(`exam_unidentified`·`exam_ref_mismatch`·`title_rule_miss`·`title_is_content`)은 사이드카·`warnings_override` **승계 대상이 아니다**(매번 다시 계산 — `exam_malformed`만 승계) · [병합]의 `exam_ref` 채움은 대상이 `past_question`일 때만 · 재출제 관계 생성은 **양방향** 기존 관계를 확인(어느 방향이든 이미 있으면 무시) · `approve_reissue`의 id는 후보 목록과 대조하지 않는다(없는 문서만 조용히 무시 — `_create_relation` 전례) · 복구·병합 미리보기의 시험 정보 소실 한계 = §4.3 `[S63]` 포인터.
+
 **⑧ 다른 경로** — 재생성 [교체](§4.20·F30 `apply_regenerate_job`)는 **문제 타입의 제목을 바꾸지 않는다** · AI 응용 생성(§4.21)은 출력 `topic` 1키 가산(누락 = 종전 "지문 첫 줄 40자" 폴백 · 문항 폐기 0) · 변환 프롬프트 `prompts/convert.md` §2 개정(`title` = 회차·번호만 · `exam`·`topic`·`ask` 행).
+
+> **⑧ 실측 확정(2026-12-06)**: `convert.md` 예시는 past_question **1곳**만 정정(+ `exam` 객체) — `topic`·`ask`를 보여 주는 question 예시는 없다 · 자가 점검 **8-1** 추가 · 응용 생성의 `topic` 지시 위치 = `convert_service._build_applied_exam_prompt`(+ `_normalize_applied_exam_items` 통과) · 재생성 초안 화면은 문제 타입에서 제목 비교 칸을 숨기고 "제목은 바뀌지 않습니다." 1줄(screens §5.9 `[S63]`).
+>
+> **이름 충돌 주의(실측 확정)**: fetch 계열의 `exam_ref`(`fetchers/base.py` · `fetch_service.py` · `import_run_service.py`의 `fetch_request.exam_ref` — 사이트 게시물 키 `artlSeq`)는 이 절의 `documents.exam_ref`(시험 식별)와 **다른 값**이다. 개명·주석은 별지 §13 FB-49(미편성).
 
 **⑨ 하지 않는 것(지시서 §4 정본)**: FB-48 본문 재서술 · 기존 AI 생성 문항 주제 재부여(LLM 잡) · 실기 기준 조정 · 식별 정정 UI·PATCH · 개념·플래시카드 제목 규칙 · 미리보기 내부 항목 간 중복 · 기존 DB 중복 자동 병합·삭제 · 새 `status` 값 · `format_version` 2 · 제목 이력·되돌리기 엔드포인트.
 
 **구현 앵커(2026-12-06 편성 실측 — 행 번호는 구현 시 재확인)**: `models.py` `Document :79`(`source_detail`) · `DocumentRelation :279~294`(CHECK 없음) · Alembic head `e8b3c5d1f402` · `services/import_service.py`(`_normalize_hash :98` · `_validate_item :350~477` · `_existing_hash_map :483` · `create_preview :537~`(판정 `:659·689`) · `_create_document :971` · `_merge_document :1002` · `commit_import :1100~`) · `schemas/import_schema.py :58~164` · `services/applied_exam_service.py`(`validate_items` 통과 dict `:395~407` · `_derive_title :425` · `_save_generated :477~`) · `services/convert_service.py :2904` · `services/settings_service.py :14·275` · `prompts/convert.md :52·191·199` · 프론트 `pages/import/PreviewStep.tsx :82·143·383` · `importShared.ts:68` · `ImportPage.tsx:412`.
+
+**구현 실측(2026-12-06 — 신설 파일)**: `alembic/versions/f3a7c9e2b815_s63_exam_ref.py`(down_revision `e8b3c5d1f402` · 빈 DB 왕복 성공 · 각 단계 FTS 트리거 3개 존재) · `services/doc_identity.py` · `services/title_cleanup_service.py` · `schemas/title_cleanup.py` · 프론트 `components/settings/TitleCleanupSection.tsx` · `utils/examRef.ts` · 테스트 `test_doc_identity.py`·`test_import_dedupe.py`·`test_title_cleanup.py`. 위 "구현 앵커"의 행 번호는 편성 시점 값(구현 뒤 밀렸다).
 
 **말미 확인**: **DDL 1(컬럼 1 + 인덱스 1 · §6.2 등재 · Alembic 1 · R51) · 신규 엔드포인트 3 · 기존 스키마 순수 가산 7 · 반입 JSON 선택 필드 3 · settings 키 1 · 관계 값 1(DDL 0) · 잡 kind 0 · LLM 호출 경로 0 · 신규 의존 0 · 파일 조작 0 · 문서 본문 변경 0 · 물리 삭제 0.**
 

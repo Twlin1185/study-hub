@@ -44,7 +44,10 @@ export default function ResultStep({
         </div>
         <div className="rounded-lg border border-border bg-surface p-3">
           <h2 className="mb-1 text-sm font-semibold text-primary">생성된 관계</h2>
-          <p className="text-xs text-primary">{result.relations_created}건</p>
+          <p className="text-xs text-primary">
+            {result.relations_created}건
+            {(result.reissue_linked ?? 0) > 0 && ` · 재출제 연결 ${result.reissue_linked}`}
+          </p>
         </div>
       </div>
 

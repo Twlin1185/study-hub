@@ -530,6 +530,7 @@ def get_document_detail(db: Session, document_id: int) -> DocumentDetail:
         style=_decode_style(document.style),
         source_id=document.source_id,
         source_detail=document.source_detail,
+        exam_ref=document.exam_ref,
         is_active=bool(document.is_active),
         forked_from=document.forked_from,
         created_at=document.created_at,

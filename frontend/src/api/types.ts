@@ -75,7 +75,10 @@ export type RelationDirection = 'from' | 'to'
 // (created_by='embed'). 사용자가 직접 선택·해제할 수 없고, 문서 상세의 역참조 목록·삭제 경고에만
 // 쓰인다. 그래서 사용자 선택용 RelationType과 분리한다.
 export type DerivedRelationType = 'embeds'
-export type AnyRelationType = RelationType | DerivedRelationType
+// stage-63 — 'reissue_of' = 같은 문제의 다른 회차(반입 커밋이 만든다 · 수동 생성 불가). 표시 라벨만
+// 있고 사용자 선택지(RelationType)에는 넣지 않는다.
+export type ImportedRelationType = 'reissue_of'
+export type AnyRelationType = RelationType | DerivedRelationType | ImportedRelationType
 
 export interface RelatedDocument {
   document_id: number
@@ -140,6 +143,8 @@ export interface DocumentDetail {
   explanation: string | null
   // stage-59(api §4.35 ②) — 추가 해설(마커 1줄 포함 Markdown). null = 없음. 응답 전용(PATCH 불가).
   explanation_extra?: string | null
+  // stage-63(api §4.36 ①) — 기출 시험 식별 `종목|연도-회차|필기·실기|번호`. 읽기 전용(PATCH 불가).
+  exam_ref?: string | null
   difficulty: number | null
   source_id: number | null
   source_detail: string | null
@@ -235,6 +240,10 @@ export interface ImportSummary {
   // S15(설계 §4.17 ⑤) — 경고(1개 이상) 항목 수. 변환 파이프라인(convert·fetch) preview에만
   // 존재 — 필드 부재(구버전 응답·직접 업로드 JSON)는 경고 없음(0)으로 처리한다.
   warning?: number
+  // stage-63(api §4.36 ⑦) — 순수 가산(구버전 응답은 필드 부재 = 0).
+  similar?: number
+  reissue?: number
+  exam_unidentified?: number
 }
 
 // S15(설계 §4.17 ⑤·⑥, R7 보강) — 변환 신뢰 게이트 경고. 변환 파이프라인(convert·fetch) preview
@@ -250,11 +259,28 @@ export type ImportItemWarning =
   | 'match_unavailable'
   | 'no_category'
   | 'category_malformed'
+  // stage-63(api §4.36 ⑦) — 5종 모두 표시만(기본 반입 제외 대상 아님).
+  | 'exam_unidentified'
+  | 'exam_malformed'
+  | 'exam_ref_mismatch'
+  | 'title_rule_miss'
+  | 'title_is_content'
 
 export interface ImportDuplicateOf {
   id: number
   doc_no: string
   title: string
+}
+
+// stage-63(api §4.36 ⑥⑦) — 중복·재출제·유사 후보(점수 내림차순 최대 3건).
+export interface ImportDupCandidate {
+  id: number
+  doc_no: string
+  title: string
+  exam_ref: string | null
+  kind: 'duplicate' | 'reissue' | 'similar'
+  exact: boolean
+  score: number
 }
 
 export interface ImportSuggestCategory {
@@ -290,6 +316,12 @@ export interface ImportItem {
   choices?: unknown[] | null
   answer?: string | null
   explanation?: string | null
+  // stage-63(api §4.36 ⑦) — 순수 가산. 필드 부재(구버전 응답) = 식별 없음·후보 없음.
+  exam_ref?: string | null
+  exam_inferred?: boolean
+  title_original?: string | null
+  dup_stage?: 1 | 2 | 3 | null
+  dup_candidates?: ImportDupCandidate[]
 }
 
 // stage-42(B3, §4.3) — 검토 단계 편집분. 선택지(choices) 구조 편집은 제외(반입 후 문서
@@ -301,6 +333,27 @@ export interface ImportItemOverride {
   explanation?: string
 }
 
+// stage-63(api §4.36 ④) — 시험 정보 입력 봉투. 기출 항목이 없으면 null.
+export type ExamKind = '필기' | '실기'
+export type ExamContextNeed = 'cert' | 'year' | 'round' | 'kind'
+export interface ImportExamContext {
+  cert: string | null
+  year: number | null
+  round: number | null
+  kind: ExamKind | null
+  needs: ExamContextNeed[]
+  dates: string[]
+  remembered: boolean
+}
+
+export interface ImportExamContextRequest {
+  cert?: string
+  year?: number
+  round?: number
+  kind?: ExamKind
+  remember_round?: boolean
+}
+
 export interface ImportPreviewResponse {
   preview_id: string
   run_id?: number // stage-56 가산 — POST /import/preview(사용자 변환 JSON) 응답에만
@@ -310,6 +363,7 @@ export interface ImportPreviewResponse {
   // S13(F40-①, 설계 §4.3): 디스크 보존본에서 복구된 미리보기. 항목 index는 안정하지만
   // 중복 판정(duplicate_of)은 복구 시점 DB 기준으로 재계산되므로 화면에 소표기한다.
   recovered?: boolean
+  exam_context?: ImportExamContext | null
 }
 
 export interface ImportDecision {
@@ -321,6 +375,8 @@ export interface ImportDecision {
   approve_relations?: number[]
   // stage-42(B3, §4.3) — 검토 단계에서 편집한 항목만 채워 보낸다(미편집 = 생략).
   override?: ImportItemOverride
+  // stage-63(api §4.36 ⑦) — [새로 추가]일 때만 유효. 재출제로 연결할 기존 문서 id.
+  approve_reissue?: number[]
 }
 
 export interface ImportCommitRequest {
@@ -336,6 +392,8 @@ export interface ImportCommitResult {
   new_documents: { id: number; doc_no: string; title: string }[]
   categories_created: string[]
   relations_created: number
+  // stage-63 — 재출제 관계 연결 수(구버전 응답은 필드 부재 = 0).
+  reissue_linked?: number
   // S13(F40-①): 만료된 preview를 디스크 보존본으로 복구한 뒤 커밋했음(설계 §4.3).
   recovered?: boolean
 }
@@ -798,6 +856,7 @@ export interface CustomDDay {
 
 // settings는 key-value 저장이라 응답 스키마가 고정되어 있지 않음. 현재 알려진 키만 타입에 반영.
 export interface SettingsResponse {
+  'exam.profiles'?: ExamProfiles
   'srs.daily_limit'?: number
   'quiz.default_count'?: number
   // 설계 §4.10 — 값은 문자열 "daily"(자동 백업 활성) | ""(비활성). 백엔드 기동 훅이
@@ -862,6 +921,14 @@ export interface ThemeCustom {
   light?: ThemeCustomPalette
   dark?: ThemeCustomPalette
 }
+
+// stage-63(api §4.36 ⑤) — 설정 키 exam.profiles. 쓰기는 반입 시험 정보·제목 정리 적용이 서버에서 병합한다
+// (프론트가 PUT으로 직접 쓰지 않는다). 읽기 = 과목 표 편집 초기값.
+export interface ExamProfile {
+  rounds?: Record<string, string>
+  subjects?: Partial<Record<ExamKind, SubjectRange[]>>
+}
+export type ExamProfiles = Record<string, ExamProfile>
 
 export type SettingsPatch = Partial<SettingsResponse>
 
@@ -1944,4 +2011,80 @@ export interface ImportRunDismissResponse {
 export interface ImportRunAdoptResponse {
   created: number
   skipped: number
+}
+
+// ---- 기출 제목 정리 (stage-63 · api §4.36 ④⑤ · 지시서 규약 K) ----
+
+export type TitleCleanupReason = 'ok' | 'no_number' | 'needs_input' | 'unchanged' | 'excluded'
+
+export interface TitleCleanupGroupInput {
+  key: string
+  cert?: string
+  year?: number
+  round?: number
+  kind?: ExamKind
+}
+
+export interface SubjectRange {
+  from: number
+  to: number
+  name: string
+}
+
+// 설정 키 exam.profiles 의 과목 표 부분 — {종목: {필기|실기: 구간[]}}.
+export type SubjectTable = Record<string, Partial<Record<ExamKind, SubjectRange[]>>>
+
+export interface TitleCleanupRequest {
+  groups?: TitleCleanupGroupInput[]
+  subjects?: SubjectTable
+  exclude_ids?: number[]
+}
+
+export interface TitleCleanupApplyRequest extends TitleCleanupRequest {
+  expected_ready: number
+}
+
+export interface TitleCleanupGroup {
+  key: string
+  count: number
+  year: number | null
+  round: number | null
+  date: string | null
+  kind: ExamKind | null
+  cert: string | null
+  cert_suggestion: string | null
+  needs: ExamContextNeed[]
+}
+
+export interface TitleCleanupItem {
+  id: number
+  doc_no: string
+  old_title: string
+  new_title: string | null
+  exam_ref: string | null
+  group: string
+  reason: TitleCleanupReason
+}
+
+export interface TitleCleanupPreview {
+  groups: TitleCleanupGroup[]
+  subject_proposal: Record<string, Partial<Record<ExamKind, (SubjectRange & { support: number })[]>>>
+  items: TitleCleanupItem[]
+  conflicts: { exam_ref: string; document_ids: number[] }[]
+  summary: { target: number; ready: number; unresolved: number; conflict: number }
+}
+
+export interface TitleCleanupChange {
+  id: number
+  doc_no: string
+  old_title: string
+  new_title: string
+  exam_ref: string
+}
+
+export interface TitleCleanupApplyResult {
+  updated: number
+  unchanged: number
+  skipped: number
+  changes: TitleCleanupChange[]
 }

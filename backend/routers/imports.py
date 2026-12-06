@@ -19,6 +19,7 @@ from schemas.answer_key import (
 from schemas.import_schema import (
     CommitRequest,
     CommitResult,
+    ExamContextRequest,
     PreviewMergeRequest,
     PreviewResponse,
 )
@@ -91,6 +92,15 @@ def get_preview(preview_id: str, db: Session = Depends(get_db)) -> PreviewRespon
     """캐시된 미리보기 재조회 (설계 §4.3, S6) — convert 잡의 result_preview_id로 접근.
     S13(F40-①): 캐시 미스(TTL 만료·서버 재시작)면 `import/auto/` 보존본으로 복구한다."""
     return import_service.get_preview(db, preview_id)
+
+
+@router.post("/preview/{preview_id}/exam-context", response_model=PreviewResponse)
+def apply_exam_context(
+    preview_id: str, req: ExamContextRequest, db: Session = Depends(get_db)
+) -> PreviewResponse:
+    """미리보기 시험 정보 입력(S63 — 설계 §4.36 ④) — 칸이 빈 기출 항목에만 적용 후 식별·제목·
+    중복 판정을 다시 계산한 미리보기를 반환. 404 없음 · 409 커밋 완료분 · 422 형식."""
+    return import_service.apply_exam_context(db, preview_id, req)
 
 
 @router.get("/preview/{preview_id}/json")

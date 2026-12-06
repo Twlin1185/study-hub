@@ -15,6 +15,9 @@ export interface ItemDecisionState {
   approvedRelationIds: number[]
   // stage-42(B3, §4.3) — 검토 단계 편집분. 값을 가진 필드만 채워진다(전체 undefined = 미편집).
   override?: ImportItemOverride
+  // stage-63(api §4.36 ⑦) — 재출제로 연결할 기존 문서 id. [새로 추가]일 때만 커밋에 실린다.
+  // 초기값 = 본문 일치(exact) 재출제 후보 · 유사(exact=false)는 기본 해제.
+  approveReissue: number[]
 }
 
 export const TYPE_LABEL: Record<string, string> = {
@@ -60,11 +63,44 @@ export function hasExclusionWarning(warnings: ImportItemWarning[] | undefined): 
   return warnings?.some((w) => w === 'solved_answer' || w === 'fabrication_suspect') ?? false
 }
 
+// stage-63(규약 L) — 새 경고 5종(exam_unidentified·exam_malformed·exam_ref_mismatch·title_rule_miss·
+// title_is_content)은 표시만이라 hasExclusionWarning에 넣지 않는다(기본 결정 불변).
+
+// 재출제 후보 중 기본 체크 대상(본문 일치 = exact) id 목록.
+export function defaultReissueIds(item: ImportItem): number[] {
+  return (item.dup_candidates ?? []).filter((c) => c.kind === 'reissue' && c.exact).map((c) => c.id)
+}
+
+// 시험 정보 적용 등으로 미리보기가 새 응답으로 교체될 때 — 진행 중 결정은 index 기준으로 유지하고,
+// 상태(status)가 바뀐 항목(또는 새로 생긴 항목)만 기본 결정을 다시 계산한다(규약 L).
+export function mergeDecisions(
+  prevItems: ImportItem[],
+  prevDecisions: Record<number, ItemDecisionState>,
+  nextItems: ImportItem[],
+): Record<number, ItemDecisionState> {
+  const fresh = buildInitialDecisions(nextItems)
+  const prevStatus = new Map(prevItems.map((i) => [i.index, i.status]))
+  const merged: Record<number, ItemDecisionState> = {}
+  for (const item of nextItems) {
+    const kept = prevDecisions[item.index]
+    const next = fresh[item.index]
+    if (!next) continue
+    if (kept && prevStatus.get(item.index) === item.status) {
+      // 이전 결정에 approveReissue 자체가 없을 때(undefined)만 기본값으로 채운다 — 빈 배열(사용자가 모두 해제)은 유지.
+      merged[item.index] = { ...kept, approveReissue: kept.approveReissue ?? next.approveReissue }
+    } else {
+      merged[item.index] = kept?.override ? { ...next, override: kept.override } : next
+    }
+  }
+  return merged
+}
+
 export function buildInitialDecisions(items: ImportItem[]): Record<number, ItemDecisionState> {
   const initial: Record<number, ItemDecisionState> = {}
   for (const item of items) {
     if (item.status === 'error') continue
     initial[item.index] = {
+      approveReissue: defaultReissueIds(item),
       action: item.status === 'duplicate_suspect' || hasExclusionWarning(item.warnings) ? 'skip' : 'new',
       // 분류 제안은 기존/생성 제안 모두 기본 체크 — 단, 컨테이너(자식이 있는 중간 노드) 제안은
       // stage-42(B4-S8) 기본 미체크(하위 분류에 연결하는 편이 나아 강제하지 않되 유도).

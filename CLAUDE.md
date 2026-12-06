@@ -4,7 +4,7 @@
 (FastAPI + SQLite + React). 개인용, 홈 네트워크 전용.
 
 **현재 버전 v2.04.1** (2026-11-09 발행) — 버전 단일 출처 = 루트 `VERSION` · 규약·이력 =
-`docs/03-release/CHANGELOG.md`. **다음**: V3 계획(`v3.plan.md`) P1 안전망 — V3-01 테스트 기반 → V3-02 CI. v2.04.2·v2.04.3은 발행 대기(사용자 회신). 잔여 할 일은 `docs/01-plan/backlog.md`(후보를 여기
+`docs/03-release/CHANGELOG.md`. **다음**: V3 계획(`v3.plan.md`) P1 안전망 — V3-01 테스트 기반 → V3-02 CI. v2.04.2·v2.04.3·v2.07.1은 발행 대기(사용자 회신). 잔여 할 일은 `docs/01-plan/backlog.md`(후보를 여기
 나열하지 않는다). 진척·경위는 stage-index·stage 문서에만.
 
 ## 작업 사이클 (stage는 "할 일을 정한 뒤" 쓰는 산출물)
