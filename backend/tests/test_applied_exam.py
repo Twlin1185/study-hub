@@ -19,7 +19,7 @@ from database import Base
 from exceptions import ValidationAppError
 from schemas.applied_exam import AppliedExamGenerateRequest, AppliedExamPrepareRequest
 from schemas.exam import ExamAnswerItem, ExamSubmitRequest
-from services import applied_exam_service, convert_service, exam_service, quiz_service
+from services import applied_exam_service, convert_service, exam_service, llm_engine_service, quiz_service
 from services import source_match, tag_rule_service
 from services.source_match import SourceMatcher
 
@@ -600,9 +600,13 @@ def test_generate_request_invalid_mode_rejected_422():
         AppliedExamGenerateRequest(mode="bogus")
 
 
-def test_start_applied_exam_job_stores_mode_in_job_record_label_unchanged(db, restore_queue_paused):
+def test_start_applied_exam_job_stores_mode_in_job_record_label_unchanged(
+    db, restore_queue_paused, monkeypatch
+):
     """잡 레코드에 mode를 보관하되 label은 불변(체크리스트 ①) — 큐를 일시정지해 워커가
-    실제로 잡을 집어가지 못하게 한 뒤 잡 딕셔너리만 즉시 검사하고 치운다."""
+    실제로 잡을 집어가지 못하게 한 뒤 잡 딕셔너리만 즉시 검사하고 치운다.
+    엔진 가용성은 스텁(실 PATH의 claude CLI 탐지에 의존하지 않는다 — stage-65 §2 H)."""
+    monkeypatch.setattr(llm_engine_service, "is_engine_available", lambda engine: True)
     convert_service.pause_queue()
     job_id_default = convert_service.start_applied_exam_job(
         db=db, gen_id="g1", scope_label="범위", requested_count=2, basis_docs=[], engine="claude-cli"
@@ -629,11 +633,12 @@ def test_build_applied_exam_prompt_tags_instruction_only_for_accumulate():
     assert "tags" not in prompt_oneshot
 
 
-def test_get_status_result_includes_mode_field(db, restore_queue_paused):
+def test_get_status_result_includes_mode_field(db, restore_queue_paused, monkeypatch):
     """상태 응답 `result`에 `mode` 필드 순수 추가(체크리스트 마지막 항목) — 실 LLM 호출
     없이 잡을 'done'으로 직접 마킹해(단위 테스트 관례) `get_status`가 §4.21 S24 개정
     블록이 요구하는 필드를 API 스키마(`AppliedExamStatus.result.mode`)까지 그대로
-    실어 나르는지 확인한다."""
+    실어 나르는지 확인한다. 엔진 가용성은 스텁(실 PATH 비의존 — stage-65 §2 H)."""
+    monkeypatch.setattr(llm_engine_service, "is_engine_available", lambda engine: True)
     convert_service.pause_queue()
     job_id = convert_service.start_applied_exam_job(
         db=db, gen_id="g-status", scope_label="범위", requested_count=1, basis_docs=[], engine="claude-cli",
