@@ -310,7 +310,7 @@
 ### 7.1 구현 분담·커밋
 
 - 백엔드 코어 B-1~B-6·B-11(`doc_identity.py` · `import_service.py` 개편 — **opus 승격** · 규약 M) · 주변부 B-7~B-10(sonnet) · 프론트 F-1~F-7(sonnet) · 검토 = `stage-reviewer`(Opus).
-- 커밋: `fed8094`(B-1~6·11 · F-1~7) · `96236f1`(B-7~10·12 + 과목 표 종목 키 수정) · 검토·브라우저 실측 반영 `84a1b13`.
+- 커밋: `fed8094`(B-1~6·11 · F-1~7) · `96236f1`(B-7~10·12 + 과목 표 종목 키 수정) · 검토·브라우저 실측 반영 `84a1b13` · 문서 `a28d561` · **PR #128**(머지 대기).
 - 신설 파일: `backend/services/doc_identity.py` · `backend/services/title_cleanup_service.py` · `backend/schemas/title_cleanup.py` · `backend/alembic/versions/f3a7c9e2b815_s63_exam_ref.py` · `frontend/src/components/settings/TitleCleanupSection.tsx` · `frontend/src/utils/examRef.ts` · 테스트 3파일(§7.3).
 
 ### 7.2 스키마(B-1 · DoD 1)
