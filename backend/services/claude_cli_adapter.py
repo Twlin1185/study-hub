@@ -228,3 +228,18 @@ def stream_args(exe: str, model: Optional[str] = None) -> List[str]:
     if model:
         args.extend(["--model", model])
     return args
+
+
+def ping_args(exe: str) -> List[str]:
+    """진단 ping 인자 조립(stage-67 B-6 · FB-40 ⓑ) — 실행기(`stream_args`)와 같은 도구 제한
+    (`TOOL_RESTRICTION_ARGS`)을 쓴다. 위치 인자 `ping`은 가변 인자 옵션(`--tools`) 앞에 둔다."""
+    return [
+        exe,
+        "-p",
+        "ping",
+        "--output-format",
+        "json",
+        "--max-turns",
+        "1",
+        *TOOL_RESTRICTION_ARGS,
+    ]

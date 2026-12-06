@@ -243,9 +243,11 @@ def _check_claude_cli_login() -> tuple[bool, Optional[str]]:
     exe = _find_claude_executable()
     if exe is None:
         return False, "not_installed"
+    from services import claude_cli_adapter
+
     try:
         proc = subprocess.run(
-            [exe, "-p", "ping", "--output-format", "json", "--max-turns", "1"],
+            claude_cli_adapter.ping_args(exe),
             capture_output=True,
             text=True,
             encoding="utf-8",
