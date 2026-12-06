@@ -1,6 +1,6 @@
 # Stage 64 — 탐색에서 문서 바로 삭제: 카드 ⋯ 메뉴 [삭제] + 즉시 삭제·[되돌리기] 알림 띠 (FB-50) (v2.0.x · 사소)
 
-> 상태: **착수 전** · 편성 2026-12-06 · 번호 64 · **사용자 확정 대기 0** — 착수 전 결정 1건(확인 모달 vs 즉시 삭제)은 **사용자 확정 = ⓑ 즉시 삭제 + [되돌리기]**(2026-12-06 표 질의 회신 · 등재 시 권고 초안 ⓐ를 사용자가 번복). 그 밖(§2 B~F — 알림 띠의 위치·문구·소멸 시간 등 구현 세부)은 위임 판정 = **권고안 확정 · 이견 시 해당 규약만 변경**(stage-57·59·60·61·62 전례).
+> 상태: **완료 (발행 대기 — DoD 8 사용자 회신)** · 구현·검토 2026-12-06 · DoD 1~7 충족 · Opus 조건부 통과(치명 0 · 중요 0 · 경미 2 반영) · 경위 = §7 · 편성 2026-12-06 · 번호 64 · **사용자 확정 대기 0** — 착수 전 결정 1건(확인 모달 vs 즉시 삭제)은 **사용자 확정 = ⓑ 즉시 삭제 + [되돌리기]**(2026-12-06 표 질의 회신 · 등재 시 권고 초안 ⓐ를 사용자가 번복). 그 밖(§2 B~F — 알림 띠의 위치·문구·소멸 시간 등 구현 세부)은 위임 판정 = **권고안 확정 · 이견 시 해당 규약만 변경**(stage-57·59·60·61·62 전례).
 > **버전 영향: 사소**(CHANGELOG 머리 규약 ③ — "버그픽스·다듬기"): 기존 화면(탐색)의 기존 메뉴에 **항목 1개**를 더하고, 이미 있는 단건 삭제·복원 엔드포인트와 훅을 그대로 쓴다. 새 라우트 0 · DDL 0 · 신규 엔드포인트 0 · 응답 스키마 변경 0 · settings 키 0 · 신규 의존 0 · 백엔드 변경 0(프론트만) · 기능 퇴역 0. → 산출 버전 = 규약 ② PP+1 = **v2.07.2 예정**(stage-63 v2.07.1이 발행 대기 중 — "선점 없음" 규약대로 완료·발행 순서로 확정 · 미발행 57~63과의 발행 단위 합류는 발행 시점 판정). 마스터 §14 M 행 · §5 F 행 **추가 없음**(사소) · R 신설 0(스키마 무변 — 관련 감시 = R37 엔트리 청크 Δ 기록).
 > 생성 경위: `backlog.md` §1 **FB-50**(별지 `editor-v2.plan.md` §13 580행 — 2026-12-06 사용자 제안 "탐색에서 문서를 바로 삭제할 수 있는 기능" · 같은 날 등재 PR #129). 단독 사소 stage(동승 없음).
 > 정본 포인터: 화면 계약 = screens **§5.2 `[S64]`**(**Design v1.87**) · API = **신규 0**(기존 §4 `DELETE /api/documents/{id}` · `POST /api/documents/{id}/restore` 그대로 — api 문서 무변) · DDL 0 · 불변 규칙 3(소프트 삭제)·5(색 토큰)·8(에러 포맷)·9·10 · D10/R40(신규 의존 0) · R37(엔트리 청크 Δ) · stage-62 산출(`hooks/useMenuDismiss.ts` 메뉴 키보드 규약) 사용 · UX 기준 = "1회째 안 보이는 동작 금지"(삭제 결과와 [되돌리기]가 반드시 보여야 한다) · 발행 절차 = CHANGELOG 머리 규약 ⑤.
@@ -87,17 +87,17 @@
 
 소유 파일: `frontend/src/components/DocCard.tsx` · `frontend/src/pages/Explore.tsx` · `frontend/src/components/ExploreDeleteNotice.tsx`(신설).
 
-- [ ] F-0 착수 실측(코드 0): ① `components/Tree.tsx`에 문서 행·문서용 ⋯ 메뉴가 없는지 1회 확인(§1 실측과 다르면 **멈추고 보고** — 범위 판정 재확인) ② `<DocCard` 사용처가 `Explore.tsx` 1곳인지 Grep ③ `components/ui/Button`의 `iconOnly` 닫기용 아이콘 이름(`close` 등) 확인.
-- [ ] F-1 `DocCard.tsx` — §2 B: 옵션 prop `onRequestDelete?` · `deleteDisabled?` · `deleting?` 추가 · 메뉴에 [삭제] `menuitem`("분류에 연결" 아래 · `text-wrong` · `disabled={deleteDisabled}` · 클릭 = `setMenuOpen(false)` → `onRequestDelete(doc)`) · `deleting`이면 카드 루트에 `aria-busy="true"` + `opacity-60`. `onRequestDelete`가 없으면 항목 미렌더. 기존 항목·체크박스·드래그·제목 버튼·`useMenuDismiss` 호출 무변.
-- [ ] F-2 `ExploreDeleteNotice.tsx` 신설 — §2 C: props 예시 `{ notice: { kind: 'deleted' | 'restored' | 'delete-error' | 'restore-error'; docId: number; title: string; message?: string } | null; restoring: boolean; onUndo: () => void; onClose: () => void }` · 상태 4가지 문구·버튼·`role` · 위치·표면 클래스 · 자동 소멸(10초 / 4초 / 없음 · 호버·포커스 중 정지 · `notice`가 바뀌면 타이머 재시작 · 언마운트 시 타이머 정리) · "삭제됨"으로 바뀔 때 컨테이너 포커스. 색 리터럴 0.
-- [ ] F-3 `Explore.tsx` — §2 D: `useDeleteDocument`·`useRestoreDocument` 가져오기 · 띠 상태 `useState` 1개 · `DocCard`에 `onRequestDelete`·`deleteDisabled={deleteDocument.isPending}`·`deleting={…그 카드}` 전달 · 삭제 성공 시 `selectedDocIds`·`anchorId` 정리 · 성공/실패별 띠 상태 · [되돌리기] 처리 · `<ExploreDeleteNotice>`를 화면 루트(그리드 `section` 밖 · 모달 묶음 근처)에 렌더. 필터 초기화 effect(`:154~159`)는 띠를 지우지 **않는다**. 기존 다건 흐름(`bulk-*` 모달 · `bulkResultSummary`) 무변.
-- [ ] F-4 자기 점검: `npx tsc --noEmit` 0 · 소유 3파일 밖 변경 0(`git diff --stat -- . ':!frontend/dist'`).
+- [x] F-0 착수 실측(코드 0): ① `components/Tree.tsx`에 문서 행·문서용 ⋯ 메뉴가 없는지 1회 확인(§1 실측과 다르면 **멈추고 보고** — 범위 판정 재확인) ② `<DocCard` 사용처가 `Explore.tsx` 1곳인지 Grep ③ `components/ui/Button`의 `iconOnly` 닫기용 아이콘 이름(`close` 등) 확인.
+- [x] F-1 `DocCard.tsx` — §2 B: 옵션 prop `onRequestDelete?` · `deleteDisabled?` · `deleting?` 추가 · 메뉴에 [삭제] `menuitem`("분류에 연결" 아래 · `text-wrong` · `disabled={deleteDisabled}` · 클릭 = `setMenuOpen(false)` → `onRequestDelete(doc)`) · `deleting`이면 카드 루트에 `aria-busy="true"` + `opacity-60`. `onRequestDelete`가 없으면 항목 미렌더. 기존 항목·체크박스·드래그·제목 버튼·`useMenuDismiss` 호출 무변.
+- [x] F-2 `ExploreDeleteNotice.tsx` 신설 — §2 C: props 예시 `{ notice: { kind: 'deleted' | 'restored' | 'delete-error' | 'restore-error'; docId: number; title: string; message?: string } | null; restoring: boolean; onUndo: () => void; onClose: () => void }` · 상태 4가지 문구·버튼·`role` · 위치·표면 클래스 · 자동 소멸(10초 / 4초 / 없음 · 호버·포커스 중 정지 · `notice`가 바뀌면 타이머 재시작 · 언마운트 시 타이머 정리) · "삭제됨"으로 바뀔 때 컨테이너 포커스. 색 리터럴 0.
+- [x] F-3 `Explore.tsx` — §2 D: `useDeleteDocument`·`useRestoreDocument` 가져오기 · 띠 상태 `useState` 1개 · `DocCard`에 `onRequestDelete`·`deleteDisabled={deleteDocument.isPending}`·`deleting={…그 카드}` 전달 · 삭제 성공 시 `selectedDocIds`·`anchorId` 정리 · 성공/실패별 띠 상태 · [되돌리기] 처리 · `<ExploreDeleteNotice>`를 화면 루트(그리드 `section` 밖 · 모달 묶음 근처)에 렌더. 필터 초기화 effect(`:154~159`)는 띠를 지우지 **않는다**. 기존 다건 흐름(`bulk-*` 모달 · `bulkResultSummary`) 무변.
+- [x] F-4 자기 점검: `npx tsc --noEmit` 0 · 소유 3파일 밖 변경 0(`git diff --stat -- . ':!frontend/dist'`).
 
 ### 묶음 V — 검증
 
-- [ ] V-1 자동: `npx tsc --noEmit` 0 · `npm run build` 성공(성공/실패 + 엔트리 청크 바이트 — 직전 기준선(stage-63 §7 기록값) 대비 Δ 기록 · R37 · 신규 의존 0) · `scripts/invariant-scan.ps1` PASS(기준선 갱신 0 예상 — 필요하면 사유 보고). **pytest 추가 없음**(백엔드 변경 0 · 불변 7) — 회귀 확인으로 `scripts/run-tests.ps1 -Full` 실패 0만 기록(직전 915 · PATH 의존 2건은 알려진 예외).
-- [ ] V-2 Grep 확인: 소유 3파일에 색 리터럴(`#[0-9a-f]{3,8}`·`rgb(`) 추가 0 · `frontend/package.json` 의존 변경 0 · `backend/` diff 0.
-- [ ] V-3 브라우저 실측 — **임시 포트(8000 금지) + 사본 DB**(원본 `study.db` 무접촉 · 끝나면 서버 종료 + 리스너 부재 확인 · 프로세스 일괄 종료 명령 금지) · PC 1280 + 모바일 390:
+- [x] V-1 자동: `npx tsc --noEmit` 0 · `npm run build` 성공(성공/실패 + 엔트리 청크 바이트 — 직전 기준선(stage-63 §7 기록값) 대비 Δ 기록 · R37 · 신규 의존 0) · `scripts/invariant-scan.ps1` PASS(기준선 갱신 0 예상 — 필요하면 사유 보고). **pytest 추가 없음**(백엔드 변경 0 · 불변 7) — 회귀 확인으로 `scripts/run-tests.ps1 -Full` 실패 0만 기록(직전 915 · PATH 의존 2건은 알려진 예외).
+- [x] V-2 Grep 확인: 소유 3파일에 색 리터럴(`#[0-9a-f]{3,8}`·`rgb(`) 추가 0 · `frontend/package.json` 의존 변경 0 · `backend/` diff 0.
+- [x] V-3 브라우저 실측 — **임시 포트(8000 금지) + 사본 DB**(원본 `study.db` 무접촉 · 끝나면 서버 종료 + 리스너 부재 확인 · 프로세스 일괄 종료 명령 금지) · PC 1280 + 모바일 390:
   - ⓐ 카드 ⋯ → 메뉴에 "분류에 연결"·"삭제" 2항목 · 열면 첫 항목 포커스 · ↓로 [삭제] · ↑↓ 순환 · Esc = 닫힘 + ⋯ 포커스 복귀 · Tab = 닫고 진행.
   - ⓑ [삭제] → 모달 없이 카드가 목록에서 사라짐 · "삭제됨" 띠 표시(제목·[되돌리기]·[닫기]) · 포커스가 띠로 이동 · 좌측 트리의 그 분류 문서 수 -1.
   - ⓒ [되돌리기] → 카드가 같은 목록에 복귀 · "되돌림" 띠 · 트리 문서 수 원복 · 복귀한 카드가 **체크 해제 상태**.
@@ -111,13 +111,13 @@
   - ⓚ 회귀: 다건 삭제(체크 → 막대 [삭제] → **확인 모달이 그대로 뜸** → 요약 줄) · 카드 "분류에 연결" · 드래그 단건 연결 · 문서 상세 삭제(확인 모달 그대로).
   - ⓛ 3테마(시험지·독서실·다크)에서 띠·[삭제] 글자색 대비 육안 확인 · 콘솔 에러 0.
   - 실측하지 못한 항목은 §7에 **미실측**으로 적는다(추정 통과 금지).
-- [ ] V-4 stage-reviewer(Opus) 검토 — 특히 ① 삭제가 소프트 삭제 경로(`DELETE /documents/{id}`)만 타는지(불변 3) ② 타이머 정리·경합(연속 삭제 중 이전 타이머 · 언마운트 뒤 setState) ③ 되돌리기 대상 id가 최신 1건으로 정확히 묶이는지 ④ 선택 Set 정리와 Shift 범위 앵커 ⑤ `role="status"`/`alert` 전환과 포커스 이동이 스크린리더·키보드에서 어색하지 않은지 ⑥ 소유 3파일·§4 경계 준수.
+- [x] V-4 stage-reviewer(Opus) 검토 — 특히 ① 삭제가 소프트 삭제 경로(`DELETE /documents/{id}`)만 타는지(불변 3) ② 타이머 정리·경합(연속 삭제 중 이전 타이머 · 언마운트 뒤 setState) ③ 되돌리기 대상 id가 최신 1건으로 정확히 묶이는지 ④ 선택 Set 정리와 Shift 범위 앵커 ⑤ `role="status"`/`alert` 전환과 포커스 이동이 스크린리더·키보드에서 어색하지 않은지 ⑥ 소유 3파일·§4 경계 준수.
 
 ### 묶음 D — 문서
 
-- [ ] D-1 `docs/manual/user-manual.html` — 탐색 절(「탐색 화면 읽는 법」 문단 · 487행 부근)에 카드 ⋯ 메뉴 [삭제](확인 없이 바로 삭제 · 화면 아래 알림의 [되돌리기] · 알림이 사라진 뒤에는 휴지통에서 복원) 2~3문장 추가. **같은 절의 낡은 문구 동반 정정**: 「여러 문서 한 번에 정리」 문단(482~483행)의 "[삭제](휴지통 없이 숨김 — 연결·학습 기록은 그대로)"는 stage-52 이후 사실과 다르다 → "휴지통으로 이동 — 복원 가능 · 연결·학습 기록은 그대로"로 고친다(이 stage가 손대는 절의 문서-코드 불일치).
-- [ ] D-2 설계 screens §5.2 `[S64]`를 "편성 · 착수 전" → "구현 실측 확정"으로(실측·편차·미실측 기록) · 색인 `study-app.design.md` 판번.
-- [ ] D-3 이 문서 체크박스 `[x]` · §7 완료 기록(커밋 · 엔트리 청크 Δ · V-3 항목별 결과 · 미실측 목록 · 편차 · 검토 결과).
+- [x] D-1 `docs/manual/user-manual.html` — 탐색 절(「탐색 화면 읽는 법」 문단 · 487행 부근)에 카드 ⋯ 메뉴 [삭제](확인 없이 바로 삭제 · 화면 아래 알림의 [되돌리기] · 알림이 사라진 뒤에는 휴지통에서 복원) 2~3문장 추가. **같은 절의 낡은 문구 동반 정정**: 「여러 문서 한 번에 정리」 문단(482~483행)의 "[삭제](휴지통 없이 숨김 — 연결·학습 기록은 그대로)"는 stage-52 이후 사실과 다르다 → "휴지통으로 이동 — 복원 가능 · 연결·학습 기록은 그대로"로 고친다(이 stage가 손대는 절의 문서-코드 불일치).
+- [x] D-2 설계 screens §5.2 `[S64]`를 "편성 · 착수 전" → "구현 실측 확정"으로(실측·편차·미실측 기록) · 색인 `study-app.design.md` 판번.
+- [x] D-3 이 문서 체크박스 `[x]` · §7 완료 기록(커밋 · 엔트리 청크 Δ · V-3 항목별 결과 · 미실측 목록 · 편차 · 검토 결과).
 
 ## 4. 이 단계에서 하지 않는 것 (불변 규칙 9 — 이 절이 우선)
 
@@ -161,4 +161,12 @@
 
 ## 7. 완료 기록
 
-(착수 후 추기)
+- **커밋**: `1469513` 편성 · `29c57b0` feat(3파일 + dist) · `5a3d0dd` fix(실측 발견 — 닫기 클릭 유실) · `f5b8302` fix(검토 경미 2건) · 완료 절차 문서 커밋 · 브랜치 `stage-64-explore-card-delete`.
+- **자동 검증**: `tsc` 0 · `npm run build` 성공 — 엔트리 청크 1,567.31 → **1,571.48 kB**(Δ +4.17 kB · +0.27% · gzip 455.38 → 456.50 kB · 신규 의존 0 · R37) · `invariant-scan` PASS(기준선 갱신 0) · 전체 테스트 **915 passed**(추가 0 · 백엔드 diff 0).
+- **F-0 실측**: `Tree.tsx`에 문서 행 없음(분류 노드 메뉴뿐) · `<DocCard` 사용처 = `Explore.tsx` 1곳 · 닫기 아이콘 = `close`.
+- **브라우저 실측**(Playwright · 격리 워크트리 + 사본 DB · 임시 포트 8765 — 종료·리스너 부재 확인 · 사용자 서버·원본 `study.db` 무접촉 · PC 1280 + 모바일 390): ⓐ 메뉴 2항목·첫 포커스 "분류에 연결"·↑↓ 순환·Esc 복귀 ⓑ 모달 0·카드 소멸·띠 표시·포커스 = 띠 ⓒ 되돌리기 → 복귀·미체크 ⓓ 휴지통 목록 API에 존재 ⓔ 10초 소멸(9초 유지 → 11초 소멸)·호버 유지·안쪽 포커스 유지·"되돌림" 4초 ⓕ 연속 삭제 = 두 번째 제목으로 교체 ⓖ 3건 선택 → 1건 삭제 → "2건 선택"·되돌린 카드 미체크 ⓘ 모바일: 띠 하단 735px ≤ 탭바 상단 743px · 가로 넘침 0 ⓙ 삭제 실패(카드 유지 · 11초 뒤에도 유지)·되돌리기 실패(서버 message + [휴지통 열기] `/trash?tab=documents`) ⓚ 다건 삭제 확인 모달·"분류에 연결" 모달 — **통과** · 콘솔 오류 0(차단 주입분 제외).
+- **실측 발견 1건 수정**(`5a3d0dd`): 띠의 [닫기]가 빠른 클릭·탭에서 눌리지 않음 — 원인 = 호버·포커스를 state로 두어 누르는 도중 재렌더 → 공용 `ui/Icon`(innerHTML 주입)의 안쪽 노드 교체 → mousedown·mouseup 대상이 갈려 click 미발화. 조치 = 타이머를 ref로(정지·재개 재렌더 0) + `memo`(비교 = notice·restoring) · 재실측 통과(PC·390). 근본 원인(공용 Icon)은 `ui/**` 범위 밖 → **FB-51 등재**.
+- **검토(Opus)**: 조건부 통과 — 치명 0 · 중요 0 · **경미 2 전건 반영**(`f5b8302`): ① 늦게 끝난 되돌리기가 새 띠를 덮어씀 → 결과는 그 "삭제됨" 띠가 떠 있을 때만 반영(닫은 뒤 재등장도 해소) ② 내용 교체·포커스 이탈 때 호버 중인데도 타이머 재시작 → 정지 사유를 그때그때 DOM에서 판정. 재실측 통과(되돌림 띠 호버 유지 · 느린 복원 중 닫기 → 재등장 0 · 되돌리는 중 [삭제] 비활성). memo로 인한 낡은 클로저 없음 확인(onUndo는 notice 외 상태를 읽지 않는다 — 읽게 되면 비교 함수 재검토).
+- **지시서 대비 편차**: 제목과 결과 문구를 두 줄로 분리(말줄임) · 되돌리기 실패 2줄 `text-wrong` · 소멸 정지 사유에서 **컨테이너 자체 포커스 제외**(§2 C의 "포커스 중 정지"와 "삭제됨 때 컨테이너 포커스"가 겹치면 10초가 돌지 않음) · `deleteDisabled`에 되돌리기 진행 중 포함.
+- **미실측(통과 아님)**: ⓗ 목록 1건뿐인 분류의 빈 상태(코드 무변 경로) · ⓘ 분류 드로어를 연 상태의 띠 가림(z-30 < z-40 — 클래스 근거) · ⓚ 드래그 단건 연결·문서 상세 삭제(diff 0 근거) · ⓛ 3테마 육안(기존 토큰 유틸만 사용) · ⓑ 트리 문서 수 ±1 숫자(훅 무효화 근거) · 스크린리더 낭독(검토 의심 — 띠가 내용과 함께 삽입되는 `role="status"`·status→alert 동적 전환·컨테이너 `outline-none`).
+- **문서**: 매뉴얼 탐색 절([삭제]·[되돌리기] 안내 + 다건 [삭제] 낡은 문구 정정) · Design v1.88(screens §5.2 `[S64]` 실측 확정) · CHANGELOG v2.07.2(발행 대기) · stage-index · backlog(FB-50 종결 · FB-51 등재) · 별지 §13.
