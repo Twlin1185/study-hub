@@ -32,7 +32,7 @@ import uuid
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -1081,6 +1081,58 @@ def _handle_engine_failure(
     return False
 
 
+# ---------------------------------------------------------------------------
+# 엔진 호출 공용 함수 (stage-67 V3-03) — 실행기 3종을 부르는 유일한 곳 + 폴백 루프
+# ---------------------------------------------------------------------------
+PromptBuilder = Callable[[str], Tuple[str, Optional[List[dict]]]]  # engine -> (prompt, api_file_blocks)
+
+
+def _dispatch_engine_call(job_id: str, job: dict, engine: str, build_prompt: PromptBuilder) -> str:
+    """현재 엔진용 프롬프트를 조립(`build_prompt(engine)`)해 해당 실행기를 1회 호출하고 성공을
+    기록한다. 실행기는 호출 시점에 모듈 전역 이름으로 찾는다(테스트 패치 지점)."""
+    prompt, blocks = build_prompt(engine)
+    if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
+        text_result = _run_claude_cli_streaming(
+            prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
+        )
+    elif engine == llm_engine_service.ENGINE_CODEX_CLI:
+        text_result = _run_codex_streaming(
+            prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
+        )
+    else:
+        text_result = _run_api_streaming(
+            prompt,
+            file_blocks=blocks,
+            timeout_seconds=job["_timeout"],
+            job_id=job_id,
+            model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
+        )
+    llm_engine_service.record_engine_result(engine, success=True)
+    return text_result
+
+
+def _run_llm_with_fallback(
+    job_id: str, job: dict, build_prompt: PromptBuilder, *, fallback: bool = True
+) -> str:
+    """엔진 호출 + (fallback=True) 취소 체크·`llm_running` 단계·실패 처리·1회 자동 엔진 전환 루프.
+    `fallback=False`는 단발 호출(취소 체크·단계 표시·실패 처리 0 — 회귀 재검증 전용).
+    `preparing`·`parsing` 단계는 호출부 몫이다."""
+    if not fallback:
+        return _dispatch_engine_call(job_id, job, job["_engine"], build_prompt)
+    attempted_fallback = False
+    while True:
+        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
+        engine = job["_engine"]
+        _set_phase(job_id, "llm_running")
+        try:
+            return _dispatch_engine_call(job_id, job, engine, build_prompt)
+        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
+            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
+                attempted_fallback = True
+                continue
+            raise
+
+
 def _invalid_output_action(*, truncated: bool, job_kind: str) -> str:
     """`invalid_output` 안내 문구 — **실제로 제공되는 행동만** 지시한다.
 
@@ -1931,58 +1983,37 @@ def _do_convert(job_id: str, job: dict) -> dict:
     directives = _manual_category_directives(job.get("_category_path"))
     suffix = f"\n\n{directives}" if directives else ""
 
-    attempted_fallback = False
-    text_result: Optional[str] = None
-    while True:
-        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
-        engine = job["_engine"]
-        _set_phase(job_id, "llm_running")
-        try:
-            if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                # B군(docx/xlsx)은 Read 도구로 못 읽으므로 3엔진 공통으로 추출 텍스트를
-                # 프롬프트에 직접 삽입한다(§4.18 ④) — A군은 기존대로 파일 경로 전달.
-                if detected.group in ("docx", "xlsx"):
-                    prompt = _build_embedded_text_prompt(convert_md, source_filename, detected.text) + suffix
-                else:
-                    # cp949 재인코딩 tmp는 CLI가 **실제로 선택됐을 때만** 만든다(codex·api는
-                    # detected.text를 직접 쓰므로 불필요 — S16 검토 9, 지연 생성 + 캐시).
-                    cli_path = tmp_path
-                    if detected.group == "text" and detected.encoding == "cp949":
-                        cli_path = _ensure_cli_recoded_tmp(job_id, job, source_filename, detected.text)
-                    prompt = _build_convert_prompt_cli(convert_md, cli_path) + suffix
-                text_result = _run_claude_cli_streaming(
-                    prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                # codex는 A·B군 모두 판별된 텍스트를 그대로 삽입한다(pdf만 기존 pypdf 경로).
-                if detected.group in ("text", "docx", "xlsx"):
-                    prompt = _build_embedded_text_prompt(convert_md, source_filename, detected.text) + suffix
-                else:
-                    prompt = _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group) + suffix
-                text_result = _run_codex_streaming(
-                    prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
+    def _build_prompt(engine: str) -> Tuple[str, Optional[List[dict]]]:
+        if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
+            # B군(docx/xlsx)은 Read 도구로 못 읽으므로 3엔진 공통으로 추출 텍스트를
+            # 프롬프트에 직접 삽입한다(§4.18 ④) — A군은 기존대로 파일 경로 전달.
+            if detected.group in ("docx", "xlsx"):
+                prompt = _build_embedded_text_prompt(convert_md, source_filename, detected.text) + suffix
             else:
-                if detected.group in ("text", "docx", "xlsx"):
-                    prompt_text, blocks = _build_embedded_text_prompt_api(convert_md, source_filename, detected.text)
-                else:
-                    prompt_text, blocks = _build_convert_prompt_api(
-                        convert_md, tmp_path, group=detected.group, file_type=detected.file_type
-                    )
-                text_result = _run_api_streaming(
-                    prompt_text + suffix,
-                    file_blocks=blocks,
-                    timeout_seconds=job["_timeout"],
-                    job_id=job_id,
-                    model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
+                # cp949 재인코딩 tmp는 CLI가 **실제로 선택됐을 때만** 만든다(codex·api는
+                # detected.text를 직접 쓰므로 불필요 — S16 검토 9, 지연 생성 + 캐시).
+                cli_path = tmp_path
+                if detected.group == "text" and detected.encoding == "cp949":
+                    cli_path = _ensure_cli_recoded_tmp(job_id, job, source_filename, detected.text)
+                prompt = _build_convert_prompt_cli(convert_md, cli_path) + suffix
+            return prompt, None
+        elif engine == llm_engine_service.ENGINE_CODEX_CLI:
+            # codex는 A·B군 모두 판별된 텍스트를 그대로 삽입한다(pdf만 기존 pypdf 경로).
+            if detected.group in ("text", "docx", "xlsx"):
+                prompt = _build_embedded_text_prompt(convert_md, source_filename, detected.text) + suffix
+            else:
+                prompt = _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group) + suffix
+            return prompt, None
+        else:
+            if detected.group in ("text", "docx", "xlsx"):
+                prompt_text, blocks = _build_embedded_text_prompt_api(convert_md, source_filename, detected.text)
+            else:
+                prompt_text, blocks = _build_convert_prompt_api(
+                    convert_md, tmp_path, group=detected.group, file_type=detected.file_type
                 )
-            llm_engine_service.record_engine_result(engine, success=True)
-            break
-        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
-            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
-                attempted_fallback = True
-                continue
-            raise
+            return prompt_text + suffix, blocks
+
+    text_result = _run_llm_with_fallback(job_id, job, _build_prompt)
 
     _set_phase(job_id, "parsing")
     payload = _parse_json_payload(text_result)
@@ -2284,67 +2315,31 @@ def _do_fetch(job_id: str, job: dict) -> dict:
     else:  # pragma: no cover - 인터페이스 위반
         raise ParseFailedError("어댑터가 알 수 없는 결과를 반환했습니다")
 
-    attempted_fallback = False
-    text_result: Optional[str] = None
-    while True:
-        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
-        engine = job["_engine"]
-        _set_phase(job_id, "llm_running")
-        try:
-            if file_mode:
-                tmp_path = Path(job["_tmp_path"])
-                # S16(F42 §4.18 ②-4): 판별 계층(`detected`) 결과로 pdf/image를 가른다 —
-                # 확장자 재분기 없음(단일 게이트). qnet은 현재 항상 pdf만 이 경로에 온다.
-                if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                    prompt = _build_convert_prompt_cli(convert_md, tmp_path) + "\n\n" + directives
-                    text_result = _run_claude_cli_streaming(
-                        prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                    )
-                elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                    prompt = (
-                        _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group)
-                        + "\n\n"
-                        + directives
-                    )
-                    text_result = _run_codex_streaming(
-                        prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                    )
-                else:
-                    prompt_text, blocks = _build_convert_prompt_api(
-                        convert_md, tmp_path, group=detected.group, file_type=detected.file_type
-                    )
-                    text_result = _run_api_streaming(
-                        prompt_text + "\n\n" + directives,
-                        file_blocks=blocks,
-                        timeout_seconds=job["_timeout"],
-                        job_id=job_id,
-                        model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
-                    )
+    def _build_prompt(engine: str) -> Tuple[str, Optional[List[dict]]]:
+        if file_mode:
+            tmp_path = Path(job["_tmp_path"])
+            # S16(F42 §4.18 ②-4): 판별 계층(`detected`) 결과로 pdf/image를 가른다 —
+            # 확장자 재분기 없음(단일 게이트). qnet은 현재 항상 pdf만 이 경로에 온다.
+            if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
+                prompt = _build_convert_prompt_cli(convert_md, tmp_path) + "\n\n" + directives
+                return prompt, None
+            elif engine == llm_engine_service.ENGINE_CODEX_CLI:
+                prompt = (
+                    _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group)
+                    + "\n\n"
+                    + directives
+                )
+                return prompt, None
             else:
-                prompt = f"{convert_md}\n\n---\n\n{directives}\n\n최종 출력은 순수 JSON 객체 하나만."
-                if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                    text_result = _run_claude_cli_streaming(
-                        prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                    )
-                elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                    text_result = _run_codex_streaming(
-                        prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                    )
-                else:
-                    text_result = _run_api_streaming(
-                        prompt,
-                        file_blocks=None,
-                        timeout_seconds=job["_timeout"],
-                        job_id=job_id,
-                        model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
-                    )
-            llm_engine_service.record_engine_result(engine, success=True)
-            break
-        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
-            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
-                attempted_fallback = True
-                continue
-            raise
+                prompt_text, blocks = _build_convert_prompt_api(
+                    convert_md, tmp_path, group=detected.group, file_type=detected.file_type
+                )
+                return prompt_text + "\n\n" + directives, blocks
+        else:
+            prompt = f"{convert_md}\n\n---\n\n{directives}\n\n최종 출력은 순수 JSON 객체 하나만."
+            return prompt, None
+
+    text_result = _run_llm_with_fallback(job_id, job, _build_prompt)
 
     _set_phase(job_id, "parsing")
     payload = _parse_json_payload(text_result)
@@ -2745,36 +2740,7 @@ def _normalize_regenerate_draft(payload: dict) -> dict:
 
 def _do_regenerate(job_id: str, job: dict) -> dict:
     _set_phase(job_id, "preparing")
-    attempted_fallback = False
-    text_result: Optional[str] = None
-    while True:
-        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
-        engine = job["_engine"]
-        _set_phase(job_id, "llm_running")
-        try:
-            if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                text_result = _run_claude_cli_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                text_result = _run_codex_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            else:
-                text_result = _run_api_streaming(
-                    job["_prompt"],
-                    file_blocks=None,
-                    timeout_seconds=job["_timeout"],
-                    job_id=job_id,
-                    model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
-                )
-            llm_engine_service.record_engine_result(engine, success=True)
-            break
-        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
-            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
-                attempted_fallback = True
-                continue
-            raise
+    text_result = _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
 
     _set_phase(job_id, "parsing")
     payload = _parse_json_payload(text_result)
@@ -3048,53 +3014,32 @@ def _do_answer_key_job(job_id: str, job: dict) -> dict:
     # 업로드 단계(답지 반입 §1)의 판별과 같은 함수·같은 바이트 — 결정론적으로 같은 결과다.
     detected = _detect_import_format(source_filename, source_bytes)
 
-    attempted_fallback = False
-    text_result: Optional[str] = None
-    while True:
-        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
-        engine = job["_engine"]
-        _set_phase(job_id, "llm_running")
-        try:
-            if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                if detected.group in ("docx", "xlsx"):
-                    prompt = _build_answer_key_embedded_prompt(source_filename, detected.text)
-                else:
-                    cli_path = tmp_path
-                    if detected.group == "text" and detected.encoding == "cp949":
-                        cli_path = _ensure_cli_recoded_tmp(job_id, job, source_filename, detected.text)
-                    prompt = _build_answer_key_prompt_cli(cli_path, source_filename)
-                text_result = _run_claude_cli_streaming(
-                    prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                if detected.group in ("text", "docx", "xlsx"):
-                    prompt = _build_answer_key_embedded_prompt(source_filename, detected.text)
-                else:
-                    prompt = _build_answer_key_prompt_codex(tmp_path, source_filename, group=detected.group)
-                text_result = _run_codex_streaming(
-                    prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
+    def _build_prompt(engine: str) -> Tuple[str, Optional[List[dict]]]:
+        if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
+            if detected.group in ("docx", "xlsx"):
+                prompt = _build_answer_key_embedded_prompt(source_filename, detected.text)
             else:
-                if detected.group in ("text", "docx", "xlsx"):
-                    prompt_text, blocks = _build_answer_key_embedded_prompt_api(source_filename, detected.text)
-                else:
-                    prompt_text, blocks = _build_answer_key_prompt_api(
-                        tmp_path, source_filename, group=detected.group, file_type=detected.file_type
-                    )
-                text_result = _run_api_streaming(
-                    prompt_text,
-                    file_blocks=blocks,
-                    timeout_seconds=job["_timeout"],
-                    job_id=job_id,
-                    model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
+                cli_path = tmp_path
+                if detected.group == "text" and detected.encoding == "cp949":
+                    cli_path = _ensure_cli_recoded_tmp(job_id, job, source_filename, detected.text)
+                prompt = _build_answer_key_prompt_cli(cli_path, source_filename)
+            return prompt, None
+        elif engine == llm_engine_service.ENGINE_CODEX_CLI:
+            if detected.group in ("text", "docx", "xlsx"):
+                prompt = _build_answer_key_embedded_prompt(source_filename, detected.text)
+            else:
+                prompt = _build_answer_key_prompt_codex(tmp_path, source_filename, group=detected.group)
+            return prompt, None
+        else:
+            if detected.group in ("text", "docx", "xlsx"):
+                prompt_text, blocks = _build_answer_key_embedded_prompt_api(source_filename, detected.text)
+            else:
+                prompt_text, blocks = _build_answer_key_prompt_api(
+                    tmp_path, source_filename, group=detected.group, file_type=detected.file_type
                 )
-            llm_engine_service.record_engine_result(engine, success=True)
-            break
-        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
-            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
-                attempted_fallback = True
-                continue
-            raise
+            return prompt_text, blocks
+
+    text_result = _run_llm_with_fallback(job_id, job, _build_prompt)
 
     _set_phase(job_id, "parsing")
     payload = _parse_json_payload(text_result)
@@ -3242,39 +3187,9 @@ def _normalize_explain_draft(payload: Any) -> dict:
 def _run_text_prompt(job_id: str, job: dict) -> str:
     """S59 — 텍스트 프롬프트 1회 엔진 호출(`preparing`/`llm_running` 단계 · 폴백 ·
     `record_engine_result`). `_do_explain_job`의 호출 루프를 그대로 추출 — explain·explain_extra
-    공용(V3-03 전 과도 형태 · 다른 kind의 유사 루프는 무접촉)."""
+    공용(공용 함수 `_run_llm_with_fallback`을 부르는 얇은 껍데기 — 테스트 패치 지점이라 유지)."""
     _set_phase(job_id, "preparing")
-    attempted_fallback = False
-    text_result: Optional[str] = None
-    while True:
-        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
-        engine = job["_engine"]
-        _set_phase(job_id, "llm_running")
-        try:
-            if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                text_result = _run_claude_cli_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                text_result = _run_codex_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            else:
-                text_result = _run_api_streaming(
-                    job["_prompt"],
-                    file_blocks=None,
-                    timeout_seconds=job["_timeout"],
-                    job_id=job_id,
-                    model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
-                )
-            llm_engine_service.record_engine_result(engine, success=True)
-            break
-        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
-            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
-                attempted_fallback = True
-                continue
-            raise
-    return text_result
+    return _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
 
 
 def _do_explain_job(job_id: str, job: dict) -> dict:
@@ -3753,36 +3668,7 @@ def _normalize_applied_exam_items(payload: Any) -> List[dict]:
 
 def _do_applied_exam_job(job_id: str, job: dict) -> dict:
     _set_phase(job_id, "preparing")
-    attempted_fallback = False
-    text_result: Optional[str] = None
-    while True:
-        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
-        engine = job["_engine"]
-        _set_phase(job_id, "llm_running")
-        try:
-            if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                text_result = _run_claude_cli_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                text_result = _run_codex_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            else:
-                text_result = _run_api_streaming(
-                    job["_prompt"],
-                    file_blocks=None,
-                    timeout_seconds=job["_timeout"],
-                    job_id=job_id,
-                    model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
-                )
-            llm_engine_service.record_engine_result(engine, success=True)
-            break
-        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
-            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
-                attempted_fallback = True
-                continue
-            raise
+    text_result = _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
 
     _set_phase(job_id, "parsing")
     payload = _parse_json_payload(text_result)
@@ -3878,36 +3764,7 @@ def get_applied_exam_job(gen_id: str, job_id: str) -> dict:
 # ---------------------------------------------------------------------------
 def _do_improve_proposal_job(job_id: str, job: dict) -> dict:
     _set_phase(job_id, "preparing")
-    attempted_fallback = False
-    text_result: Optional[str] = None
-    while True:
-        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
-        engine = job["_engine"]
-        _set_phase(job_id, "llm_running")
-        try:
-            if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                text_result = _run_claude_cli_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                text_result = _run_codex_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            else:
-                text_result = _run_api_streaming(
-                    job["_prompt"],
-                    file_blocks=None,
-                    timeout_seconds=job["_timeout"],
-                    job_id=job_id,
-                    model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
-                )
-            llm_engine_service.record_engine_result(engine, success=True)
-            break
-        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
-            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
-                attempted_fallback = True
-                continue
-            raise
+    text_result = _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
 
     _set_phase(job_id, "parsing")
     payload = _parse_json_payload(text_result)
@@ -4068,7 +3925,7 @@ def _regression_run_case(job_id: str, job: dict, record: dict) -> Tuple[str, Opt
             job["_extra_tmp_paths"] = list(job.get("_extra_tmp_paths") or []) + [str(p)]
         return p
 
-    try:
+    def _build_prompt(engine: str) -> Tuple[str, Optional[List[dict]]]:
         if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
             if detected.group in ("docx", "xlsx"):
                 prompt = _build_embedded_text_prompt(convert_md, filename, detected.text)
@@ -4078,18 +3935,14 @@ def _regression_run_case(job_id: str, job: dict, record: dict) -> Tuple[str, Opt
                 else:
                     cli_path = _tmp_for_case(filename, data)
                 prompt = _build_convert_prompt_cli(convert_md, cli_path)
-            text_result = _run_claude_cli_streaming(
-                prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-            )
+            return prompt, None
         elif engine == llm_engine_service.ENGINE_CODEX_CLI:
             if detected.group in ("text", "docx", "xlsx"):
                 prompt = _build_embedded_text_prompt(convert_md, filename, detected.text)
             else:
                 tmp_path = _tmp_for_case(filename, data)
                 prompt = _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group)
-            text_result = _run_codex_streaming(
-                prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-            )
+            return prompt, None
         else:
             if detected.group in ("text", "docx", "xlsx"):
                 prompt_text, blocks = _build_embedded_text_prompt_api(convert_md, filename, detected.text)
@@ -4098,14 +3951,11 @@ def _regression_run_case(job_id: str, job: dict, record: dict) -> Tuple[str, Opt
                 prompt_text, blocks = _build_convert_prompt_api(
                     convert_md, tmp_path, group=detected.group, file_type=detected.file_type
                 )
-            text_result = _run_api_streaming(
-                prompt_text,
-                file_blocks=blocks,
-                timeout_seconds=job["_timeout"],
-                job_id=job_id,
-                model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
-            )
-        llm_engine_service.record_engine_result(engine, success=True)
+            return prompt_text, blocks
+
+    try:
+        # 단발 호출(fallback=False) — 취소 체크·단계 표시·`_handle_engine_failure` 없음(현행 보존).
+        text_result = _run_llm_with_fallback(job_id, job, _build_prompt, fallback=False)
     except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
         base = llm_engine_service.classify_engine_failure(engine, exc)
         new_kind = base.get("kind") or "other"
@@ -4252,36 +4102,7 @@ def _do_split_analyze_job(job_id: str, job: dict) -> dict:
 
     _set_phase(job_id, "preparing")
     prompt = job["_prompt"]
-    attempted_fallback = False
-    text_result: Optional[str] = None
-    while True:
-        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
-        engine = job["_engine"]
-        _set_phase(job_id, "llm_running")
-        try:
-            if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                text_result = _run_claude_cli_streaming(
-                    prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                text_result = _run_codex_streaming(
-                    prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            else:
-                text_result = _run_api_streaming(
-                    prompt,
-                    file_blocks=None,
-                    timeout_seconds=job["_timeout"],
-                    job_id=job_id,
-                    model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
-                )
-            llm_engine_service.record_engine_result(engine, success=True)
-            break
-        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
-            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
-                attempted_fallback = True
-                continue
-            raise
+    text_result = _run_llm_with_fallback(job_id, job, lambda engine: (prompt, None))
 
     _set_phase(job_id, "parsing")
     payload = _parse_json_payload(text_result)
