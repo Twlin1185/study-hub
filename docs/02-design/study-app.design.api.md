@@ -56,6 +56,8 @@
 
 ### 4.3 반입 Import (S2 · S6 — convert 연결 · **S13 — F40-① 변환 결과 보존·복구**)
 
+> **[S63] 포인터(편성 2026-12-06 · Design v1.85 · 착수 전 — 정본 = §4.36)**: 미리보기의 **중복 판정이 "제목+본문 해시 1종" → 제목 제외 3단계**(1 시험 식별 `exam_ref` 일치 · 2 지문+보기 지문(指紋) 일치 · 3 유사 표시만 + 재출제 후보)로 바뀐다. 이 절의 `status` 값(`ok`·`duplicate_suspect`·`error`)·`duplicate_of`·`merge_into`·기본 결정·복구 재계산 원칙은 **무변** — 단계·후보는 항목 가산 필드(`dup_stage`·`dup_candidates`·`exam_ref`·`title_original` 등 §4.36 ⑦)로 실린다. 반입 항목 선택 필드 `exam`·`topic`·`ask`(§4.36 ③) · 신규 `POST /api/import/preview/{preview_id}/exam-context`(§4.36 ④) · `commit` 결정 `approve_reissue` + 결과 `reissue_linked`(§4.36 ⑦). 아래 `preview` 응답 예시의 제목 `"2023-2회 17번: 정규화"`는 S63 이후 형식이 아니다(기출 제목에 주제 없음 — 예시 정정은 stage-63 D-1).
+
 > **[S58](구현·검토 2026-11-10 · 실측 확정 · stage-58 §2 D)**: 파일 업로드 상한 **50MB** — `POST /api/import/preview`(JSON·`source_file`)·`POST /api/import/answer-key` 초과 = **422 `VALIDATION_ERROR`** · `detail.reason:"upload_too_large"`. 계약 그 외 무변 · DDL 0.
 
 > **[S56] 포인터(편성 2026-11-08 · Design v1.72 → 구현 실측 확정 2026-11-08 · Design v1.73 — 시작 API 5곳 `run_id` 가산 실측 · run 선생성 후 잡 등록 · 답지 경로 표기 `/api/import/answer-key`로 정정 ⓚ · 편차 = §4.34 말미 ⓐ~ⓛ)**: 이 절의 시작 API(`POST /api/import/preview` — 사용자 JSON 업로드)와 §4.10 `POST /api/convert` · §4.13 `POST /api/fetch/import` · §4.25 `POST /api/import/split` · §4.20 `POST /api/import/answer-key`(구 표기 `/api/imports/` 정정) 응답에 **`run_id`(int)가 순수 가산**되고, `commit`·`preview/merge`·preview 복구는 **서버 내부 훅**이 반입 건(run) 상태를 전이시킨다(클라이언트 요청 계약 무변 · `commit`은 같은 트랜잭션). 반입 건 계약 전체 = **§4.34**. 이 절의 preview TTL·`import/auto/` 보존(R18)·복구 규칙은 무변.
@@ -211,6 +213,8 @@
 **검색 `snippet` 값 규약 [S62] — 편성 2026-12-05 · Design v1.83 → 구현 실측 확정(2026-12-05) · Design v1.84(FB-46 ⓔ · 규약 정본 = `stage-62-screens.plan.md` §2 E · 실측·검토 정본 = 같은 문서 §7 · 응답 스키마 무변 · DDL 0 · 신규 엔드포인트 0 · `test_search_snippet.py` 19건 · 실측: "교락법" `<mark>` 유지 · "실험" 37건 마크다운 기호 0 · **규칙 ⑤ 보강(Opus 검토 중요 1)**: 스니펫이 URL 한가운데서 잘려 시작하면 조각이 남던 것(`…ng) <mark>교락법</mark>…`) → **문자열 머리부터 첫 `)`까지 공백·`(` 없이 이어지고 URL 꼬리로 보이면 제거**(테스트: 재현 2 · 오탐 방지 2 · 끝 꼬리 1 · 보강분 화면 재실측 없음) · **잔여 위험**: `…ok) 설명`처럼 정상 영문 2~4자 조각도 지워진다(FB-46 잔여))**: `GET /api/search`의 `snippet`은 **마크다운 기호를 걷어낸 평문 + `<mark>` 하이라이트**다(FTS 경로·LIKE 폴백 공통 · 응답 직전 1개 함수). 처리 순서 — ① `<mark>` 보호 ② 백슬래시 이스케이프 해제 ③ 이미지 `![대체글](주소)` → 대체글(없으면 `[이미지]`) ④ 링크 `[글자](주소)` → 글자 ⑤ 스니펫 경계에서 끊긴 문법 조각(`![…` · `](주소` · `](주소)` · **머리에서 잘린 URL 꼬리 `…주소)`** — 머리부터 첫 `)`까지 공백·`(` 없음 + URL 꼬리 모양) 제거 ⑥ 줄머리 제목 `#`·인용 `>`·지시문 울타리 `:::` 기호 제거 ⑦ 강조 `**`·`__`·`~~`·백틱 제거(낱개 `*`·`_`·`$`는 무접촉) ⑧ 공백 정리 ⑨ `<mark>` 복원 — **여닫음 수·순서가 어긋나면 표식 전부 제거**(깨진 태그 미출력). 주소 안 하이라이트는 주소와 함께 사라진다 · 정리 결과가 비면 빈 문자열(프론트가 줄을 숨김). **무변**: FTS 색인·토크나이저·정렬·`SNIPPET_TOKENS` · 프론트 XSS 방어(`utils/snippet.ts` — 전체 이스케이프 후 `<mark>`만 복원) · 앱 고유 문법(참조·임베드·표현 — §4.19)은 원문 그대로. 소비처 2곳(검색 화면 · 편집기 문서 참조 선택 패널)이 같이 적용된다. 테스트 `backend/tests/test_search_snippet.py`(신설).
 
 ### 4.10 설정·변환·백업
+
+> **[S63] 포인터(편성 2026-12-06 · Design v1.85 · 착수 전 — 정본 = §4.36 ⑤)**: settings 키 **`exam.profiles`** 1개 가산(기본 `{}` · 종목별 날짜 → 회차 표 + 필기·실기 번호 구간 → 과목 표 · 키별 검증 422 · 실제 값은 사용자 입력·확인분만 — 코드 기본값에 값 0). `GET`·`PUT /api/settings` 계약 그 외 무변 · DDL 0.
 
 > **[S58](구현·검토 2026-11-10 · 실측 확정 · stage-58 §2 A·B·D·J)**: ⓐ `POST /api/convert` 파일 50MB 초과 = **422 `VALIDATION_ERROR`**(`detail.reason:"upload_too_large"` — 변환 잡 `error_kind:"too_large"`와 별개) ⓑ `POST /api/backups/{id}/restore` — `id`가 `^[A-Za-z0-9_-]{1,64}$` 불일치·`backups/` 밖 = **404 `NOT_FOUND`** · 대기·실행 중 LLM 잡 존재 = **409 `CONFLICT`** · WAL 체크포인트 busy = **409 `CONFLICT`**(덮어쓰기 미실행) ⓒ Claude CLI 엔진은 Read 도구만 허용해 실행(권한 우회 플래그 제거 — 응답 계약 무변). DDL 0.
 
@@ -840,6 +844,8 @@ backend/services/fetchers/
 - 프론트: `pages/Import.tsx`(답지 반입 진입) · `components/FetchImportWizard.tsx`(509·520행 부근 — 사용량 확인 스텝·고정 고지 전례) · `components/RegenerateJobPanel.tsx`·`ReportErrorButton.tsx`(F30 초안 패널·진입 전례) · `components/LlmJobProgress.tsx`·`LlmErrorInfo.tsx`(진행·오류 렌더 재사용) · `pages/DocumentDetail.tsx`(explain 진입점) · `pages/ReviewNotes.tsx`(선택 진입점)
 
 ### 4.21 응용 모의고사 — 범위 기반 LLM 응용 문항 생성·응시 (S19 — F45. **계약 확정 2026-08-02, stage-19 착수 전 결정 ①~⑦ 해소분**)
+
+> **[S63] 포인터(편성 2026-12-06 · Design v1.85 · 착수 전 — 정본 = §4.36 ②·⑧ · 지시서 stage-63 §2 J)**: 생성 출력에 **`topic` 1키 가산**(두 모드 공통 · 30자 이하 · 정답·보기 문구 금지 지시) → 저장 제목 = `[{과목}] {주제}`(과목 = 그 문항 `basis` 문서들의 `exam_ref`에서 과목 표로 얻은 값이 하나로 모일 때만 · 아니면 주제만). `topic` 누락·형식 위반 = **종전 "지문 첫 줄 40자" 폴백**(문항 폐기 0 — S24 `tags` 전례). 생성 규약 2의 "title 필드 없음"은 그대로(서버 합성) · 마커·`source_detail`·격리 분류·`derived_from`·검증·폐기 사유 계약 무변.
 
 > **[S58](구현·검토 2026-11-10 · 실측 확정 · stage-58 §2 G)**: 응용 모의고사 제출도 `answers[]` `document_id` 중복 = **422 `VALIDATION_ERROR`**(§4.14 `[S58]`과 같은 검사 함수 · 채점·기록 0). DDL 0.
 
@@ -1884,5 +1890,73 @@ backend/services/fetchers/
 **구현 앵커(2026-12-04 편성 실측 — 행 번호는 구현 시 재확인 → 구현 완료: Alembic `alembic/versions/e8b3c5d1f402…` · 프론트 `api/explanationExtra.ts`·`components/ExplanationBlock.tsx`·`components/ExplanationExtraPanel.tsx`)**: `models.py` `Document :55·69` · `alembic/versions/<rev>_s59_explanation_extra.py`(down = head `d4e7a2b91c56`) · `services/convert_service.py`(`_process_job :1346~` · `_job_ref :1665~` · `_do_explain_job :3228~` · `start_explain_job :3267~` · `apply_regenerate_job :2871~`) · `schemas/explain.py` · `routers/documents.py :223~262` · 직렬화 5곳 `document_service.py:527`·`attempt_service.py:174`·`exam_service.py:225`·`applied_exam_service.py:704`·`srs_service.py:180` · `trash_service.py:65~80` · `tests/test_explanation_extra.py`(신규).
 
 **말미 확인**: **DDL 1(§6.2 등재 · Alembic 1 · R50) · 신규 엔드포인트 3 · 기존 응답 순수 가산 5 · 잡 kind +1(`explain_extra`) · 신규 의존 0 · 파일 조작 0 · 채점 전 응답에 정답·해설·추가 해설 0 · 정답·원 해설 자동 변경 0(R7).**
+
+### 4.36 문서 제목 규칙·시험 식별·반입 중복 3단계 판정 (S63 — FB-47 · F66 · M43. **편성 추기 2026-12-06 · Design v1.85 — 착수 전**(코드 0 · 실측 재개정은 완료 시 다음 판번) · 사용자 확정 대기 0(제목 3형식·기출 제목 주제 없음 = 사용자 확정 · 착수 전 결정 ⓐ~ⓘ = 권고안 확정 · 이견 시 변경) · 지시서 `stage-63-title-rule-import-dedupe.plan.md` §2 정본)
+
+> **[S63]** 근거: 별지 `editor-v2.plan.md` §13 FB-47(사용자 요구 + 반입 시뮬레이션 실측 2026-12-06) · 마스터 §5 F66 · §6.2 `documents.exam_ref`(DDL 1 · Alembic 1 · R51). 구현 중 이 계약과 어긋나는 필요(추가 DDL·새 `status` 값·본문 변경)가 발견되면 임의 확정 없이 중단 후 보고.
+> 원칙: **제목은 중복 판정에 쓰지 않는다** · **기출 제목에 주제·단서 0**(풀이 화면이 제목을 그대로 보여 준다 — 불변 규칙 1의 취지) · **중복이어도 삭제·자동 병합 0**(불변 규칙 3 — 기본 결정만 건너뛰기) · **종목·회차·과목의 실제 값은 코드에 두지 않는다**(설정 키 — 사용자 입력·확인분만) · 식별·주제는 LLM이 **원본에 있는 것만**(R7) · 에러 규약 §3.
+
+**① 저장** — `documents.exam_ref TEXT NULL`(+ 비유일 인덱스 `ix_documents_exam_ref`). 형식 `{종목}|{연도}-{회차}|{필기|실기}|{번호}`(예 `품질경영기사|2022-2|필기|88`) · `past_question`만 · 전 칸이 있어야 저장(반쪽 식별 0) · NULL = 없음. 쓰기 = 반입 커밋 [새로 추가] · [병합](대상이 NULL일 때만) · 일괄 정리 적용 **3곳뿐** — `PATCH /api/documents/{id}` 요청에는 필드 없음. 읽기 = `DocumentDetail.exam_ref`(순수 가산)뿐 — 목록·검색·`quiz/session`·`resolve-embeds`에는 스키마 부재. FTS 미색인 · 블록 무관.
+
+**② 제목 형식(서버 조립 1곳 — `services/doc_identity.py` 순수 모듈)**
+
+| 종류 | 판별 | 형식 | 재료 |
+|---|---|---|---|
+| 기출 | `past_question` + `exam_ref` 확정 | `2022-2회 필기 88번 [품질경영]`(과목 표에 없으면 `[…]` 생략) | `exam_ref` + 과목 표(⑤) — **LLM 0 · 주제·종목 미포함** |
+| 모의고사(AI 응용 생성 · §4.21) | 응용 생성 문항 | `[품질경영] 관리도 해석`(과목을 못 정하면 주제만) | LLM 출력 `topic` + 근거 문서의 과목 |
+| 확인 문제 | 반입 `question` + `topic`·`ask` | `정규화: 제3정규형의 조건` | 반입 항목 `topic`·`ask` |
+| 그 밖(개념·플래시카드·재료 부족) | — | 들어온 제목 그대로(+ 경고) | — |
+
+`topic`·`ask`는 각 30자 이하로 서버가 다듬는다(개행·끝 구두점 제거 · 내용 검증 0). 제목은 유일 값이 아니다.
+
+**③ 반입 JSON 선택 필드 3(§8.2 `format_version` 1 유지 — 기존 파일 전부 통과)** — `exam: {cert?, year?, round?, date?, kind?, number?}`(기출) · `topic` · `ask`(확인 문제). 형식 위반은 **그 칸만 버리고 항목 경고**(오류 아님 — §4.17 ⑤ 부분 반입). 식별 해석 순서 = 항목 `exam` → 제목·`source_detail` 패턴 추정(`exam_inferred`) → 미리보기 시험 정보(④) → 날짜는 회차 표 조회(⑤) → 전부 차면 확정, 아니면 `exam_ref: null` + 경고 `exam_unidentified`.
+
+**④ 엔드포인트(신규 3)**
+
+| 메서드/경로 | 설명 |
+|---|---|
+| `POST /api/import/preview/{preview_id}/exam-context` | 요청 `{cert?, year?, round?, kind?, remember_round?: true}` — 칸이 빈 기출 항목에만 적용(번호는 채우지 않음) → 식별·제목·중복을 **다시 계산한 `PreviewResponse`**(같은 `preview_id` · `index` 불변 · 원문 대조 경고는 유지). 항목 날짜가 하나로 모이고 `remember_round`면 회차 표에 저장. 404 미리보기 없음(복구 1회 시도 뒤) · 409 커밋 완료분 · 422 형식 |
+| `POST /api/documents/title-cleanup/preview` | 요청 `{groups?: [{key, cert?, year?, round?, kind?}], subjects?, exclude_ids?}` — 대상 = 활성 `past_question` 중 `exam_ref IS NULL`. **변경 0.** 응답 `{groups[], subject_proposal, items[{id, doc_no, old_title, new_title, exam_ref, group, reason}], conflicts[{exam_ref, document_ids}], summary{target, ready, unresolved, conflict}}` · `reason` ∈ `ok`·`no_number`·`needs_input`·`unchanged`·`excluded` |
+| `POST /api/documents/title-cleanup/apply` | 같은 요청 + `expected_ready` — 서버 재계산 결과가 다르면 **409 `stale_preview`** · 같으면 한 트랜잭션으로 `ok`·`unchanged` 항목의 `exam_ref`·`title`만 갱신 + 회차·과목 표를 설정에 병합 → `{updated, unchanged, skipped, changes[{id, doc_no, old_title, new_title, exam_ref}]}`. 본문·보기·정답·해설·태그·분류·블록 무접촉 · LLM 0 |
+
+두 `title-cleanup` 라우트는 `/{document_id}` 계열 앞에 선언(§4.31 `/bulk` 전례).
+
+**⑤ 설정 키 `exam.profiles`(§4.10 — 기본 `{}` · DDL 0)** — `{종목: {rounds: {"YYYY-MM-DD": "YYYY-N"}, subjects: {"필기"|"실기": [{from, to, name}]}}}`. 검증 422: 형식 · 구간 `1 ≤ from ≤ to` · 같은 구분 안 겹침 금지 · `name` 1~20자. 쓰기 = ④ 첫째(회차 1건)·셋째(회차 + 과목) + 기존 `PUT /api/settings`.
+
+**⑥ 중복 판정 3단계(미리보기 — 비교 대상 = 활성 문서 · 제목 미사용)**
+
+정규화 = NFKC → casefold → 마크다운 이미지 → `[img]` → 공백 제거. 지문(指紋) = SHA-256(정규화 지문 + 보기) — 이미지 토큰을 뺀 길이 15자 미만이면 판정 불가. 유사도 = 글자 5-gram 자카드.
+
+| 단계 | 조건 | `status` | 가산 필드 |
+|---|---|---|---|
+| 1 식별 일치 | 같은 `exam_ref`의 활성 문서 | `duplicate_suspect` | `dup_stage: 1` · `duplicate_of` · (자카드 < 0.1 그리고 지문 불일치면 경고 `exam_ref_mismatch`) |
+| 2 지문 일치 | 지문(指紋) 일치 — 양쪽 식별이 서로 다른 경우 제외 · 판정 불가면 종전 제목+본문 해시로 폴백 | `duplicate_suspect` | `dup_stage: 2` · `duplicate_of` |
+| 재출제 | 양쪽 식별 확정·서로 다름 · 지문 일치 또는 자카드 ≥ 0.6 | `ok` | `dup_candidates[].kind: "reissue"`(`exact`) |
+| 3 유사 | 문제 타입 · 자카드 ≥ 0.6 | `ok` | `dup_stage: 3` · `dup_candidates[].kind: "similar"` — **표시만** |
+
+`status` 값·`duplicate_of`·`merge_into`·기본 결정 규칙(§4.3)은 **무변**. 같은 미리보기 안 항목끼리는 판정하지 않는다. 복구 미리보기는 복구 시점 DB 기준 재판정(§4.3 그대로).
+
+**⑦ 기존 계약 순수 가산(전부 기본값 있음)**
+
+| 스키마 | 가산 |
+|---|---|
+| `PreviewItem` | `exam_ref: str\|null` · `exam_inferred: bool = false` · `title_original: str\|null`(조립으로 제목이 바뀐 경우 원 제목) · `dup_stage: 1\|2\|3\|null` · `dup_candidates: [{id, doc_no, title, exam_ref, kind: "duplicate"\|"reissue"\|"similar", exact: bool, score: float}]`(최대 3) |
+| `PreviewItem.warnings` 값 | `exam_unidentified` · `exam_malformed` · `exam_ref_mismatch` · `title_rule_miss` · `title_is_content` — **5종 전부 표시만**(프론트 기본 반입 제외 대상 아님 — §4.17 ⑤의 제외 2종 무변) |
+| `PreviewSummary` | `similar: 0` · `reissue: 0` · `exam_unidentified: 0` |
+| `PreviewResponse` | `exam_context: {cert, year, round, kind, needs[], dates[], remembered} \| null`(기출 항목이 없으면 null) |
+| `ImportDecision` | `approve_reissue: int[] = []`([새로 추가]일 때만 — `document_relations(from = 새 문서, to = 기존 문서, 'reissue_of', created_by 'import')` · 커밋과 같은 트랜잭션) |
+| `CommitResult` | `reissue_linked: 0` |
+| `DocumentDetail` | `exam_ref: str\|null` |
+| `DocumentRelationOut.relation` 값 | `reissue_of`(수동 생성 불가 — `RELATION_TYPES` 무변 · `derived_from` 전례 · 삭제는 기존 경로) |
+
+커밋: [새로 추가] = 조립 제목 + `exam_ref` 저장(**`override.title`이 있으면 그 제목이 이긴다** — 식별은 제목과 독립) · [병합] = 대상 `exam_ref`가 NULL이면 채움(대상 제목·본문 불변).
+
+**⑧ 다른 경로** — 재생성 [교체](§4.20·F30 `apply_regenerate_job`)는 **문제 타입의 제목을 바꾸지 않는다** · AI 응용 생성(§4.21)은 출력 `topic` 1키 가산(누락 = 종전 "지문 첫 줄 40자" 폴백 · 문항 폐기 0) · 변환 프롬프트 `prompts/convert.md` §2 개정(`title` = 회차·번호만 · `exam`·`topic`·`ask` 행).
+
+**⑨ 하지 않는 것(지시서 §4 정본)**: FB-48 본문 재서술 · 기존 AI 생성 문항 주제 재부여(LLM 잡) · 실기 기준 조정 · 식별 정정 UI·PATCH · 개념·플래시카드 제목 규칙 · 미리보기 내부 항목 간 중복 · 기존 DB 중복 자동 병합·삭제 · 새 `status` 값 · `format_version` 2 · 제목 이력·되돌리기 엔드포인트.
+
+**구현 앵커(2026-12-06 편성 실측 — 행 번호는 구현 시 재확인)**: `models.py` `Document :79`(`source_detail`) · `DocumentRelation :279~294`(CHECK 없음) · Alembic head `e8b3c5d1f402` · `services/import_service.py`(`_normalize_hash :98` · `_validate_item :350~477` · `_existing_hash_map :483` · `create_preview :537~`(판정 `:659·689`) · `_create_document :971` · `_merge_document :1002` · `commit_import :1100~`) · `schemas/import_schema.py :58~164` · `services/applied_exam_service.py`(`validate_items` 통과 dict `:395~407` · `_derive_title :425` · `_save_generated :477~`) · `services/convert_service.py :2904` · `services/settings_service.py :14·275` · `prompts/convert.md :52·191·199` · 프론트 `pages/import/PreviewStep.tsx :82·143·383` · `importShared.ts:68` · `ImportPage.tsx:412`.
+
+**말미 확인**: **DDL 1(컬럼 1 + 인덱스 1 · §6.2 등재 · Alembic 1 · R51) · 신규 엔드포인트 3 · 기존 스키마 순수 가산 7 · 반입 JSON 선택 필드 3 · settings 키 1 · 관계 값 1(DDL 0) · 잡 kind 0 · LLM 호출 경로 0 · 신규 의존 0 · 파일 조작 0 · 문서 본문 변경 0 · 물리 삭제 0.**
 
 
