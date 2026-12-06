@@ -32,7 +32,7 @@ import uuid
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -1079,6 +1079,58 @@ def _handle_engine_failure(
     with _JOBS_LOCK:
         job["_error_info"] = error_info
     return False
+
+
+# ---------------------------------------------------------------------------
+# 엔진 호출 공용 함수 (stage-67 V3-03) — 실행기 3종을 부르는 유일한 곳 + 폴백 루프
+# ---------------------------------------------------------------------------
+PromptBuilder = Callable[[str], Tuple[str, Optional[List[dict]]]]  # engine -> (prompt, api_file_blocks)
+
+
+def _dispatch_engine_call(job_id: str, job: dict, engine: str, build_prompt: PromptBuilder) -> str:
+    """현재 엔진용 프롬프트를 조립(`build_prompt(engine)`)해 해당 실행기를 1회 호출하고 성공을
+    기록한다. 실행기는 호출 시점에 모듈 전역 이름으로 찾는다(테스트 패치 지점)."""
+    prompt, blocks = build_prompt(engine)
+    if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
+        text_result = _run_claude_cli_streaming(
+            prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
+        )
+    elif engine == llm_engine_service.ENGINE_CODEX_CLI:
+        text_result = _run_codex_streaming(
+            prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
+        )
+    else:
+        text_result = _run_api_streaming(
+            prompt,
+            file_blocks=blocks,
+            timeout_seconds=job["_timeout"],
+            job_id=job_id,
+            model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
+        )
+    llm_engine_service.record_engine_result(engine, success=True)
+    return text_result
+
+
+def _run_llm_with_fallback(
+    job_id: str, job: dict, build_prompt: PromptBuilder, *, fallback: bool = True
+) -> str:
+    """엔진 호출 + (fallback=True) 취소 체크·`llm_running` 단계·실패 처리·1회 자동 엔진 전환 루프.
+    `fallback=False`는 단발 호출(취소 체크·단계 표시·실패 처리 0 — 회귀 재검증 전용).
+    `preparing`·`parsing` 단계는 호출부 몫이다."""
+    if not fallback:
+        return _dispatch_engine_call(job_id, job, job["_engine"], build_prompt)
+    attempted_fallback = False
+    while True:
+        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
+        engine = job["_engine"]
+        _set_phase(job_id, "llm_running")
+        try:
+            return _dispatch_engine_call(job_id, job, engine, build_prompt)
+        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
+            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
+                attempted_fallback = True
+                continue
+            raise
 
 
 def _invalid_output_action(*, truncated: bool, job_kind: str) -> str:
@@ -2745,36 +2797,7 @@ def _normalize_regenerate_draft(payload: dict) -> dict:
 
 def _do_regenerate(job_id: str, job: dict) -> dict:
     _set_phase(job_id, "preparing")
-    attempted_fallback = False
-    text_result: Optional[str] = None
-    while True:
-        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
-        engine = job["_engine"]
-        _set_phase(job_id, "llm_running")
-        try:
-            if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                text_result = _run_claude_cli_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-                text_result = _run_codex_streaming(
-                    job["_prompt"], timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-                )
-            else:
-                text_result = _run_api_streaming(
-                    job["_prompt"],
-                    file_blocks=None,
-                    timeout_seconds=job["_timeout"],
-                    job_id=job_id,
-                    model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
-                )
-            llm_engine_service.record_engine_result(engine, success=True)
-            break
-        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
-            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
-                attempted_fallback = True
-                continue
-            raise
+    text_result = _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
 
     _set_phase(job_id, "parsing")
     payload = _parse_json_payload(text_result)
