@@ -3,8 +3,8 @@
 기출·학습자료를 LLM으로 구조화해 쌓고 학습→풀이→오답→복습 루프를 완성하는 로컬 웹앱
 (FastAPI + SQLite + React). 개인용, 홈 네트워크 전용.
 
-**현재 버전 v2.07.2** (2026-12-06 발행 — stage-57~64 한 발행 단위) — 버전 단일 출처 = 루트 `VERSION` · 규약·이력 =
-`docs/03-release/CHANGELOG.md`. **다음**: V3 계획(`v3.plan.md`) P1 안전망 — V3-01 테스트 기반 → V3-02 CI. 잔여 할 일은 `docs/01-plan/backlog.md`(후보를 여기
+**현재 버전 v2.07.4** (2026-12-07 발행 — stage-65·66 한 발행 단위) — 버전 단일 출처 = 루트 `VERSION` · 규약·이력 =
+`docs/03-release/CHANGELOG.md`. **다음**: V3 계획(`v3.plan.md`) P2 백엔드 구조 — V3-03 LLM 호출 단일화부터(P1 안전망 = stage-65·66 완료 · CI = `.github/workflows/ci.yml`). 잔여 할 일은 `docs/01-plan/backlog.md`(후보를 여기
 나열하지 않는다). 진척·경위는 stage-index·stage 문서에만.
 
 ## 작업 사이클 (stage는 "할 일을 정한 뒤" 쓰는 산출물)
