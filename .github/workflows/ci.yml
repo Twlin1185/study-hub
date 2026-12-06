@@ -11,7 +11,8 @@ on:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # PR의 이전 실행만 취소한다 — main push 실행은 연달아 머지해도 커밋마다 끝까지 돈다(검증 기록 보존).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -20,6 +21,7 @@ jobs:
   backend:
     name: backend
     runs-on: windows-latest
+    timeout-minutes: 20 # 멈춘 실행이 필수 체크를 기본 360분 동안 묶지 않게
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -41,6 +43,7 @@ jobs:
     # 러너 OS 실측(stage-66): Node 도구뿐이라 ubuntu에서 전 step 통과 · 약 42% 빠름(1분 24초 vs 2분 25초).
     # backend 잡은 invariant-scan.ps1이 역슬래시 경로에 묶여 있어 windows 고정.
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: frontend

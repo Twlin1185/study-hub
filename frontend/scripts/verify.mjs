@@ -28,6 +28,7 @@ for (const name of SCRIPTS) {
     cwd: path.dirname(DIR),
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
+    timeout: 180_000, // 멈춘 스크립트는 끊고 FAIL(signal)로 집계한다 — 평소 1~10초
   })
   const sec = ((Date.now() - t0) / 1000).toFixed(1)
   if (r.status === 0) {
@@ -44,6 +45,7 @@ for (const name of SCRIPTS) {
 console.log('')
 if (failed.length > 0) {
   console.log(`verify: ${SCRIPTS.length - failed.length}/${SCRIPTS.length} 통과 · 실패 = ${failed.join(', ')}`)
-  process.exit(1)
+  process.exitCode = 1 // exit() 대신 — 파이프로 받는 Windows에서 요약 줄이 잘리지 않게
+} else {
+  console.log(`verify: ${SCRIPTS.length}/${SCRIPTS.length} 통과`)
 }
-console.log(`verify: ${SCRIPTS.length}/${SCRIPTS.length} 통과`)
