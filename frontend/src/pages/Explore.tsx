@@ -245,10 +245,14 @@ export default function ExplorePage() {
   function undoDeleteDoc() {
     const target = deleteNotice
     if (!target || target.kind !== 'deleted') return
+    // 결과 띠는 **그 "삭제됨" 띠가 아직 떠 있을 때만** 바꾼다 — 그 사이 다른 문서를 지웠거나(새 띠) 닫았으면
+    // 늦게 끝난 되돌리기가 덮어쓰지 않는다(검토 경미 1 · 문서는 어느 쪽이든 서버 결과대로).
+    const replaceIfCurrent = (next: ExploreDeleteNoticeState) =>
+      setDeleteNotice((prev) => (prev?.kind === 'deleted' && prev.docId === target.docId ? next : prev))
     restoreDocument.mutate(target.docId, {
-      onSuccess: () => setDeleteNotice({ kind: 'restored', docId: target.docId, title: target.title }),
+      onSuccess: () => replaceIfCurrent({ kind: 'restored', docId: target.docId, title: target.title }),
       onError: (e) =>
-        setDeleteNotice({
+        replaceIfCurrent({
           kind: 'restore-error',
           docId: target.docId,
           title: target.title,

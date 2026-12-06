@@ -52,9 +52,23 @@ function ExploreDeleteNotice({ notice, restoring, onUndo, onClose }: Props) {
       onCloseRef.current()
     }, ms)
   }
+  // 정지 사유 = 띠에 마우스가 올라 있음 · 띠 **안쪽 버튼**에 포커스(컨테이너 자체 포커스는 제외 — "삭제됨" 때
+  // 옮겨 온 포커스까지 사유로 치면 10초 소멸이 돌지 않는다). 그때그때 DOM에서 읽는다(state·재렌더 0).
+  const resumeTimer = () => {
+    const el = containerRef.current
+    if (!el) {
+      stopTimer() // 띠가 없다(닫힘·언마운트 뒤 늦게 온 호출) — 새로 세지 않는다
+      return
+    }
+    const active = document.activeElement
+    const hovering = el.matches(':hover')
+    const focusInside = !!active && active !== el && el.contains(active)
+    if (hovering || focusInside) stopTimer()
+    else startTimer()
+  }
   useEffect(() => {
     kindRef.current = notice?.kind ?? null
-    startTimer()
+    resumeTimer() // 내용이 바뀌어도 마우스가 올라 있으면 세지 않는다(검토 경미 2)
     return stopTimer // 교체·언마운트 시 정리
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notice])
@@ -120,18 +134,12 @@ function ExploreDeleteNotice({ notice, restoring, onUndo, onClose }: Props) {
       role={isAlert ? 'alert' : 'status'}
       aria-live={isAlert ? undefined : 'polite'}
       onMouseEnter={stopTimer}
-      onMouseLeave={(e) => {
-        // 안쪽 버튼에 포커스가 남아 있으면 계속 멈춘다.
-        if (!e.currentTarget.contains(document.activeElement) || document.activeElement === e.currentTarget) startTimer()
-      }}
-      // 컨테이너 자체의 포커스("삭제됨" 때 옮겨 온 것)는 정지 사유가 아니다 — 안쪽 버튼에 닿았을 때만 멈춘다.
-      // (컨테이너 포커스까지 멈추면 삭제 직후 늘 정지 상태가 되어 10초 소멸이 돌지 않는다)
+      // mouseleave 시점에는 :hover가 아직 풀리지 않았을 수 있어 다음 틱에 판정한다(blur도 activeElement 갱신 뒤).
+      onMouseLeave={() => window.setTimeout(resumeTimer, 0)}
       onFocus={(e) => {
         if (e.target !== e.currentTarget) stopTimer()
       }}
-      onBlur={(e) => {
-        if (e.target !== e.currentTarget && !e.currentTarget.contains(e.relatedTarget as Node | null)) startTimer()
-      }}
+      onBlur={() => window.setTimeout(resumeTimer, 0)}
       className="fixed bottom-[calc(57px+env(safe-area-inset-bottom)+0.5rem)] left-3 right-3 z-30 flex items-start gap-2 rounded-lg border border-border bg-surface-overlay p-3 text-sm text-primary shadow-overlay outline-none md:bottom-6 md:left-auto md:right-6 md:w-96 print:hidden"
     >
       <div className="min-w-0 flex-1">{body}</div>
