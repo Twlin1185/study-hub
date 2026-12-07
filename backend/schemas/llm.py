@@ -7,9 +7,10 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from schemas.convert import ErrorInfo, JobProgress, JobUsage
+from services import job_runner  # stage-70: 목록 항목 `lane`을 kind에서 파생(`kind_lane`) — job_runner는 표준 라이브러리·exceptions만 import
 
 # 요청 파라미터(`POST /api/convert` 등)는 'auto' + 등록 엔진 id + legacy 별칭('cli'|'api')을
 # 계속 수용한다(422 아님 — 별칭 매핑은 읽기 시에만, 설계 §4.17 ③). 타입은 str로 느슨하게
@@ -117,6 +118,15 @@ class JobListItem(BaseModel):
     run_id: Optional[int] = None
     # S57(FB-36) — 반입 건 라벨 스냅숏(잡 레코드 `_run_label` 그대로 · DB 0). 잡 `label`과 별개.
     run_label: Optional[str] = None
+    # stage-70(§4.37 ⑤) — 2레인 표지. 서비스 목록 dict가 아니라 kind에서 파생한다(항상 존재).
+    lane: Literal["bulk", "interactive"] = "bulk"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _derive_lane(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "lane" not in data:
+            data = {**data, "lane": job_runner.kind_lane(data.get("kind") or "")}
+        return data
 
 
 class JobListResponse(BaseModel):

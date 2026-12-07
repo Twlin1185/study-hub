@@ -28,16 +28,25 @@ JOB_TTL = dt.timedelta(hours=1)
 
 JOBS: Dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
-QUEUE: "queue.Queue[str]" = queue.Queue()
+
+# stage-70 PR-D(§2 I) — 2레인: 레인마다 큐 1 · 워커 스레드 1 · 레인당 동시 1(전체 최대 2). 분배는 `submit`·`requeue_existing`에서
+# `kind_lane(kind)`로만 한다 — 워커는 자기 큐에 든 잡을 kind와 무관하게 처리한다(`cs._QUEUE` = bulk 큐 재수출 호환).
+# 레인별 표지: bulk = `QUEUE`·`CURRENT_JOB_ID`·`_CURRENT_RECORD`·`_WORKER_THREAD`(종전 이름 그대로) ·
+# interactive = `IQUEUE`·`ICURRENT_JOB_ID`·`_ICURRENT_RECORD`·`_IWORKER_THREAD`.
+QUEUE: "queue.Queue[str]" = queue.Queue()  # bulk 레인 큐(= `convert_service._QUEUE`)
+IQUEUE: "queue.Queue[str]" = queue.Queue()  # interactive 레인 큐
 WORKER_LOCK = threading.Lock()
-_CURRENT_RECORD: Optional[Tuple[str, dict]] = None  # 워커가 처리 중인 (job_id, 레코드) — 사망 복구가 지워진 잡의 tmp도 찾는다
-_WORKER_THREAD: Optional[threading.Thread] = None  # None = 한 번도 시작된 적 없음 · 시작됐다면 `is_alive()`로 사망 판정
+_CURRENT_RECORD: Optional[Tuple[str, dict]] = None  # bulk 워커가 처리 중인 (job_id, 레코드) — 사망 복구가 지워진 잡의 tmp도 찾는다
+_ICURRENT_RECORD: Optional[Tuple[str, dict]] = None
+_WORKER_THREAD: Optional[threading.Thread] = None  # bulk · None = 한 번도 시작된 적 없음 · 시작됐다면 `is_alive()`로 사망 판정
+_IWORKER_THREAD: Optional[threading.Thread] = None  # interactive
 
 # S22(F48 ①②③, 설계 §4.24) — 전역 잡 목록·취소·대기열 일시정지. 저장 지점은 전부
 # 인메모리(DDL 0·settings 0) — `JOBS_LOCK`을 그대로 재사용해 직렬화한다(신규 락 추가 없음
 # — 잡 레코드 상태 갱신·조회가 전부 이 한 락 아래 있어야 취소-완료 레이스가 정확히
 # 직렬화된다, §4.24 ⓑ).
-CURRENT_JOB_ID: Optional[str] = None  # 워커가 지금 실제로 처리 중인 job_id(큐 대기와 구분)
+CURRENT_JOB_ID: Optional[str] = None  # bulk 워커가 지금 실제로 처리 중인 job_id(큐 대기와 구분)
+ICURRENT_JOB_ID: Optional[str] = None  # interactive 워커가 처리 중인 job_id
 QUEUE_PAUSED = False  # 조회용 플래그(응답 표시) — 실제 보류는 아래 이벤트가 담당
 QUEUE_RESUME_EVENT = threading.Event()
 QUEUE_RESUME_EVENT.set()  # 기본 = 일시정지 아님
@@ -245,6 +254,15 @@ def kind_requeueable(kind: str) -> bool:
     return bool(_KIND_META.get(kind, {}).get("requeue", False))
 
 
+def _lane_queue(lane: str) -> "queue.Queue[str]":
+    return IQUEUE if lane == "interactive" else QUEUE  # 호출 시점 조회(테스트가 `QUEUE`를 바꿔 끼울 수 있다)
+
+
+def running_ids() -> frozenset:
+    """지금 어느 레인에서든 처리 중인 job_id(`JOBS_LOCK` 아래에서 읽는다)."""
+    return frozenset(i for i in (CURRENT_JOB_ID, ICURRENT_JOB_ID) if i)
+
+
 def get(job_id: str) -> Optional[dict]:
     with JOBS_LOCK:
         return JOBS.get(job_id)
@@ -277,7 +295,7 @@ def submit(job_id: str, job: dict, *, wake: Optional[Callable[[], None]] = None)
     if snapshot is not None:
         _store_call("record_submitted", job_id, snapshot)  # 등록 뒤 · 큐 투입 전(동기 · 락 밖)
     (wake or ensure_worker)()
-    QUEUE.put(job_id)
+    _lane_queue(kind_lane(job.get("kind"))).put(job_id)  # 레인 분배는 여기서만
 
 
 # -- 기동 복구용 이음매(stage-70 · `job_recovery`가 부른다) — INSERT·영속 쓰기 없음 ------------------------------
@@ -292,12 +310,14 @@ def restore_record(job_id: str, job: dict) -> bool:
 
 def requeue_existing(job_ids: List[str], *, wake: Optional[Callable[[], None]] = None) -> None:
     """이미 레지스트리에 올린 잡을 **같은 `job_id`로** 큐에 넣는다(재투입 — `submit`을 다시 타면 INSERT 충돌).
-    순서 = 인자 순서."""
+    레인별 큐로 분배한다 — 같은 레인 안의 순서 = 인자 순서."""
     if not job_ids:
         return
+    with JOBS_LOCK:
+        kinds = {jid: (JOBS.get(jid) or {}).get("kind") for jid in job_ids}
     (wake or ensure_worker)()
     for job_id in job_ids:
-        QUEUE.put(job_id)
+        _lane_queue(kind_lane(kinds.get(job_id) or "")).put(job_id)
 
 
 def emit_interrupted(job_id: str) -> None:
@@ -331,7 +351,8 @@ def current_job_id() -> Optional[str]:
 
 
 def set_current_job_id(job_id: Optional[str]) -> None:
-    """`convert_service._CURRENT_JOB_ID` 속성 위임용(V-R4 임시 이음매)."""
+    """`convert_service._CURRENT_JOB_ID` 속성 위임용(V-R4 임시 이음매) — 지정한 잡 = "실행 중"(레인 표지와 합집합 판정:
+    `running_ids()`)이라는 현행 의미를 유지한다."""
     global CURRENT_JOB_ID
     CURRENT_JOB_ID = job_id
 
@@ -477,9 +498,11 @@ def _fail_orphan(job_id: Optional[str], exc: Exception) -> Tuple[Optional[dict],
         return None, None
     with JOBS_LOCK:
         job = JOBS.get(job_id)
-        if job is None and _CURRENT_RECORD is not None and _CURRENT_RECORD[0] == job_id:
-            job = _CURRENT_RECORD[1]  # 처리 중에 레지스트리에서 지워진(취소 뒤 [지우기]) 잡 — 정리 대상 레코드는 보존돼 있다
-            return job, None  # 지워질 수 있는 건 종료 잡뿐이라 확정할 것은 없고 임시 파일만 정리한다
+        if job is None:
+            for rec in (_CURRENT_RECORD, _ICURRENT_RECORD):
+                if rec is not None and rec[0] == job_id:
+                    # 처리 중에 레지스트리에서 지워진(취소 뒤 [지우기]) 잡 — 정리 대상 레코드는 보존돼 있다
+                    return rec[1], None  # 지워질 수 있는 건 종료 잡뿐이라 확정할 것은 없고 임시 파일만 정리한다
         if job is None or job.get("status") in TERMINAL_JOB_STATES:
             return job, None
         job["status"] = "error"
@@ -522,32 +545,55 @@ def _finish_orphan(job: Optional[dict], snap: Optional[dict], *, kill_handles: b
     release_tmp(job)
 
 
+def _set_current(lane: str, job_id: Optional[str], record: Optional[Tuple[str, dict]]) -> None:
+    """레인별 "처리 중" 표지 지정 — `JOBS_LOCK`을 쥔 채 호출한다."""
+    global CURRENT_JOB_ID, _CURRENT_RECORD, ICURRENT_JOB_ID, _ICURRENT_RECORD
+    if lane == "interactive":
+        ICURRENT_JOB_ID, _ICURRENT_RECORD = job_id, record
+    else:
+        CURRENT_JOB_ID, _CURRENT_RECORD = job_id, record
+
+
 def _check_worker(*, start_if_never: bool) -> None:
-    """워커 스레드 생존 확인. 한 번도 시작된 적 없으면(`_WORKER_THREAD is None`) `start_if_never`일 때만 시작하고,
-    시작됐던 스레드가 죽어 있으면(`is_alive()` 거짓) 처리 중이던 잡을 `error`로 확정한 뒤 새 스레드를 띄운다.
-    처리 중이던 잡은 다시 실행하지 않는다 · 대기열(`QUEUE`)·일시정지 플래그는 그대로다."""
-    global _WORKER_THREAD, CURRENT_JOB_ID, _CURRENT_RECORD
+    """두 레인의 워커 스레드 생존을 각각 확인한다(한 레인의 사망 복구가 다른 레인을 막지 않는다)."""
+    for lane in LANES:
+        _check_lane_worker(lane, start_if_never=start_if_never)
+
+
+def _check_lane_worker(lane: str, *, start_if_never: bool) -> None:
+    """레인 워커 스레드 생존 확인. 한 번도 시작된 적 없으면(`None`) `start_if_never`일 때만 시작하고,
+    시작됐던 스레드가 죽어 있으면(`is_alive()` 거짓) 그 레인에서 처리 중이던 잡을 `error`로 확정한 뒤 새 스레드를 띄운다.
+    처리 중이던 잡은 다시 실행하지 않는다 · 대기열·일시정지 플래그는 그대로다."""
+    global _WORKER_THREAD, _IWORKER_THREAD
+    interactive = lane == "interactive"
     orphan: Tuple[Optional[dict], Optional[dict]] = (None, None)
     with WORKER_LOCK:
-        thread = _WORKER_THREAD
+        thread = _IWORKER_THREAD if interactive else _WORKER_THREAD
         if thread is not None and thread.is_alive():
             return
         if thread is None and not start_if_never:
             return
         if thread is not None:  # 시작됐던 워커가 죽어 있다 — 처리 중이던 잡 확정
             with JOBS_LOCK:
-                current = CURRENT_JOB_ID
+                current = ICURRENT_JOB_ID if interactive else CURRENT_JOB_ID
             try:  # 분류 함수의 `logger.exception`이 빈 traceback을 찍지 않도록 실제 예외 컨텍스트 안에서 분류한다
                 raise RuntimeError("워커 스레드가 처리 도중 종료되었습니다")
             except RuntimeError as exc:
                 orphan = _fail_orphan(current, exc)
             with JOBS_LOCK:
-                CURRENT_JOB_ID = None
-                _CURRENT_RECORD = None
-            _LOGGER.error("잡 워커 스레드가 죽어 있어 재기동합니다(처리 중이던 잡: %s)", current)
-        new_thread = threading.Thread(target=worker_loop, daemon=True, name="convert-worker")
+                _set_current(lane, None, None)
+            _LOGGER.error("잡 워커 스레드(%s 레인)가 죽어 있어 재기동합니다(처리 중이던 잡: %s)", lane, current)
+        if interactive:
+            new_thread = threading.Thread(
+                target=worker_loop, args=("interactive",), daemon=True, name="convert-worker-interactive"
+            )
+        else:
+            new_thread = threading.Thread(target=worker_loop, daemon=True, name="convert-worker")
         new_thread.start()
-        _WORKER_THREAD = new_thread
+        if interactive:
+            _IWORKER_THREAD = new_thread
+        else:
+            _WORKER_THREAD = new_thread
     if orphan[0] is not None:
         _finish_orphan(*orphan, kill_handles=True)
 
@@ -556,10 +602,9 @@ def ensure_worker() -> None:
     _check_worker(start_if_never=True)
 
 
-def _abort_unstarted(job_id: str) -> None:
+def _abort_unstarted(job_id: str, lane: str = "bulk") -> None:
     """시작 기록 실패 — 기존 미분류 실패 경로(`_fail_orphan` → 종료 기록 시도 → `failed` 이벤트 → 임시 파일 정리)로
     `error` 확정하고 실행 중 표지를 푼다. 핸들러는 부르지 않는다."""
-    global CURRENT_JOB_ID, _CURRENT_RECORD
     try:
         try:
             raise RuntimeError("잡 시작 기록에 실패해 핸들러를 호출하지 않았습니다")
@@ -569,14 +614,12 @@ def _abort_unstarted(job_id: str) -> None:
     except Exception:  # noqa: BLE001
         _LOGGER.warning("잡 %s 시작 실패 확정 중 예외", job_id, exc_info=True)
     with JOBS_LOCK:
-        CURRENT_JOB_ID = None
-        _CURRENT_RECORD = None
+        _set_current(lane, None, None)
 
 
-def worker_loop() -> None:
-    global CURRENT_JOB_ID, _CURRENT_RECORD
+def worker_loop(lane: str = "bulk") -> None:
     while True:
-        job_id = QUEUE.get()
+        job_id = _lane_queue(lane).get()
         # S22(F48 ③) — 일시정지는 "다음 잡 시작"만 보류한다. 이미 시작된(현재 처리 중인)
         # 잡은 이 지점을 지나지 않으므로 영향이 없다 — 이 대기 지점 1곳이 유일한 판정 지점
         # (설계 §4.24 결정 ③ "워커의 다음 잡 픽업 지점 1곳에서 판정").
@@ -589,13 +632,12 @@ def worker_loop() -> None:
                 continue
             dequeued_at = dt.datetime.now()
             job["_dequeued_at"] = dequeued_at
-            CURRENT_JOB_ID = job_id
-            _CURRENT_RECORD = (job_id, job)
+            _set_current(lane, job_id, (job_id, job))
             started_snapshot = event_snapshot(job_id, job)
         # stage-70 — 시작 기록(락 밖 · 핸들러 호출 전 · 동기). 예외가 1회 재시도 뒤에도 나면 이 잡을 `error`로 확정하고
         # 핸들러를 부르지 않는다(V-R2: DB `queued` 행은 LLM 호출이 시작된 적이 없다 — 재투입 안전의 근거).
         if not _record_started(job_id, dequeued_at):
-            _abort_unstarted(job_id)
+            _abort_unstarted(job_id, lane)
             continue
         # 1회전(시작 이벤트 → 처리 → 정리)에서 `Exception`이 새면 로그를 남기고 다음 잡으로 간다. `BaseException`은
         # 삼키지 않는다 — 스레드가 죽고 `_check_worker`가 사망을 감지해 `CURRENT_JOB_ID`의 잡을 확정한다
@@ -611,8 +653,7 @@ def worker_loop() -> None:
             except Exception:  # noqa: BLE001
                 _LOGGER.warning("잡 %s 사후 확정 중 예외", job_id, exc_info=True)
         with JOBS_LOCK:
-            CURRENT_JOB_ID = None
-            _CURRENT_RECORD = None
+            _set_current(lane, None, None)
 
 
 def run_hook_snapshot(job_id: str, job: dict) -> Optional[dict]:
@@ -819,7 +860,7 @@ def cancel(job_id: str) -> dict:
                 "output_tokens": usage.get("output_tokens", 0),
                 "cost_usd": usage.get("cost_usd"),
             }
-        was_running = job_id == CURRENT_JOB_ID
+        was_running = job_id in running_ids()  # 어느 레인에서든 처리 중
         if was_running:
             proc_to_kill = job.get("_proc")
             stream_to_close = job.get("_api_stream")
@@ -893,7 +934,7 @@ def is_paused() -> bool:
         return QUEUE_PAUSED
 
 
-def job_list_status(job_id: str, job: dict, *, current_job_id: Optional[str]) -> str:
+def job_list_status(job_id: str, job: dict, *, current_job_id: Any) -> str:
     """목록 전용 파생 상태 — 종료 상태(done·error·cancelled)는 그대로, 내부 'running'
     literal은 실제로 지금 워커가 처리 중인지(`current_job_id`)로 running/queued를 가른다.
     각 kind의 기존 상태 엔드포인트(§4.10 등)는 이 파생을 쓰지 않는다(기존 계약 불변)."""
@@ -902,7 +943,12 @@ def job_list_status(job_id: str, job: dict, *, current_job_id: Optional[str]) ->
         return "interrupted"  # stage-70 — 재시작·복원으로 중단된 잡(목록 전용 값 · 내부 status는 'error' 그대로)
     if raw in ("done", "error", "cancelled"):
         return raw
-    return "running" if job_id == current_job_id else "queued"
+    # `current_job_id` = 처리 중인 잡 1개(str·None — 종전 호출) 또는 레인별 처리 중 잡 집합(stage-70 2레인).
+    if isinstance(current_job_id, (set, frozenset, tuple, list)):
+        running = job_id in current_job_id
+    else:
+        running = job_id == current_job_id
+    return "running" if running else "queued"
 
 
 def job_ref(job: dict) -> dict:
@@ -930,7 +976,7 @@ def job_ref(job: dict) -> dict:
     return {}
 
 
-def job_list_item(job_id: str, job: dict, *, current_job_id: Optional[str]) -> dict:
+def job_list_item(job_id: str, job: dict, *, current_job_id: Any) -> dict:
     status = job_list_status(job_id, job, current_job_id=current_job_id)
     return {
         "job_id": job_id,
@@ -962,7 +1008,7 @@ def list_overview() -> dict:
     purge_expired()
     with JOBS_LOCK:
         snapshot = list(JOBS.items())
-        current_job_id = CURRENT_JOB_ID
+        current_job_id = running_ids()  # 실행 중 최대 2(레인당 1)
         paused = QUEUE_PAUSED
 
     running: List[dict] = []
@@ -977,7 +1023,8 @@ def list_overview() -> dict:
         else:
             terminal.append(item)
 
-    queued.sort(key=lambda it: it["created_at"])  # 등록순(오름차순)
+    running.sort(key=lambda it: it["started_at"] or it["created_at"])  # 시작 시각순(최대 2)
+    queued.sort(key=lambda it: it["created_at"])  # 전 레인 통산 등록순(오름차순)
     terminal.sort(key=lambda it: it["finished_at"] or it["created_at"], reverse=True)  # 최신순
 
     return {
