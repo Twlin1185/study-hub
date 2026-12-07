@@ -52,7 +52,7 @@ from routers import (
     uploads,
     web_embed,
 )
-from services import backup_service, import_run_service, settings_service
+from services import backup_service, import_run_service, job_recovery, settings_service
 from services.trash_service import IMAGE_FILENAME_RE
 
 
@@ -83,8 +83,17 @@ def _expire_stale_import_runs() -> None:
         pass
 
 
+def _install_job_store() -> None:
+    """stage-70 — 잡 저장소 주입(`jobs` 표가 있을 때만). best-effort — 실패가 기동을 막지 않는다."""
+    try:
+        job_recovery.install()
+    except Exception:  # noqa: BLE001 - 영속 주입 실패가 앱 기동을 막아서는 안 된다
+        pass
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    _install_job_store()
     _maybe_auto_backup()
     _expire_stale_import_runs()
     yield
