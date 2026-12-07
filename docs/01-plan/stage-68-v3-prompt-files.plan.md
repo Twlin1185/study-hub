@@ -1,6 +1,6 @@
 # Stage 68 — V3-04 프롬프트 파일화: 코드 인라인 프롬프트 → `prompts/*.md` · 원본 첨부 조립 2단화 + 사소 정비 동승(`httpcore` 고정 · cp949 tmp 단언) (v2.0.x · 사소)
 
-> 상태: **착수 전** · 편성 2026-12-07 · 번호 68 · 선행 = V3-03(stage-67 — **충족** · v2.07.5 발행) · 진행 중 stage 0 · **사용자 확정 대기 0**(세부 규약 §2는 위임 판정 = 권고안 확정 · 이견 시 해당 규약만 변경 — 특히 §2 A의 대상 확장 2종) · **사용자 확인 항목 0**(§5).
+> 상태: **완료(2026-12-07)** — 구현 PR #143~#146 머지 · Opus 조건부 통과(치명 0 · 중요 0 · 경미 4 = FB-55 등재) · 전체 테스트 1143 → 1226 passed · 골든 30건 diff 0 · **v2.07.6 발행 대기** · 경위 = §7 · 편성 2026-12-07 · 번호 68 · 선행 = V3-03(stage-67 — **충족** · v2.07.5 발행) · 진행 중 stage 0 · **사용자 확정 대기 0**(세부 규약 §2는 위임 판정 = 권고안 확정 · 이견 시 해당 규약만 변경 — 특히 §2 A의 대상 확장 2종) · **사용자 확인 항목 0**(§5).
 > **버전 영향: 사소**(CHANGELOG 머리 규약 ③ — "버그픽스·다듬기·문서·운영 정비"): 동작 무변 리팩토링. 새 기능 표면 0 · DDL 0 · API 0 · 응답 스키마 0 · settings 키 0 · 기능 퇴역 0 · 프론트 0 · 사용자 대면 변경 0 · **의도된 동작 변경 0**(LLM에 가는 프롬프트 문자열이 바이트 단위로 같다). `v3.plan.md`가 V3-04를 "(사소)"로 명기. → 산출 버전 = 규약 ② PP+1 = **v2.07.6 예정**(완료 순서로 확정). 마스터 §14 M 행 · §5 F 행 **추가 없음**(사소) · R 신설 0.
 > 생성 경위: `backlog.md` §1 **V3-P2**(정본 `v3.plan.md` §4 P2 **V3-04** 92~97행 — 게이트 **G2**의 둘째 조각 · 마감 아님) + 동승 **FB-54 ⓐⓑ**(별지 §13 — stage-67 범위 밖 발견: `httpcore` 미고정 · 특성 테스트 cp949 tmp 단언 누락). V3-P2 행의 나머지(V3-05~07)와 FB-40ⓐⓒⓔⓕ는 이 stage 밖(미편성 그대로).
 > 정본 포인터: 범위·순서 = `v3.plan.md` V3-04 · 원칙 = 같은 문서 §1("성숙한 로직은 옮기되 다시 쓰지 않는다" · "리팩토링 stage는 동작 무변을 테스트로 증명") · 패치 지점 = `v3.plan.md` §8 V-R4(재수출·어댑터 단계 유지 → V3-07 일괄 이전) · 창작 금지 = 마스터 §15 **R7**(문구 무변) · **설계 3분할 무변 · DDL 0 · API 0**(프롬프트 파일 배치는 내부 구조 — 설계가 기술하는 `prompts/` 계약은 `convert.md`·`convert.cases.md`·`taxonomy.md`뿐이고 이 stage는 그 셋을 건드리지 않는다 · B-0 ⑦에서 재확인) · 불변 규칙 9·10 · D10/R40(신규 의존 0 — `httpcore`는 이미 설치된 전이 의존의 명시).
@@ -154,12 +154,12 @@ def _source_attach_mode(engine: str, group: str) -> str
 
 소유 파일: `backend/services/prompt_store.py`(신설) · `backend/services/convert_service.py` · `backend/services/improve_service.py`(`_GEN_INSTRUCTIONS`·`_build_gen_prompt`의 그 1줄만) · `backend/services/split_service.py`(`build_analyze_prompt` 본문만) · `prompts/*.md`(§2 B의 신규 26개만) · `backend/requirements.txt`(1줄 + 주석). 그 밖 `backend/services/**` · `routers/**` · `models` · `schemas` · `alembic/**` · `prompts/convert.md`·`taxonomy.md` 변경 0.
 
-- [ ] B-0 착수 실측(코드 0 · 결과를 §7에): ① 전체 테스트 기준선(`scripts/run-tests.ps1 -Full` — 1143 passed 예상 · 다르면 그 수가 기준선 · `test_applied_exam`의 2건은 `claude` CLI 미탐지 시 실패하는 환경 의존 — 회귀로 세지 않는다) ② `backend/`(테스트 포함)에서 `_ANSWER_KEY_INSTRUCTIONS`·`_APPLIED_EXAM_`·`_GEN_INSTRUCTIONS`를 정의 모듈 **밖**에서 쓰는 곳 Grep(0 예상) ③ §1 두 전수 표의 줄 번호·시그니처 재확인(빌더 10 · 지역 함수 4 · 인라인 11항 — 다르면 멈추고 보고) ④ `Grep "너는 |출력하라" backend/services`로 표 밖 인라인 프롬프트 유무(0 예상 — 나오면 보고 · 임의 편입 금지) ⑤ `python-embed\python.exe -m pip show httpcore`의 Version·License·Required-by ⑥ `git ls-files prompts` · `git check-ignore -v prompts/answer_key.md`(무시 규칙 0이어야 한다) · `git config core.autocrlf` 값 기록 ⑦ 설계 3분할의 `prompts/` 언급(Grep 15건)이 `convert.md`·`convert.cases.md`·`taxonomy.md` 맥락뿐인지(다른 계약이 나오면 보고) ⑧ `convert_service.py`·`improve_service.py`·`split_service.py` 줄 수.
-- [ ] B-1 `prompt_store.py` 신설(§2 C — `load`·`render` · 끝 개행·자리표시자·부재 규칙). `convert_service` 등을 import하지 않는지 확인.
-- [ ] B-2 정적 묶음 파일화(PR-B): ① `answer_key.md` → `_ANSWER_KEY_INSTRUCTIONS` 삭제 · 답지 빌더 5개가 `prompt_store.load("answer_key") + "\n"`을 지시문으로 ② `applied_exam.*` 6개 → 상수 5 삭제 · `_build_applied_exam_prompt`는 조각 결합 + `render("applied_exam.request", ...)` ⑤ `improve_gen.md` → `_GEN_INSTRUCTIONS` 삭제 · `_build_gen_prompt`의 `parts[0]`만 교체 ⑥ `split_analyze.md` → `build_analyze_prompt` 본문 교체(함수 이름·`state` 계약 무변). → 게이트(골든 diff 0).
-- [ ] B-3 줄 목록 묶음 파일화(PR-C): ⑦ `explanation_spec.choice.md`·`.short.md` → `_explanation_spec_lines`는 변형 선택 + `load(...).split("\n")`(반환형 `List[str]` 유지) · `shared.source_read_cli.md` · `regenerate.spec_condition.md` · ③ `regenerate.md` · ④ `explain.md` · ⑧ `explain_extra.md`. 빌더 4개의 이름·시그니처 무변 · 조건 판단은 코드에 남긴다(§2 A). docstring의 정본 포인터 갱신(§2 L). → 게이트.
-- [ ] B-4 단계 ②(PR-D): `attach.convert.*`·`attach.answer_key.*` 10개 · `_assemble_source_prompt` · `_api_text_block` · 빌더 10개 본문 축약(§2 E) → 게이트 → `_source_attach_mode` 추가 + 3곳 적용(§2 F — `_do_fetch` 무접촉) → 게이트. 이 시점 Grep: `convert_service.py`의 `\\n\\n---\\n\\n` 리터럴 = `_assemble_source_prompt` 1곳 + `_do_fetch` 구조화 꼬리 `:2132` 1곳 예상(다르면 수치를 §7에 — 맞추려고 고치지 않는다).
-- [ ] B-5 FB-54 ⓐ: `requirements.txt`에 `httpcore==<B-0 ⑤>` + 주석(§2 H) → 조건 ⓐ~ⓒ 확인. (PR-A에 포함.)
+- [x] B-0 착수 실측(코드 0 · 결과를 §7에): ① 전체 테스트 기준선(`scripts/run-tests.ps1 -Full` — 1143 passed 예상 · 다르면 그 수가 기준선 · `test_applied_exam`의 2건은 `claude` CLI 미탐지 시 실패하는 환경 의존 — 회귀로 세지 않는다) ② `backend/`(테스트 포함)에서 `_ANSWER_KEY_INSTRUCTIONS`·`_APPLIED_EXAM_`·`_GEN_INSTRUCTIONS`를 정의 모듈 **밖**에서 쓰는 곳 Grep(0 예상) ③ §1 두 전수 표의 줄 번호·시그니처 재확인(빌더 10 · 지역 함수 4 · 인라인 11항 — 다르면 멈추고 보고) ④ `Grep "너는 |출력하라" backend/services`로 표 밖 인라인 프롬프트 유무(0 예상 — 나오면 보고 · 임의 편입 금지) ⑤ `python-embed\python.exe -m pip show httpcore`의 Version·License·Required-by ⑥ `git ls-files prompts` · `git check-ignore -v prompts/answer_key.md`(무시 규칙 0이어야 한다) · `git config core.autocrlf` 값 기록 ⑦ 설계 3분할의 `prompts/` 언급(Grep 15건)이 `convert.md`·`convert.cases.md`·`taxonomy.md` 맥락뿐인지(다른 계약이 나오면 보고) ⑧ `convert_service.py`·`improve_service.py`·`split_service.py` 줄 수.
+- [x] B-1 `prompt_store.py` 신설(§2 C — `load`·`render` · 끝 개행·자리표시자·부재 규칙). `convert_service` 등을 import하지 않는지 확인.
+- [x] B-2 정적 묶음 파일화(PR-B): ① `answer_key.md` → `_ANSWER_KEY_INSTRUCTIONS` 삭제 · 답지 빌더 5개가 `prompt_store.load("answer_key") + "\n"`을 지시문으로 ② `applied_exam.*` 6개 → 상수 5 삭제 · `_build_applied_exam_prompt`는 조각 결합 + `render("applied_exam.request", ...)` ⑤ `improve_gen.md` → `_GEN_INSTRUCTIONS` 삭제 · `_build_gen_prompt`의 `parts[0]`만 교체 ⑥ `split_analyze.md` → `build_analyze_prompt` 본문 교체(함수 이름·`state` 계약 무변). → 게이트(골든 diff 0).
+- [x] B-3 줄 목록 묶음 파일화(PR-C): ⑦ `explanation_spec.choice.md`·`.short.md` → `_explanation_spec_lines`는 변형 선택 + `load(...).split("\n")`(반환형 `List[str]` 유지) · `shared.source_read_cli.md` · `regenerate.spec_condition.md` · ③ `regenerate.md` · ④ `explain.md` · ⑧ `explain_extra.md`. 빌더 4개의 이름·시그니처 무변 · 조건 판단은 코드에 남긴다(§2 A). docstring의 정본 포인터 갱신(§2 L). → 게이트.
+- [x] B-4 단계 ②(PR-D): `attach.convert.*`·`attach.answer_key.*` 10개 · `_assemble_source_prompt` · `_api_text_block` · 빌더 10개 본문 축약(§2 E) → 게이트 → `_source_attach_mode` 추가 + 3곳 적용(§2 F — `_do_fetch` 무접촉) → 게이트. 이 시점 Grep: `convert_service.py`의 `\\n\\n---\\n\\n` 리터럴 = `_assemble_source_prompt` 1곳 + `_do_fetch` 구조화 꼬리 `:2132` 1곳 예상(다르면 수치를 §7에 — 맞추려고 고치지 않는다).
+- [x] B-5 FB-54 ⓐ: `requirements.txt`에 `httpcore==<B-0 ⑤>` + 주석(§2 H) → 조건 ⓐ~ⓒ 확인. (PR-A에 포함.)
 
 ### 묶음 F — 프론트
 
@@ -169,20 +169,20 @@ def _source_attach_mode(engine: str, group: str) -> str
 
 소유 파일: `backend/tests/test_prompt_snapshots.py`(신설) · `backend/tests/prompt_snapshots/**`(신설) · `backend/tests/test_llm_dispatch.py`(**추가만**) · `.gitattributes`(1줄 추가). **기존 테스트 함수의 수정·삭제·skip 표시 0**.
 
-- [ ] V-0 골든 스냅숏(§2 D) — **B-1 이전에** 현행 코드에서 생성·전건 통과 → 통과 수 기록(= 추가분 N1 · 최소 28). 덮지 못한 변형을 §7에. `.gitattributes` 1줄 동반.
-- [ ] V-1 FB-54 ⓑ 테스트(§2 I ⓘⓙ) — 현행 코드에서 통과(= 추가분 N2) + 변이 확인(실패 관찰 → 원복 · `git status`로 변이 잔존 0 확인).
-- [ ] V-2 형식 테스트(§2 D 끝 항) — PR-B에서 추가하고 PR-C·D에서 파일 목록·자리표시자 기대값을 늘린다(= 추가분 N3) · `_source_attach_mode` 결정표 테스트(엔진 3 × 판별군 5 = 15 — PR-D · N3에 합산).
-- [ ] V-3 PR별 게이트 기록: PR-A~D 각각 뒤 `scripts/run-tests.ps1 -Full` 결과(= 기준선 + 추가분 · 실패 0)와 **골든 디렉터리·`test_prompt_snapshots.py`의 스냅숏 비교부 diff 0**(V-0 이후)을 §7 표로.
-- [ ] V-4 `scripts/invariant-scan.ps1` PASS(신규 위반 0 — 기준선 갱신 금지).
-- [ ] V-5 프로세스 내 스모크(§2 K — 메인 세션 1회): 저장소 밖 cwd에서 `prompt_store.load("answer_key")` 길이 > 0 · 빌더 1개 호출 성공 · LLM 호출·리스너 신설 0.
-- [ ] V-6 Grep 판정(§5 DoD 2·3의 패턴) 수치를 §7에.
-- [ ] V-7 CI: PR-A~E 각각 `backend`·`frontend` 2잡 통과(프론트는 무변 — 통과만 확인).
+- [x] V-0 골든 스냅숏(§2 D) — **B-1 이전에** 현행 코드에서 생성·전건 통과 → 통과 수 기록(= 추가분 N1 · 최소 28). 덮지 못한 변형을 §7에. `.gitattributes` 1줄 동반.
+- [x] V-1 FB-54 ⓑ 테스트(§2 I ⓘⓙ) — 현행 코드에서 통과(= 추가분 N2) + 변이 확인(실패 관찰 → 원복 · `git status`로 변이 잔존 0 확인).
+- [x] V-2 형식 테스트(§2 D 끝 항) — PR-B에서 추가하고 PR-C·D에서 파일 목록·자리표시자 기대값을 늘린다(= 추가분 N3) · `_source_attach_mode` 결정표 테스트(엔진 3 × 판별군 5 = 15 — PR-D · N3에 합산).
+- [x] V-3 PR별 게이트 기록: PR-A~D 각각 뒤 `scripts/run-tests.ps1 -Full` 결과(= 기준선 + 추가분 · 실패 0)와 **골든 디렉터리·`test_prompt_snapshots.py`의 스냅숏 비교부 diff 0**(V-0 이후)을 §7 표로.
+- [x] V-4 `scripts/invariant-scan.ps1` PASS(신규 위반 0 — 기준선 갱신 금지).
+- [x] V-5 프로세스 내 스모크(§2 K — 메인 세션 1회): 저장소 밖 cwd에서 `prompt_store.load("answer_key")` 길이 > 0 · 빌더 1개 호출 성공 · LLM 호출·리스너 신설 0.
+- [x] V-6 Grep 판정(§5 DoD 2·3의 패턴) 수치를 §7에.
+- [x] V-7 CI: PR-A~E 각각 `backend`·`frontend` 2잡 통과(프론트는 무변 — 통과만 확인).
 
 ### 묶음 D — 문서
 
-- [ ] D-1 이 문서 체크박스 `[x]` · §7 완료 기록(커밋·PR · B-0 실측 · 게이트 표 · N1·N2·N3 · 최종 파일 목록과 §2 B 대비 편차 · 줄 수 전후 · `httpcore` 버전·라이선스 · 변이 확인 결과 · 스모크 결과 · 검토 결과).
-- [ ] D-2 `v3.plan.md` — V3-04 절 `← 완료(날짜): stage-68` 1줄(실측 = 파일화 8종·잔류 3종·빌더 10개 유지 + DoD 해석 = "스냅숏은 신규 골든 — 기존 테스트는 키워드 단언뿐" · "첨부 방식 1곳 = 조립 함수 + 결정표, 빌더 통합은 V3-07" 포함) · §2 G2 행에 "V3-04 조각 완료 — 프롬프트 파일화 · `convert_service.py` <줄 수>" 추기 · 224행 감사 대응 표는 무접촉.
-- [ ] D-3 설계 3분할 · 마스터 계획 · 매뉴얼 · `frontend/**` · `prompts/convert.md`·`taxonomy.md` **무접촉** 확인(diff 0).
+- [x] D-1 이 문서 체크박스 `[x]` · §7 완료 기록(커밋·PR · B-0 실측 · 게이트 표 · N1·N2·N3 · 최종 파일 목록과 §2 B 대비 편차 · 줄 수 전후 · `httpcore` 버전·라이선스 · 변이 확인 결과 · 스모크 결과 · 검토 결과).
+- [x] D-2 `v3.plan.md` — V3-04 절 `← 완료(날짜): stage-68` 1줄(실측 = 파일화 8종·잔류 3종·빌더 10개 유지 + DoD 해석 = "스냅숏은 신규 골든 — 기존 테스트는 키워드 단언뿐" · "첨부 방식 1곳 = 조립 함수 + 결정표, 빌더 통합은 V3-07" 포함) · §2 G2 행에 "V3-04 조각 완료 — 프롬프트 파일화 · `convert_service.py` <줄 수>" 추기 · 224행 감사 대응 표는 무접촉.
+- [x] D-3 설계 3분할 · 마스터 계획 · 매뉴얼 · `frontend/**` · `prompts/convert.md`·`taxonomy.md` **무접촉** 확인(diff 0).
 
 ## 4. 이 단계에서 하지 않는 것 (불변 규칙 9 — 이 절이 우선)
 
@@ -227,4 +227,72 @@ def _source_attach_mode(engine: str, group: str) -> str
 
 ## 7. 완료 기록
 
-(착수 후 추기)
+**구현·검토 완료 2026-12-07** — 산출 버전 **v2.07.6(발행 대기)** · 사용자 확인 항목 없음.
+
+### 커밋·PR
+
+| PR | 브랜치 | 내용 | 머지 커밋 | CI |
+|---|---|---|---|---|
+| #143 (PR-A) | `stage-68a-golden-snapshots` | 골든 스냅숏 30 + `.gitattributes` 1줄 + FB-54ⓑ 테스트 8 + `httpcore` 고정(운영 코드 0줄) | `f4c1e01` | backend·frontend 통과 |
+| #144 (PR-B) | `stage-68b-static-prompts` | `prompt_store.py` + ①②⑤⑥ 파일 9개 + 형식 테스트 13 | `d0aeabf` | 통과 |
+| #145 (PR-C) | `stage-68c-line-prompts` | ③④⑦⑧ 파일 7개 + 형식 테스트 7 | `e2bb9e4` | 통과 |
+| #146 (PR-D) | `stage-68d-attach-two-stage` | 첨부 꼬리 10개 + `_assemble_source_prompt` + `_api_text_block` + `_source_attach_mode`(3곳) + 형식 10 · 결정표 15 | `2316848` | 통과 |
+| PR-E | `stage-68e-docs` | 완료 절차 문서(이 기록) | — | — |
+
+### B-0 착수 실측
+
+- ① 기준선 = **1143 passed**(예상과 일치).
+- ② 삭제 대상 상수의 정의 모듈 밖 참조 0건(같은 접두어의 `tag_rule_service._APPLIED_EXAM_ORIGIN`은 `"applied_exam"` 문자열 상수 — 무관).
+- ③ §1 두 전수 표의 줄 번호·시그니처 전부 일치(빌더 10 · 지역 함수 4 · 인라인 11항).
+- ④ 표 밖 인라인 프롬프트 0건.
+- ⑤ `httpcore` 1.0.9 · License-Expression BSD-3-Clause · Required-by `httpx`.
+- ⑥ `git ls-files prompts` = `convert.md`·`taxonomy.md` · 무시 규칙 0 · `core.autocrlf=true`.
+- ⑦ 설계 3분할의 `prompts/` 언급 = `convert.md`·`convert.cases.md`·`taxonomy.md` 맥락뿐(+ 범위 밖 캡처 설계의 `capture_refine.md` 언급 — 이 stage와 무관).
+- ⑧ 줄 수(전체): `convert_service.py` 3,967 · `improve_service.py` 1,037 · `split_service.py` 813.
+
+### 게이트 표 (V-3)
+
+| 시점 | `run-tests.ps1 -Full` | 골든 diff | invariant |
+|---|---|---|---|
+| 착수 전 | 1143 passed | — | PASS |
+| PR-A | 1181 passed(+N1 30 · +N2 8) | (생성) | PASS |
+| PR-B | 1194 passed(+형식 9 · 로더 단위 4) | 0 | PASS |
+| PR-C | 1201 passed(+형식 7) | 0 | PASS |
+| PR-D | **1226 passed**(+형식 10 · 결정표 15) | 0 | PASS |
+
+- **N1 = 30**(프롬프트 28 + 블록 2 — convert 6 · answer_key 6 · regenerate 4 · explain 4 · explain_extra 2 · applied_exam 4 · improve_gen 2 · split_analyze 2) · **N2 = 8**(`test_cp949_non_cli_engine_creates_no_recoded_tmp` 4 · `test_cp949_recoded_tmp_created_only_at_fallback_to_cli` 4 · 회귀 묶음은 기존 테스트가 이미 `_extra_tmp_paths == []`를 단언해 추가 없음) · **N3 = 45**(형식 26 · `prompt_store` 단위 4 · 결정표 15). 최종 = 1143 + 30 + 8 + 45 = 1226 · 실패 0.
+- `git diff f4c1e01..HEAD -- backend/tests/prompt_snapshots` = 빈 출력 · `test_prompt_snapshots.py`는 PR-A 이후 **추가만**(스냅숏 비교부 무변) · 기존 테스트 파일 diff = `test_llm_dispatch.py` 추가 48줄뿐(삭제 0).
+- **골든이 덮지 못한 변형**(§2 D 최소 행렬 밖 — 검토 지적 · 모두 골든이 덮은 조각의 조합): 재생성 "비문제 타입 + 출처 있음" · "문제 타입 + CLI + 출처 없음" · 풀이 "보기 1개(→ 단답 규격)" · 응용 "보기만/정답만 있는 근거 문서".
+
+### 최종 파일 목록과 §2 B 대비 편차
+
+- `prompts/` 신규 **26개 = §2 B 목록과 일치**(`answer_key` · `applied_exam.{instructions,topic,tags,schema_oneshot,schema_accumulate,request}` · `regenerate` · `regenerate.spec_condition` · `explain` · `explain_extra` · `explanation_spec.{choice,short}` · `shared.source_read_cli` · `improve_gen` · `split_analyze` · `attach.{convert,answer_key}.{cli_path,codex_extract,api_file,embedded,embedded_api}`).
+- 편차(재량 범위 — 검토 판정): ⓐ `## 원본 출처` 제목 줄은 파일이 아니라 코드의 조건부 블록 값에 잔류(`_build_regenerate_prompt`·`_build_explain_prompt` 2곳) ⓑ 조건부 블록 자리표시자 `{{basis_docs}}`·`{{source_block}}`·`{{spec_block}}`는 앞 줄 끝에 붙고 값이 `"\n…"` 또는 `""`(0건·N건의 개행 수를 바이트로 맞추기 위함) ⓒ 답지 지시문은 모듈 함수 `_answer_key_instructions()`(= `prompt_store.load("answer_key") + "\n"`) 1곳으로 5개 빌더가 공유.
+- 줄 수(전체) 전 → 후: `convert_service.py` 3,967 → **3,797** · `improve_service.py` 1,037 → 1,010 · `split_service.py` 813 → 798 · `prompt_store.py` 42(신설).
+
+### Grep 판정 (V-6 — `backend/services` · 테스트 제외)
+
+- `_ANSWER_KEY_INSTRUCTIONS`·`_GEN_INSTRUCTIONS` 0건 · `_APPLIED_EXAM_` = **삭제 대상 상수 0건**(패턴을 글자 그대로 세면 무관한 기존 상수 `tag_rule_service._APPLIED_EXAM_ORIGIN` 3건 — 착수 전에도 3건) · `너는 Study Hub` 0건.
+- `prompt_store.py`: 세 서비스 import 0건 · `read_bytes|utf-8-sig|lru_cache` 0건.
+- `_assemble_source_prompt(` = 정의 1 + 빌더 10 · `_source_attach_mode(` = 정의 1 + 호출 3 · `\n\n---\n\n` 리터럴 = 조립 함수 1 + `_do_fetch` 구조화 꼬리 1(예상과 일치) · 빌더 10개 `def` 줄 diff 0 · `_do_fetch` diff 0.
+- 결정표 3곳 대조: 현행 분기가 표와 전부 일치 — 보류한 묶음 없음.
+
+### FB-54
+
+- ⓐ `httpcore==1.0.9` + 주석 2줄(`h11` 다음 줄) · 설치·업그레이드 없음(해석 버전 변화 0) · `pip check` = "No broken requirements found." · BSD-3-Clause.
+- ⓑ 변이 확인: `_do_convert`·`_do_answer_key_job`의 `_build_prompt` 맨 앞에서 엔진과 무관하게 `_ensure_cli_recoded_tmp`를 부르는 변이 → **8 failed · 220 passed**(실패 = 새 테스트 8건뿐 — 단발 4건은 `assert <경로> is None` · 폴백 4건은 관찰 기록 `[(경로, [경로])] == [(None, [])]`) → 원복 · `git diff --stat -- backend/services` 빈 출력(변이 잔존 0).
+
+### 스모크 (V-5)
+
+- 메인 세션 1회: 저장소 밖 cwd(세션 스크래치 폴더)에서 임베디드 파이썬으로 `prompt_store.load("answer_key")` 길이 423 · `_build_answer_key_embedded_prompt` 호출 성공(길이 578) · `PROMPTS_DIR`의 `*.md` 28개(26 + `convert`·`taxonomy`) · LLM 호출 0 · 리스너 신설 0. 검토자도 같은 스모크를 독립 수행해 통과.
+
+### 검토 (stage-reviewer · Opus · PR-D HEAD 기준)
+
+- **조건부 통과** — DoD 8항 중 6항 충족 · 2항(6ⓑ 변이 기록 · 8의 PR-E CI)은 검토 시점 문서 PR 몫으로 부분 → 이 기록과 PR-E CI로 충족. 치명 0 · 중요 0 · **경미 4(미수정 — FB-55 등재)**: 테스트 미사용 변수 `_B` · 형식 테스트 끝 개행 검사가 CRLF 작업본에서 무력 · `_do_convert` 주석 위치 · `## 원본 출처` 리터럴 2곳.
+- 중점 확인: 골든의 증명력(패치는 반환값만 고정 · 1회 치환 안전성 입력 포함) · `_source_attach_mode` 3곳 = 이전 분기와 의미 동일(cp949 tmp 생성 조건·시점 · `suffix` 위치 · `_tmp_for_case` 호출 조건 · 미지 엔진/판별군 폴백) · 개행(인덱스 26개 전부 LF · Windows CRLF 작업본과 리눅스 CI 양쪽 통과) · §4 위반 0.
+- 테스트 공백(결함 아님 → **FB-55ⓐ 등재**): 잡 수준 `_build_prompt`를 실제로 거치는 테스트는 `text` 판별군뿐 — V3-07 빌더 통합 전에 대표 판별군별 잡 수준 스모크 권고.
+
+### 남은 것
+
+- 발행 = release PR(`VERSION` 2.07.6 · tag · CLAUDE.md 버전 줄 · 이 문서 archive 이동).
+- 다음 = backlog V3-P2의 V3-05(잡 러너 추출) 편성(`/stage-plan`).
