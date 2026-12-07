@@ -231,7 +231,7 @@ kind별 시작·상태·적용 엔드포인트의 요청·응답 모양 · 취�
 
 소유 파일: `backend/services/job_store.py`(신설) · `backend/services/job_recovery.py`(신설) · `backend/services/job_runner.py` · `backend/services/convert_service.py`(핸들러 등록 메타 10줄 · 레코드 재구성 함수 · `_cleanup_job_tmp` 호출 경로 — `_do_*`·`start_*` 본문 무접촉) · `backend/services/import_run_service.py`(`interrupted` 구독 가지 · 정리 함수 1개 추가 — `expire_stale_runs` 본문 무접촉) · `backend/services/backup_service.py`(복원 끝 호출 1곳) · `backend/main.py`(lifespan) · `backend/models.py`(`Job`) · `backend/alembic/versions/…_s70_jobs.py`(신설) · `backend/schemas/llm.py`(목록 항목 가산). 그 밖 `services/**` · `routers/**` · `prompts/**` · `database.py` 변경 0.
 
-- [ ] B-0 착수 실측(코드 0 · 결과를 §7에): ① 전체 테스트 기준선(`scripts/run-tests.ps1 -Full` — 1407 passed 예상 · 다르면 그 수가 기준선 · `test_applied_exam` 2건은 `claude` CLI 미탐지 시 환경 의존 실패) ② 테스트 패치 지점 재실측 — `cs._QUEUE`에 직접 넣는 곳과 그 kind · `_CURRENT_JOB_ID` 대입 11곳 · `expire_stale_runs`·lifespan을 부르는 테스트(§1 끝 문단과 다르면 멈추고 보고) ③ 테스트의 DB 격리 방식(`conftest.py` — 엔진·세션·테이블 생성 경로)과 `with TestClient(app)`로 lifespan을 타는 테스트 목록 ④ 잡 레코드 값 전수 — 11개 `start_*`가 심는 키의 타입(바이트·콜백·비직렬화 값 0 확인 · `_basis_docs`의 모양·크기) ⑤ `split_analyze` 재투입 가능성(§2 F 조건 — `import/split/` 복구 뒤 `apply_analyze_result` 적용) ⑥ 세션 의존 4 kind의 핸들러·`finalize`가 세션 저장소를 실제로 읽는 줄(§2 F "불가" 근거의 줄 번호) ⑦ 기동 스크립트(`2_StartServer.bat` 계열)가 `alembic upgrade head`를 실행하는지(안 하면 §2 G-1 폴백이 실사용 경로가 된다 — 보고) ⑧ `schemas/llm.py` `JobListItem.status`의 타입(Literal이면 가산 대상) ⑨ `job_runner.py`·`convert_service.py`·`main.py` 줄 수 ⑩ Alembic head = `f3a7c9e2b815` 단일 확인.
+- [x] B-0 착수 실측(코드 0 · 결과를 §7에): ① 전체 테스트 기준선(`scripts/run-tests.ps1 -Full` — 1407 passed 예상 · 다르면 그 수가 기준선 · `test_applied_exam` 2건은 `claude` CLI 미탐지 시 환경 의존 실패) ② 테스트 패치 지점 재실측 — `cs._QUEUE`에 직접 넣는 곳과 그 kind · `_CURRENT_JOB_ID` 대입 11곳 · `expire_stale_runs`·lifespan을 부르는 테스트(§1 끝 문단과 다르면 멈추고 보고) ③ 테스트의 DB 격리 방식(`conftest.py` — 엔진·세션·테이블 생성 경로)과 `with TestClient(app)`로 lifespan을 타는 테스트 목록 ④ 잡 레코드 값 전수 — 11개 `start_*`가 심는 키의 타입(바이트·콜백·비직렬화 값 0 확인 · `_basis_docs`의 모양·크기) ⑤ `split_analyze` 재투입 가능성(§2 F 조건 — `import/split/` 복구 뒤 `apply_analyze_result` 적용) ⑥ 세션 의존 4 kind의 핸들러·`finalize`가 세션 저장소를 실제로 읽는 줄(§2 F "불가" 근거의 줄 번호) ⑦ 기동 스크립트(`2_StartServer.bat` 계열)가 `alembic upgrade head`를 실행하는지(안 하면 §2 G-1 폴백이 실사용 경로가 된다 — 보고) ⑧ `schemas/llm.py` `JobListItem.status`의 타입(Literal이면 가산 대상) ⑨ `job_runner.py`·`convert_service.py`·`main.py` 줄 수 ⑩ Alembic head = `f3a7c9e2b815` 단일 확인.
 - [ ] B-1(PR-B) `models.Job` + Alembic 리비전 — 마스터 §6.2 `jobs` 그대로(컬럼명·타입·NULL·FK) · 빈 DB `upgrade → downgrade → upgrade` 왕복 + FTS 트리거 3개 유지 확인.
 - [ ] B-2(PR-B) `job_store.py` — 등록·시작·종료·삭제·조회 + 직렬화(§2 E 상수) · 자체 세션.
 - [ ] B-3(PR-B) `job_runner.configure(store=…)` + 4시점 호출(§2 D 표 · 이 PR에서는 "시작 기록 실패 = 경고 로그"까지만 — 엄격화는 PR-C) · `job_recovery.install()` + `main.py` lifespan 주입. → 게이트(저장소 미주입 경로 = 기존 테스트 전건 무수정).
@@ -255,7 +255,7 @@ kind별 시작·상태·적용 엔드포인트의 요청·응답 모양 · 취�
 
 소유 파일: `backend/tests/test_job_persistence_characterization.py`(신설 — PR-A) · `backend/tests/test_job_store.py` · `test_job_recovery.py` · `test_job_lanes.py`(신설) · `backend/tests/conftest.py`(영속 픽스처·격리 상수 추가만). 기존 테스트 파일 수정 0.
 
-- [ ] V-0(PR-A) 특성 테스트(§2 P 표 A 행) — **B-1 이전에** 현행 코드에서 전건 통과 → 통과 수 기록. 이 stage가 뒤집는 현행(기동 시 진행 상태 전부 `expired` · 단일 큐 순서)은 특성 테스트에 넣지 않고 B-0에서 1회 관찰해 §7에 적는다.
+- [x] V-0(PR-A) 특성 테스트(§2 P 표 A 행) — **B-1 이전에** 현행 코드에서 전건 통과 → 통과 수 기록. 이 stage가 뒤집는 현행(기동 시 진행 상태 전부 `expired` · 단일 큐 순서)은 특성 테스트에 넣지 않고 B-0에서 1회 관찰해 §7에 적는다.
 - [ ] V-1(PR-B) 저장소 테스트 — 4시점 쓰기 · 조건부 UPDATE(취소 뒤 도착한 시작 기록이 `cancelled`를 되돌리지 않는다) · 직렬화(런타임 키 부재 · 재투입 불가 kind = 표시용 키만 · 상한 초과 result = NULL · 비직렬화 값 = payload NULL) · 저장소 미주입 = DB 접근 0.
 - [ ] V-2(PR-C) 불변식 테스트 — 시작 기록이 2회 실패하면 핸들러 호출 0 + 잡 `error`.
 - [ ] V-3(PR-C) **G1 테스트**(§2 O ⓘⓙⓚ).
@@ -325,4 +325,29 @@ kind별 시작·상태·적용 엔드포인트의 요청·응답 모양 · 취�
 
 ## 7. 완료 기록
 
-(착수 후 추기)
+### 7.1 B-0 착수 실측 (2026-12-08 · 코드 0)
+
+| # | 결과 |
+|---|---|
+| ① | 기준선 = **1407 passed**(예상과 같음 · `test_applied_exam` 환경 의존 실패 없음) |
+| ② | `_CURRENT_JOB_ID` 대입 11곳(`test_job_center.py`) · `expire_stale_runs` 직접 호출 1건(`test_import_runs.py:600~602`) = §1과 일치. **`cs._QUEUE.put` 직접 투입에 interactive kind가 있다** — `explain`(`test_job_center.py:124·354` · `test_job_runner.py:509`) · 특성 하니스(`test_job_runner_characterization.py:158` — kind 10종 전부) → §2 N 멈춤 조건 해당(PR-D 설계 제약 — 7.3) |
+| ③ | `conftest.py` = `migrated_db`(템플릿 복사 + Alembic head)·`db_session`·`client`(lifespan 미실행) + autouse `_isolate_runtime_dirs`(디렉터리 상수 8개) · 파일별 `create_engine(tmp)` + `import_run_service._session_factory` 패치. **lifespan을 타는 기존 테스트 0건**(PR-A 특성 테스트가 처음) |
+| ④ | 바이트·콜백 값 0(`_input_size`는 int). 비직렬화 = `_proc`·`_api_stream` + **datetime 5종**(`created_at`·`_started_at`·`_last_activity_at`·`_dequeued_at`·`_finished_at` — §1의 "4종"은 오기 · 전부 §2 E 런타임 키 목록에 이미 있다). `_basis_docs` = `list[dict]`(본문·정답 포함 · 상한 20만 자) — 재투입 불가 kind라 저장하지 않는다(§2 E) |
+| ⑤ | `split_analyze` 재투입 **가능** — `apply_analyze_result` → `get_state_or_404`가 `import/split/{id}.json`에서 복구(`split_service.py:107·126~139`) · 원문은 `sources/`에서 재추출. 상태 JSON이 `KEEP_MAX=20`으로 정리됐거나 원본이 없으면 잡 `error`(안전한 실패) |
+| ⑥ | 세션 의존 4 kind의 `_do_*` 핸들러는 세션 저장소를 읽지 않는다 — 읽는 곳은 **결과를 받아 가는 쪽**(`answer_key_service.py:208·433` · `applied_exam_service.py:270` · `improve_service.py:892·918`). §2 F "불가"의 근거 = "재투입하면 실행은 되지만 조회가 404 — LLM 비용만 쓴다"(결론 무변) |
+| ⑦ | 기동 스크립트가 `alembic upgrade head` 실행(`2_StartServer.bat:22` · `Dev_StartServer.bat:32` · `1_Setup.bat:99`) — §2 G-1 폴백은 실사용 경로 아님 |
+| ⑧ | `schemas/llm.py:90` `JobListStatus` = Literal 5종 → `"interrupted"` 가산 대상 |
+| ⑨ | `job_runner.py` 799 · `convert_service.py` 3354 · `main.py` 448줄 |
+| ⑩ | Alembic head = `f3a7c9e2b815` 단일(리비전 9개 단일 사슬) |
+
+**뒤집는 현행 관찰(1회 · 특성 테스트 미포함)**: ⓘ 일시정지 중 대기 convert 잡이 연결된 `converting` run도 lifespan 기동 시 `expired`가 된다(→ §2 A ④가 뒤집는다) ⓙ 붙잡힌 bulk(`convert`) 뒤의 `regenerate`는 convert가 끝날 때까지 핸들러 호출 0(→ ⑧이 뒤집는다).
+
+### 7.2 PR-A — 특성 테스트 (V-0)
+
+`backend/tests/test_job_persistence_characterization.py` 신설 **15건**(lifespan 기동 정리 4 · 복원 가드 4 · 목록·일시정지·취소·지우기 HTTP 3 · 같은 레인 kind 순서 4) · 운영 코드 0줄 · 기존 테스트 수정 0 · 전체 **1407 → 1422 passed** · `invariant-scan` PASS(기준선 갱신 0). 넣지 않은 것 = 진행 run 무조건 expire(④) · bulk·interactive 혼합 순서(⑧) · 항목 키 정확 일치(`lane` 가산) · "정리 → 백업" 순서(C가 바꾼다).
+
+### 7.3 착수 실측이 낸 설계 제약 (PR-B·D 착수 전 판정 대상)
+
+- **`_QUEUE` 재수출과 interactive kind**(7.1 ②): 기존 테스트가 `cs._QUEUE`에 `explain`·`regenerate`·`explain_extra`를 직접 넣는다.
+- **목록 항목 키 정확 일치 단언**: `test_job_runner_characterization.py:762` `assert set(item) == EXPECTED_ITEM_KEYS`(서비스 dict) — `lane`을 서비스 dict에 넣으면 "특성 85건 diff 0"이 깨진다.
+- **테스트의 실 DB 쓰기 위험**: lifespan을 타는 테스트가 `install()`을 거치면 실 `study.db`에 `jobs` 행을 쓸 수 있다 → `job_store`는 세션 팩토리를 호출 시점에 `database.SessionLocal`로 조회하고 `conftest.py`에 격리 가드를 둔다.
