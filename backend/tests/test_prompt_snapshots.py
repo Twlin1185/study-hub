@@ -270,3 +270,80 @@ def test_prompt_snapshot(name, tmp_path, monkeypatch):
         return
     assert golden.exists(), f"골든 없음: {golden.name} (PROMPT_SNAPSHOT_UPDATE=1로 의도적 생성)"
     assert data == golden.read_bytes(), f"프롬프트가 골든과 다르다: {golden.name}"
+
+
+# ---------------------------------------------------------------------------
+# V-2 (stage-68 PR-B) — 프롬프트 파일 형식 테스트 + `prompt_store` 단위 테스트
+# ---------------------------------------------------------------------------
+import re  # noqa: E402
+
+from exceptions import ValidationAppError  # noqa: E402
+from services import prompt_store  # noqa: E402
+
+# 파일명(확장자 제외) → 기대 자리표시자 집합. 다음 PR에서 파일이 늘면 여기에 행만 추가한다.
+PROMPT_FILES = {
+    "answer_key": set(),
+    "applied_exam.instructions": set(),
+    "applied_exam.topic": set(),
+    "applied_exam.tags": set(),
+    "applied_exam.schema_oneshot": set(),
+    "applied_exam.schema_accumulate": set(),
+    "applied_exam.request": {"instructions", "requested_count", "basis_docs"},
+    "improve_gen": set(),
+    "split_analyze": {
+        "source_filename", "source_chars", "head_len", "head_sample", "tail_start", "tail_sample",
+        "boundary_count", "boundaries",
+    },
+}
+_PLACEHOLDER = re.compile(r"\{\{([a-z_]+)\}\}")
+
+
+@pytest.mark.parametrize("name", list(PROMPT_FILES))
+def test_prompt_file_format(name, tmp_path, monkeypatch):
+    path = prompt_store.PROMPTS_DIR / f"{name}.md"
+    assert path.is_file(), f"프롬프트 파일 없음: {path.name}"
+    raw = path.read_bytes()
+    assert not raw.startswith(b"\xef\xbb\xbf"), "UTF-8 BOM 금지"
+    assert raw.endswith(b"\n") and not raw.endswith(b"\n\n"), "개행 정확히 1개로 끝나야 한다"
+    text = raw.decode("utf-8")
+    assert set(_PLACEHOLDER.findall(text)) == PROMPT_FILES[name]
+    # CRLF 사본(임시 디렉터리)에서도 `load`가 같은 문자열을 돌려준다
+    expected = prompt_store.load(name)
+    (tmp_path / f"{name}.md").write_bytes(raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    monkeypatch.setattr(prompt_store, "PROMPTS_DIR", tmp_path)
+    assert prompt_store.load(name) == expected
+
+
+@pytest.fixture
+def store_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(prompt_store, "PROMPTS_DIR", tmp_path)
+    return tmp_path
+
+
+def test_prompt_store_missing_file_is_validation_error(store_dir):
+    with pytest.raises(ValidationAppError) as info:
+        prompt_store.load("nope")
+    assert "prompts/nope.md" in info.value.message
+
+
+def test_prompt_store_requires_single_trailing_newline(store_dir):
+    (store_dir / "bad.md").write_bytes("끝 개행 없음".encode("utf-8"))
+    with pytest.raises(ValueError):
+        prompt_store.load("bad")
+    (store_dir / "two.md").write_bytes("둘\n\n".encode("utf-8"))
+    assert prompt_store.load("two") == "둘\n"  # 정확히 1개만 뗀다
+
+
+def test_prompt_store_render_placeholder_mismatch(store_dir):
+    (store_dir / "t.md").write_bytes("{{a}} 와 {{b}}\n".encode("utf-8"))
+    with pytest.raises(ValueError):
+        prompt_store.render("t", a="1")  # 누락
+    with pytest.raises(ValueError):
+        prompt_store.render("t", a="1", b="2", c="3")  # 잉여
+    assert prompt_store.render("t", a="1", b="2") == "1 와 2"
+
+
+def test_prompt_store_render_is_single_pass_and_literal(store_dir):
+    (store_dir / "t.md").write_bytes('{"k": "{{a}}"} {{b}}\n'.encode("utf-8"))
+    out = prompt_store.render("t", a="{{b}} \\n \\1 \\g<0>", b="값 {{a}}")
+    assert out == '{"k": "{{b}} \\n \\1 \\g<0>"} 값 {{a}}'  # 끼워 넣은 값은 재치환·이스케이프 해석 없음
