@@ -33,6 +33,9 @@ tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
   종료·리스너 부재 확인을 보고에 남긴다.
 - 편집기(BlockNote 0.54.0 정확 고정 — R33) 관련 변경은 엔진 내부 노드 비접촉·`createReactBlockSpec`만,
   신규 의존은 MPL·MIT·Apache-2.0·BSD만(D10) · lazy 청크(R37).
+- **프로세스 일괄 종료 금지** — `taskkill /IM`·`Stop-Process -Name`·`pkill` 류는 사용자 서버(8000)까지 죽인다.
+  종료는 자기가 띄운 PID만(`Stop-Process -Id <pid>`), 멈춘 명령은 그대로 두고 보고한다.
+  파일 수정은 Edit/Write 도구로(셸 heredoc·리다이렉트로 소스 쓰기 금지).
 - 완료한 체크리스트 항목을 stage 문서에서 `[x]`로 갱신한다.
 - 디자인 판단이 필요한 애매함(명세에 없는 상태·엣지)은 임의 확정하지 말고 선택지와 함께 보고한다.
 - 범위 밖 발견(다른 결함·개선점)은 수정하지 말고 보고만 — 오케스트레이터가 `/backlog`로 등재한다.

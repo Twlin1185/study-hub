@@ -32,5 +32,8 @@ tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
   사용자 서버(8000)를 대신 띄우지 않는다. 스모크가 꼭 필요하면 **임시 포트**(예 8765)로 짧게 띄워 HTTP 호출 후
   **반드시 종료 + 리스너 부재 확인**(`Get-NetTCPConnection -LocalPort <port>` 결과 없음)까지 보고에 남긴다.
   가능하면 TestClient(`fastapi.testclient`) 스모크로 대체한다.
+- **프로세스 일괄 종료 금지** — `taskkill /IM`·`Stop-Process -Name`·`pkill` 류는 사용자 서버(8000)까지 죽인다.
+  종료는 자기가 띄운 PID만(`Stop-Process -Id <pid>`), 멈춘 명령은 그대로 두고 보고한다.
+  파일 수정은 Edit/Write 도구로(셸 heredoc·리다이렉트로 소스 쓰기 금지).
 - 완료한 체크리스트 항목을 stage 문서에서 `[x]`로 갱신한다.
 - 범위 밖 작업(다른 stage 항목·새 결함)을 발견하면 하지 말고 보고만 한다 — 오케스트레이터가 `/backlog`로 등재한다.
