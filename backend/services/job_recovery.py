@@ -257,6 +257,13 @@ def recover_on_startup() -> Dict[str, Any]:
     except Exception:  # noqa: BLE001
         _LOGGER.warning("기동 복구 — 재투입 실패", exc_info=True)
 
+    # 보존 정리(§2 J) — 기동 복구 끝에 1회(종료 후 7일 지난 `jobs` 행만 · best-effort). 이후 편승 정리는 24시간 뒤부터.
+    try:
+        summary["purged"] = store.purge_retention()
+        job_runner.mark_store_purged()
+    except Exception:  # noqa: BLE001
+        _LOGGER.warning("기동 복구 — jobs 보존 정리 실패(기동은 계속)", exc_info=True)
+
     summary["requeued"] = requeue_ids
     summary["interrupted"] = [row["id"] for row in interrupted]
     summary["restored"] = restored

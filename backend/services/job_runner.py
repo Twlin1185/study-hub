@@ -204,8 +204,9 @@ def configure(
 
 def clear_store() -> None:
     """저장소 주입 해제 — 이후 영속 0(테스트 격리·종료 정리용)."""
-    global _STORE
+    global _STORE, _LAST_STORE_PURGE
     _STORE = None
+    _LAST_STORE_PURGE = None
 
 
 def has_store() -> bool:
@@ -459,6 +460,29 @@ def progress_snapshot(job: dict) -> dict:
 # ---------------------------------------------------------------------------
 # 잡 큐 (convert·regenerate 공용, 동시 1개)
 # ---------------------------------------------------------------------------
+STORE_PURGE_INTERVAL = dt.timedelta(hours=24)
+_LAST_STORE_PURGE: Optional[dt.datetime] = None
+
+
+def mark_store_purged(now: Optional[dt.datetime] = None) -> None:
+    """저장소 보존 정리를 방금 했음을 기록한다(기동 복구가 부른다 — 이후 24시간 편승 정리를 미룬다)."""
+    global _LAST_STORE_PURGE
+    _LAST_STORE_PURGE = now or dt.datetime.now()
+
+
+def _maybe_purge_store(now: dt.datetime) -> None:
+    """`purge_expired`에 편승한 DB 보존 정리 — 저장소 미주입이면 아무 것도 하지 않고, 24시간에 1회 이하.
+    `JOBS_LOCK` 밖 · 단문 트랜잭션 · 실패 = 경고 로그(`_store_call`)."""
+    global _LAST_STORE_PURGE
+    if _STORE is None:
+        return
+    last = _LAST_STORE_PURGE
+    if last is not None and now - last < STORE_PURGE_INTERVAL:
+        return
+    _LAST_STORE_PURGE = now
+    _store_call("purge_retention", now)
+
+
 def purge_expired(jobs: Optional[Dict[str, dict]] = None) -> None:
     """stage-58 규약 F — 종료 3상태 잡만 삭제(내부 `running`=대기·실행 중은 TTL 무관 보존).
     기준 시각 = `_finished_at`(없으면 `created_at`).
@@ -478,6 +502,7 @@ def purge_expired(jobs: Optional[Dict[str, dict]] = None) -> None:
         ]
         for jid in stale:
             jobs.pop(jid, None)
+    _maybe_purge_store(now)  # 락 밖
 
 
 def has_active_jobs(jobs: Optional[Dict[str, dict]] = None) -> bool:

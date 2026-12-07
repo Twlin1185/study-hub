@@ -239,7 +239,7 @@ kind별 시작·상태·적용 엔드포인트의 요청·응답 모양 · 취�
 - [x] B-5(PR-C) `job_recovery.recover_on_startup()` — §2 G 1~8(+ `interrupted` 이벤트 · `_interrupted` 표지 · `job_list_status` 가지 · `error_info` 값 = §2 H) · `import_run_service` 구독 가지 + "살아 있는 잡 없는 진행 상태만 `expired`" 함수 · `main.py` 훅 교체·순서 변경.
 - [x] B-6(PR-C) `convert_tmp/` 기동 청소(§2 L — `_cleanup_job_tmp` 경유) · `backup_service` 복원 끝 `after_restore()`(§2 K) · FB-56ⓑ(§2 M). → 게이트.
 - [x] B-7(PR-D) 2레인 — `register_handler(…, lane=, requeue=)` 10줄 · 레인별 큐·워커·실행 중 표지 · 일시정지·취소·사망 감지 레인화 · 목록 `lane` 가산 · V-R4 호환(§2 I 끝 항 · N). → 게이트.
-- [ ] B-8(PR-E) 보존 정책(§2 J — 7일 정리 · 24h 편승 · `dismiss` = 행 삭제). → 게이트.
+- [x] B-8(PR-E) 보존 정책(§2 J — 7일 정리 · 24h 편승 · `dismiss` = 행 삭제). → 게이트.
 
 ### 묶음 F — 프론트(frontend-dev · PR-F)
 
@@ -262,7 +262,7 @@ kind별 시작·상태·적용 엔드포인트의 요청·응답 모양 · 취�
 - [x] V-4(PR-C) 재투입 표 테스트(§2 F — 10 kind × `queued`/`running` · `_tmp_path` 없는 파일 변환 · 7일 초과 · payload NULL) · `interrupted`가 실패 수집 구독자를 부르지 않는다 · 분할 run(조각 1 중단 + 2 재투입)의 `chunks_failed`·상태.
 - [x] V-5(PR-C) 복원 테스트(미종료 행 = 전부 `interrupted` · 재투입 0 · 진행 상태 run `expired`) · 기동 청소 테스트(미참조 파일 삭제 · 재투입 잡 파일 보존 · `CONVERT_TMP_DIR` 밖·하위 디렉터리 무접촉) · FB-56ⓑ 테스트(사망 복구가 `_proc` 종료 함수를 1회 부른다 — 가짜 핸들).
 - [x] V-6(PR-D) 레인 테스트 — **bulk 20잡 대기(첫 잡이 핸들러 안에서 대기) 중 `regenerate` 투입 → bulk가 하나도 끝나기 전에 시작 이벤트** · 레인당 동시 1 · 일시정지가 두 레인 모두 보류 · 실행 중 2잡 각각 취소 · 목록 순서·`lane` · 한 레인 워커 사망이 다른 레인을 막지 않는다.
-- [ ] V-7(PR-E) 보존 테스트 — 7일 지난 종료 행 삭제 · 미종료 행·7일 안 행 보존 · `jobs` 밖 테이블 행 수 무변 · 지우기 = 행 삭제.
+- [x] V-7(PR-E) 보존 테스트 — 7일 지난 종료 행 삭제 · 미종료 행·7일 안 행 보존 · `jobs` 밖 테이블 행 수 무변 · 지우기 = 행 삭제.
 - [ ] V-8 PR별 게이트 기록(§2 P) — 전체 테스트 수 · diff 0 3종을 §7 표로 · `scripts/invariant-scan.ps1` PASS(기준선 갱신 0).
 - [x] V-9 유출 단언 — 목록·kind별 상태 응답에 `payload_json`·`_prompt` 문자열 부재(불변 규칙 1).
 - [ ] V-10 CI: PR-A~G 각각 2잡 통과.
@@ -371,3 +371,7 @@ Alembic 리비전 `b7d2e4f6a931_s70_jobs.py`(down = `f3a7c9e2b815` · create/dro
 구조: 큐 `QUEUE`(bulk — `cs._QUEUE` 재수출과 같은 객체) · `IQUEUE`(interactive) · 워커 `_WORKER_THREAD`·`_IWORKER_THREAD` · 실행 중 표지 `CURRENT_JOB_ID`·`ICURRENT_JOB_ID`(판정 = `running_ids()` 합집합 — `cs._CURRENT_JOB_ID` 대입 11곳 무수정 호환) · 분배 = `submit`·`requeue_existing`의 `kind_lane(kind)`뿐 · 일시정지 이벤트 1개 공유 · 사망 감지 = 레인별 `_check_lane_worker`. `lane`은 `schemas/llm.py` `JobListItem`의 `model_validator`가 kind로 파생(서비스 dict 무변 · 라우터 수정 0) · `queue.concurrency` = 1 유지. 테스트 `test_job_lanes.py` 12건 · 전체 **1487 → 1499 passed**(`-Full` 3회 연속 통과 — 타이밍 흔들림 0) · 특성 2파일 diff 0 · 이 stage 테스트 수정 0 · `invariant-scan` PASS · 편차 0.
 
 **관찰(미수정)**: `lane` 파생은 `convert_service` import 시점에 채워지는 등록 표에 의존한다 — 스키마만 단독 import하는 문맥에서는 전부 `bulk`로 떨어진다(현재 그런 사용처 0).
+
+### 7.7 PR-E — 보존 정책 (B-8 · V-7)
+
+`job_store.RETENTION`(7일 · 상수 1곳) + `JobStore.purge_retention`(종료 4종 · `finished_at < now-7일`만 삭제 — 미종료 행은 연령 무관 보존) · `job_runner._maybe_purge_store`(`purge_expired` 편승 — 락 밖 · 24시간에 1회 이하 · 저장소 미주입 = 무동작) · `job_recovery.recover_on_startup` 끝 1회(`after_restore`에는 없음) · 지우기 = `record_dismissed`(PR-B). 테스트 `test_job_retention.py` 7건(`jobs` 밖 4표 행 수 무변 단언 포함) · 전체 **1499 → 1506 passed** · 특성 2파일 diff 0 · `invariant-scan` PASS · 편차 0.

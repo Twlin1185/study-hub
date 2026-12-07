@@ -29,6 +29,8 @@ STATUS_QUEUED = "queued"
 STATUS_RUNNING = "running"
 STATUS_INTERRUPTED = "interrupted"
 UNFINISHED = (STATUS_QUEUED, STATUS_RUNNING)
+TERMINAL_DB = ("done", "error", "cancelled", STATUS_INTERRUPTED)
+RETENTION = dt.timedelta(days=7)  # DB 행 보존 = 종료 후 7일(상수 1곳 — 목록 노출 창 `JOB_TTL` 1h와 별개)
 
 # 잡 레코드에서 payload로 **옮기지 않는** 런타임 키(지시서 §2 E — 키 집합은 이 상수 1곳). `_run_id`는 컬럼으로 간다.
 RUNTIME_KEYS = frozenset({
@@ -190,6 +192,21 @@ class JobStore:
                     finished_at=finished_at or now,
                     error_json=serialize_error(None, error_info),
                     updated_at=now,
+                )
+            )
+            db.commit()
+            return res.rowcount
+
+    def purge_retention(self, now: Optional[dt.datetime] = None) -> int:
+        """보존 정리(§2 J) — 종료 4종 행 중 `finished_at`이 `RETENTION`(7일) 이전인 것만 삭제한다. 미종료(`queued`·`running`)
+        행은 연령과 무관하게 지우지 않는다. 지우는 것은 `jobs` 행뿐이다(문서·반입 건·파일 무접촉). 반환 = 삭제 행 수."""
+        cutoff = (now or dt.datetime.now()) - RETENTION
+        with database.SessionLocal() as db:
+            res = db.execute(
+                delete(models.Job).where(
+                    models.Job.status.in_(TERMINAL_DB),
+                    models.Job.finished_at.is_not(None),
+                    models.Job.finished_at < cutoff,
                 )
             )
             db.commit()
