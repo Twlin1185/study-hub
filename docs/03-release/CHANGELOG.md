@@ -13,13 +13,13 @@
 | ④ | 버전 단일 출처 | 루트 **`VERSION` 파일**(한 줄, 예 `2.00.1`). 서버가 기동 시 읽어 `GET /api/app-version`의 `version` 필드로 노출 → 설정 화면 하단 표시. 발행 시에만 갱신 |
 | ⑤ | stage 완료 절차 표준 항목 | **CHANGELOG 1항목 + (발행 시) VERSION 갱신 + stage-index 1행 갱신** + **`backlog.md` 편성 행 종결 이동**(잔여 등록부 — 2026-09-03 추가) + CLAUDE.md는 버전 줄 1곳만 |
 
-## v2.07.5 (발행 대기 · stage-67 · 사소) — V3 백엔드 구조 1: LLM 호출 단일화 — 엔진 디스패치·폴백 루프 10묶음을 1곳으로 · 실행기 본체 `llm_runner.py` 이동 · 진단 ping 도구 제한 (stage-67 · 사소)
+## v2.07.5 (2026-12-07 · stage-67 단독 발행 — `VERSION` 2.07.5 · tag `v2.07.5` · 사용자 지시 발행(2026-12-07 "v2.07.5 발행") · 사용자 대면 기능 변경 0 · stage-67 · 사소) — V3 백엔드 구조 1: LLM 호출 단일화 — 엔진 디스패치·폴백 루프 10묶음을 1곳으로 · 실행기 본체 `llm_runner.py` 이동 · 진단 ping 도구 제한 (stage-67 · 사소)
 
 - **stage-67** (구현·검토 2026-12-07 · **사소** — 동작 무변 리팩토링 + 운영 정비 · 사용자 대면 기능 변경 0 · 규약 ② PP+1 · V3 계획 P2 백엔드 구조의 V3-03 · 게이트 G2의 첫 조각) **LLM 호출 단일화 + FB-40ⓑ 흡수 · FB-52·FB-53 동승**.
   - **달라진 것**: (내부) `convert_service.py`의 엔진 3종 디스패치 + 폴백 루프 + 성공 기록 **10묶음(9함수)** → 공용 함수 2개(`_dispatch_engine_call` · `_run_llm_with_fallback`) 1곳 · 실행기 3종 본체와 `ClaudeCliError`를 신규 `services/llm_runner.py`(280줄)로 이동 — 잡 결합은 콜백(`RunHooks`)으로 주입하고 `convert_service`에는 같은 이름의 얇은 어댑터 3개를 남겨 테스트 패치 지점 유지 · `convert_service.py` 4,353 → 3,967줄 · CLI 인자 조립 정본을 `claude_cli_adapter`로(`TOOL_RESTRICTION_ARGS` · `stream_args` · `ping_args`) · **의도된 동작 변경 1 = 진단 ping 도구 제한** — CLI 로그인 진단 ping이 실행기와 같은 인자(`--tools Read --allowedTools Read --strict-mcp-config`)를 쓴다(종전에는 사용자 전역 설정의 도구·MCP를 상속 — FB-40ⓑ · R49 ①) · 테스트 파일 시스템 격리 autouse에 3상수 추가(`import/split` · `sources/images` — FB-52) · `backend/requirements.txt`에 `httpx==0.28.1` 직접 고정(FB-53).
   - **계약**: 프롬프트 내용·엔진 선택·폴백·한도 로직 무변 · **신규 엔드포인트 0 · DDL 0** · 응답 스키마 0 · settings 키 0 · 프론트 0 · 신규 의존 0(`httpx`는 이미 설치된 전이 의존의 명시 · BSD-3-Clause · 해석 버전 변화 0) · 설계·매뉴얼 무변 · 기존 테스트 함수 수정 0.
   - 검증: 특성 테스트 220건을 교체 **전** 코드에서 먼저 통과시킨 뒤 커밋마다 무수정 통과(전체 테스트 919 → 1139 → **1143 passed** — ping 인자 테스트 4 포함 · 실패 0) · invariant PASS(기준선 갱신 0) · PR 4개 각각 CI 2잡 통과 · **실 CLI 호출 2회**(서버 미구동 · 이동한 실행기 응답 `'OK'` 2.1초 · 새 인자의 진단 ping `(True, None)` 2.4초 · 잔존 프로세스 0) · Opus 검토 **통과**(DoD 7/7 · 치명 0 · 중요 0 · 경미 1 — 미수정 등재). **미수행**: 새 ping 인자의 `init.tools` 직접 확인(선택 항목). 새 등재 **FB-54**(`httpcore` 미고정 · 특성 테스트의 cp949 임시 파일 단언 누락).
-- 발행 게이트: 사용자 확인 항목 없음 → 발행은 release PR(`VERSION` 2.07.5)
+- 발행 게이트: 사용자 확인 항목 없음 → 발행은 release PR(`VERSION` 2.07.5) → **발행 2026-12-07(v2.07.5 · stage-67 단독)**
 
 ## v2.07.4 (2026-12-07 · **stage-65·66 한 발행 단위 — `VERSION`은 2.07.4 한 번만 · tag 1개(`v2.07.4`)** · v2.07.3 동시 발행(단독 발행 생략) · 사용자 위임 발행(2026-12-06 "알아서 발행") · 사용자 대면 기능 변경 0 · stage-66 · 사소) — V3 안전망 2: CI·품질 게이트 — PR마다 GitHub Actions가 테스트·불변 검사·타입·lint·편집기 검증·빌드 신선도·빌드를 자동 실행 (stage-66 · 사소)
 
