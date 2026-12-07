@@ -108,6 +108,23 @@ def release_tmp(job: Optional[dict]) -> None:
             _PENDING_TMP.extend(p for p in failed if p not in _PENDING_TMP)
 
 
+def release_paths(paths: List[str]) -> int:
+    """경로 목록을 `release_tmp`와 같은 경로(주입된 삭제 콜백 → 실패분 재시도 목록)로 정리한다 — 기동 청소(§2 L)용.
+    반환 = 정리를 시도한 경로 수. 이 모듈은 파일을 바꾸지 않는다(삭제는 콜백이 맡는다)."""
+    paths = list(paths)
+    if not paths:
+        return 0
+    try:
+        failed = _CLEANUP(paths) or []
+    except Exception:  # noqa: BLE001
+        _LOGGER.warning("임시 파일 청소 콜백 예외 — 다음 정리 때 재시도합니다", exc_info=True)
+        failed = list(paths)
+    if failed:
+        with JOBS_LOCK:
+            _PENDING_TMP.extend(p for p in failed if p not in _PENDING_TMP)
+    return len(paths)
+
+
 def _retry_pending_tmp() -> None:
     with JOBS_LOCK:
         paths = list(_PENDING_TMP)
@@ -127,7 +144,7 @@ _SUBSCRIBERS: List[Callable[[str, dict], None]] = []
 
 
 def on_event(fn: Callable[[str, dict], None]) -> None:
-    """잡 이벤트 구독 — `event` ∈ {started, done, failed, cancelled}. `snap`은 `event_snapshot`의 키 전부."""
+    """잡 이벤트 구독 — `event` ∈ {started, done, failed, cancelled, interrupted}. `snap`은 `event_snapshot`의 키 전부."""
     if fn not in _SUBSCRIBERS:
         _SUBSCRIBERS.append(fn)
 
@@ -186,6 +203,26 @@ def has_store() -> bool:
     return _STORE is not None
 
 
+def get_store() -> Any:
+    """주입된 저장소(없으면 None) — 기동 복구(`job_recovery`)가 조회·`interrupted` 기록에 쓴다."""
+    return _STORE
+
+
+def _record_started(job_id: str, dequeued_at: dt.datetime) -> bool:
+    """시작 기록(지시서 §2 D "시작" 행) — **예외**를 실패로 본다: 1회 재시도 뒤에도 예외면 False(그 잡은 핸들러를 부르지 않는다).
+    0행 갱신(영속 안 된 잡·이미 닫힌 행)은 오류가 아니다. 저장소 미주입 = 항상 True(stage-69 동작)."""
+    store = _STORE
+    if store is None:
+        return True
+    for attempt in (1, 2):
+        try:
+            store.record_started(job_id, dequeued_at)
+            return True
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning("잡 %s 시작 기록 실패(%d/2)", job_id, attempt, exc_info=True)
+    return False
+
+
 # kind 메타(레인·재투입 가능 여부) — `register_handler(..., lane=, requeue=)`가 채운다. 레인 동작(큐·워커 분리)은 아직 없다
 # (PR-D) — 지금은 메타만 보관한다. 미지정 = bulk · 재투입 안 함(안전 쪽).
 LANES = ("bulk", "interactive")
@@ -241,6 +278,52 @@ def submit(job_id: str, job: dict, *, wake: Optional[Callable[[], None]] = None)
         _store_call("record_submitted", job_id, snapshot)  # 등록 뒤 · 큐 투입 전(동기 · 락 밖)
     (wake or ensure_worker)()
     QUEUE.put(job_id)
+
+
+# -- 기동 복구용 이음매(stage-70 · `job_recovery`가 부른다) — INSERT·영속 쓰기 없음 ------------------------------
+def restore_record(job_id: str, job: dict) -> bool:
+    """DB 행에서 재구성한 레코드를 레지스트리에 올린다(이미 있는 id는 건드리지 않는다 → False)."""
+    with JOBS_LOCK:
+        if job_id in JOBS:
+            return False
+        JOBS[job_id] = job
+        return True
+
+
+def requeue_existing(job_ids: List[str], *, wake: Optional[Callable[[], None]] = None) -> None:
+    """이미 레지스트리에 올린 잡을 **같은 `job_id`로** 큐에 넣는다(재투입 — `submit`을 다시 타면 INSERT 충돌).
+    순서 = 인자 순서."""
+    if not job_ids:
+        return
+    (wake or ensure_worker)()
+    for job_id in job_ids:
+        QUEUE.put(job_id)
+
+
+def emit_interrupted(job_id: str) -> None:
+    """`interrupted` 이벤트(5번째) — 재시작·복원으로 중단된 잡. `failed`를 쓰지 않는 이유: 실패 수집 구독자가 재시작 중단을
+    변환 실패 사례로 쌓지 않게(설계 §4.37)."""
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        snap = event_snapshot(job_id, job) if job is not None else None
+    if snap is not None:
+        _emit("interrupted", snap)
+
+
+def reset_registry() -> None:
+    """레지스트리를 비운다(백업 복원 직후 — 같은 dict 객체를 유지한다)."""
+    with JOBS_LOCK:
+        JOBS.clear()
+
+
+def active_tmp_paths() -> List[str]:
+    """종료 전(대기·실행 중) 잡이 쥔 임시 파일 경로 — 기동 청소가 건드리지 않을 목록."""
+    with JOBS_LOCK:
+        jobs = [j for j in JOBS.values() if j.get("status") not in TERMINAL_JOB_STATES]
+    paths: List[str] = []
+    for job in jobs:
+        paths.extend(_job_tmp_paths(job))
+    return paths
 
 
 def current_job_id() -> Optional[str]:
@@ -407,9 +490,29 @@ def _fail_orphan(job_id: Optional[str], exc: Exception) -> Tuple[Optional[dict],
         return job, event_snapshot(job_id, job, raw_output=classified["raw_output"])
 
 
-def _finish_orphan(job: Optional[dict], snap: Optional[dict]) -> None:
-    """락 밖 마무리 — `failed` 이벤트(있으면) → 임시 파일 정리(이벤트 → 삭제 순서)."""
+def _terminate_job_handles(job: dict) -> None:
+    """FB-56ⓑ(§2 M) — 죽은 워커가 처리하던 잡의 CLI 하위 프로세스(트리)·API 스트림을 끝낸다(취소 경로와 같은 두 호출 ·
+    예외는 경고 로그). 락 밖에서 호출한다."""
+    proc = job.get("_proc")
+    if proc is not None:
+        try:
+            terminate_process_tree(proc)
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning("워커 사망 복구 — 프로세스 트리 종료 중 예외", exc_info=True)
+    stream = job.get("_api_stream")
+    if stream is not None:
+        try:
+            stream.close()
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning("워커 사망 복구 — API 엔진 스트림 종료 중 오류", exc_info=True)
+
+
+def _finish_orphan(job: Optional[dict], snap: Optional[dict], *, kill_handles: bool = False) -> None:
+    """락 밖 마무리 — (사망 복구면) 하위 프로세스·스트림 종료 → `failed` 이벤트(있으면) → 임시 파일 정리
+    (종료 → 이벤트 → 삭제 순서)."""
     if snap is not None:
+        if kill_handles and job is not None:
+            _terminate_job_handles(job)
         if job is not None:
             _store_call(  # stage-70 종료 기록(락 밖)
                 "record_finished", snap["job_id"], "error", job.get("_finished_at"),
@@ -446,11 +549,28 @@ def _check_worker(*, start_if_never: bool) -> None:
         new_thread.start()
         _WORKER_THREAD = new_thread
     if orphan[0] is not None:
-        _finish_orphan(*orphan)
+        _finish_orphan(*orphan, kill_handles=True)
 
 
 def ensure_worker() -> None:
     _check_worker(start_if_never=True)
+
+
+def _abort_unstarted(job_id: str) -> None:
+    """시작 기록 실패 — 기존 미분류 실패 경로(`_fail_orphan` → 종료 기록 시도 → `failed` 이벤트 → 임시 파일 정리)로
+    `error` 확정하고 실행 중 표지를 푼다. 핸들러는 부르지 않는다."""
+    global CURRENT_JOB_ID, _CURRENT_RECORD
+    try:
+        try:
+            raise RuntimeError("잡 시작 기록에 실패해 핸들러를 호출하지 않았습니다")
+        except RuntimeError as exc:
+            orphan = _fail_orphan(job_id, exc)
+        _finish_orphan(*orphan)
+    except Exception:  # noqa: BLE001
+        _LOGGER.warning("잡 %s 시작 실패 확정 중 예외", job_id, exc_info=True)
+    with JOBS_LOCK:
+        CURRENT_JOB_ID = None
+        _CURRENT_RECORD = None
 
 
 def worker_loop() -> None:
@@ -472,8 +592,11 @@ def worker_loop() -> None:
             CURRENT_JOB_ID = job_id
             _CURRENT_RECORD = (job_id, job)
             started_snapshot = event_snapshot(job_id, job)
-        # stage-70 — 시작 기록(락 밖 · 핸들러 호출 전 · 동기). 이번 PR에서는 실패 = 경고 로그(엄격화 = PR-C).
-        _store_call("record_started", job_id, dequeued_at)
+        # stage-70 — 시작 기록(락 밖 · 핸들러 호출 전 · 동기). 예외가 1회 재시도 뒤에도 나면 이 잡을 `error`로 확정하고
+        # 핸들러를 부르지 않는다(V-R2: DB `queued` 행은 LLM 호출이 시작된 적이 없다 — 재투입 안전의 근거).
+        if not _record_started(job_id, dequeued_at):
+            _abort_unstarted(job_id)
+            continue
         # 1회전(시작 이벤트 → 처리 → 정리)에서 `Exception`이 새면 로그를 남기고 다음 잡으로 간다. `BaseException`은
         # 삼키지 않는다 — 스레드가 죽고 `_check_worker`가 사망을 감지해 `CURRENT_JOB_ID`의 잡을 확정한다
         # (그래서 `CURRENT_JOB_ID`는 `finally`가 아니라 정상·`Exception` 경로에서만 해제한다).
@@ -775,6 +898,8 @@ def job_list_status(job_id: str, job: dict, *, current_job_id: Optional[str]) ->
     literal은 실제로 지금 워커가 처리 중인지(`current_job_id`)로 running/queued를 가른다.
     각 kind의 기존 상태 엔드포인트(§4.10 등)는 이 파생을 쓰지 않는다(기존 계약 불변)."""
     raw = job.get("status")
+    if raw == "error" and job.get("_interrupted"):
+        return "interrupted"  # stage-70 — 재시작·복원으로 중단된 잡(목록 전용 값 · 내부 status는 'error' 그대로)
     if raw in ("done", "error", "cancelled"):
         return raw
     return "running" if job_id == current_job_id else "queued"
@@ -822,7 +947,7 @@ def job_list_item(job_id: str, job: dict, *, current_job_id: Optional[str]) -> d
         "started_at": job["_dequeued_at"].isoformat() if job.get("_dequeued_at") else None,
         "finished_at": job["_finished_at"].isoformat() if job.get("_finished_at") else None,
         "progress": progress_snapshot(job) if status == "running" else None,
-        "error_info": job.get("_error_info") if status == "error" else None,
+        "error_info": job.get("_error_info") if status in ("error", "interrupted") else None,
         "ref": job_ref(job),
         # S56(F63, 설계 §4.24 [S56]) — 반입 건 id(시작 API가 심은 값 그대로 · DB 조회 0).
         "run_id": job.get("_run_id"),

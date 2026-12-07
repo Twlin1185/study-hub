@@ -52,7 +52,7 @@ from routers import (
     uploads,
     web_embed,
 )
-from services import backup_service, import_run_service, job_recovery, settings_service
+from services import backup_service, job_recovery, settings_service
 from services.trash_service import IMAGE_FILENAME_RE
 
 
@@ -73,29 +73,20 @@ def _maybe_auto_backup() -> None:
         db.close()
 
 
-def _expire_stale_import_runs() -> None:
-    """S56(F63, 설계 §4.34 ③ · R48 ②) — 기동 시 진행 중으로 남은 반입 건(`queued|converting|
-    splitting|committing`)을 `expired`로 닫는다(인메모리 잡은 재시작으로 소멸 — 잡 재발견 0).
-    자동 백업 훅과 같은 best-effort — 실패가 기동을 막지 않는다."""
+def _recover_jobs() -> None:
+    """stage-70(설계 §4.37 ③) — 잡 저장소 주입 + 기동 복구(대기 잡 재투입 · 실행 중이던 잡 `interrupted` · 살아 있는 잡이
+    없는 진행 상태 반입 건만 `expired` · `convert_tmp/` 청소). `jobs` 표가 없으면 종전 "진행 상태 전부 `expired`"로
+    폴백한다(S56 R48 ②). best-effort — 실패가 기동을 막지 않는다."""
     try:
-        import_run_service.expire_stale_runs()
-    except Exception:  # noqa: BLE001 - 정리 실패가 앱 기동을 막아서는 안 된다
-        pass
-
-
-def _install_job_store() -> None:
-    """stage-70 — 잡 저장소 주입(`jobs` 표가 있을 때만). best-effort — 실패가 기동을 막지 않는다."""
-    try:
-        job_recovery.install()
-    except Exception:  # noqa: BLE001 - 영속 주입 실패가 앱 기동을 막아서는 안 된다
+        job_recovery.recover_on_startup()
+    except Exception:  # noqa: BLE001 - 복구 실패가 앱 기동을 막아서는 안 된다
         pass
 
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    _install_job_store()
+    _recover_jobs()  # 복구 → 자동 백업(스냅숏이 복구 뒤 상태를 담는다)
     _maybe_auto_backup()
-    _expire_stale_import_runs()
     yield
 
 

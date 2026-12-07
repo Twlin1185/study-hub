@@ -235,9 +235,9 @@ kind별 시작·상태·적용 엔드포인트의 요청·응답 모양 · 취�
 - [x] B-1(PR-B) `models.Job` + Alembic 리비전 — 마스터 §6.2 `jobs` 그대로(컬럼명·타입·NULL·FK) · 빈 DB `upgrade → downgrade → upgrade` 왕복 + FTS 트리거 3개 유지 확인.
 - [x] B-2(PR-B) `job_store.py` — 등록·시작·종료·삭제·조회 + 직렬화(§2 E 상수) · 자체 세션.
 - [x] B-3(PR-B) `job_runner.configure(store=…)` + 4시점 호출(§2 D 표 · 이 PR에서는 "시작 기록 실패 = 경고 로그"까지만 — 엄격화는 PR-C) · `job_recovery.install()` + `main.py` lifespan 주입. → 게이트(저장소 미주입 경로 = 기존 테스트 전건 무수정).
-- [ ] B-4(PR-C) 시작 기록 엄격화(§2 D "시작" 행 — 재시도 1회 → `error` 확정 · 핸들러 미호출).
-- [ ] B-5(PR-C) `job_recovery.recover_on_startup()` — §2 G 1~8(+ `interrupted` 이벤트 · `_interrupted` 표지 · `job_list_status` 가지 · `error_info` 값 = §2 H) · `import_run_service` 구독 가지 + "살아 있는 잡 없는 진행 상태만 `expired`" 함수 · `main.py` 훅 교체·순서 변경.
-- [ ] B-6(PR-C) `convert_tmp/` 기동 청소(§2 L — `_cleanup_job_tmp` 경유) · `backup_service` 복원 끝 `after_restore()`(§2 K) · FB-56ⓑ(§2 M). → 게이트.
+- [x] B-4(PR-C) 시작 기록 엄격화(§2 D "시작" 행 — 재시도 1회 → `error` 확정 · 핸들러 미호출).
+- [x] B-5(PR-C) `job_recovery.recover_on_startup()` — §2 G 1~8(+ `interrupted` 이벤트 · `_interrupted` 표지 · `job_list_status` 가지 · `error_info` 값 = §2 H) · `import_run_service` 구독 가지 + "살아 있는 잡 없는 진행 상태만 `expired`" 함수 · `main.py` 훅 교체·순서 변경.
+- [x] B-6(PR-C) `convert_tmp/` 기동 청소(§2 L — `_cleanup_job_tmp` 경유) · `backup_service` 복원 끝 `after_restore()`(§2 K) · FB-56ⓑ(§2 M). → 게이트.
 - [ ] B-7(PR-D) 2레인 — `register_handler(…, lane=, requeue=)` 10줄 · 레인별 큐·워커·실행 중 표지 · 일시정지·취소·사망 감지 레인화 · 목록 `lane` 가산 · V-R4 호환(§2 I 끝 항 · N). → 게이트.
 - [ ] B-8(PR-E) 보존 정책(§2 J — 7일 정리 · 24h 편승 · `dismiss` = 행 삭제). → 게이트.
 
@@ -257,14 +257,14 @@ kind별 시작·상태·적용 엔드포인트의 요청·응답 모양 · 취�
 
 - [x] V-0(PR-A) 특성 테스트(§2 P 표 A 행) — **B-1 이전에** 현행 코드에서 전건 통과 → 통과 수 기록. 이 stage가 뒤집는 현행(기동 시 진행 상태 전부 `expired` · 단일 큐 순서)은 특성 테스트에 넣지 않고 B-0에서 1회 관찰해 §7에 적는다.
 - [x] V-1(PR-B) 저장소 테스트 — 4시점 쓰기 · 조건부 UPDATE(취소 뒤 도착한 시작 기록이 `cancelled`를 되돌리지 않는다) · 직렬화(런타임 키 부재 · 재투입 불가 kind = 표시용 키만 · 상한 초과 result = NULL · 비직렬화 값 = payload NULL) · 저장소 미주입 = DB 접근 0.
-- [ ] V-2(PR-C) 불변식 테스트 — 시작 기록이 2회 실패하면 핸들러 호출 0 + 잡 `error`.
-- [ ] V-3(PR-C) **G1 테스트**(§2 O ⓘⓙⓚ).
-- [ ] V-4(PR-C) 재투입 표 테스트(§2 F — 10 kind × `queued`/`running` · `_tmp_path` 없는 파일 변환 · 7일 초과 · payload NULL) · `interrupted`가 실패 수집 구독자를 부르지 않는다 · 분할 run(조각 1 중단 + 2 재투입)의 `chunks_failed`·상태.
-- [ ] V-5(PR-C) 복원 테스트(미종료 행 = 전부 `interrupted` · 재투입 0 · 진행 상태 run `expired`) · 기동 청소 테스트(미참조 파일 삭제 · 재투입 잡 파일 보존 · `CONVERT_TMP_DIR` 밖·하위 디렉터리 무접촉) · FB-56ⓑ 테스트(사망 복구가 `_proc` 종료 함수를 1회 부른다 — 가짜 핸들).
+- [x] V-2(PR-C) 불변식 테스트 — 시작 기록이 2회 실패하면 핸들러 호출 0 + 잡 `error`.
+- [x] V-3(PR-C) **G1 테스트**(§2 O ⓘⓙⓚ).
+- [x] V-4(PR-C) 재투입 표 테스트(§2 F — 10 kind × `queued`/`running` · `_tmp_path` 없는 파일 변환 · 7일 초과 · payload NULL) · `interrupted`가 실패 수집 구독자를 부르지 않는다 · 분할 run(조각 1 중단 + 2 재투입)의 `chunks_failed`·상태.
+- [x] V-5(PR-C) 복원 테스트(미종료 행 = 전부 `interrupted` · 재투입 0 · 진행 상태 run `expired`) · 기동 청소 테스트(미참조 파일 삭제 · 재투입 잡 파일 보존 · `CONVERT_TMP_DIR` 밖·하위 디렉터리 무접촉) · FB-56ⓑ 테스트(사망 복구가 `_proc` 종료 함수를 1회 부른다 — 가짜 핸들).
 - [ ] V-6(PR-D) 레인 테스트 — **bulk 20잡 대기(첫 잡이 핸들러 안에서 대기) 중 `regenerate` 투입 → bulk가 하나도 끝나기 전에 시작 이벤트** · 레인당 동시 1 · 일시정지가 두 레인 모두 보류 · 실행 중 2잡 각각 취소 · 목록 순서·`lane` · 한 레인 워커 사망이 다른 레인을 막지 않는다.
 - [ ] V-7(PR-E) 보존 테스트 — 7일 지난 종료 행 삭제 · 미종료 행·7일 안 행 보존 · `jobs` 밖 테이블 행 수 무변 · 지우기 = 행 삭제.
 - [ ] V-8 PR별 게이트 기록(§2 P) — 전체 테스트 수 · diff 0 3종을 §7 표로 · `scripts/invariant-scan.ps1` PASS(기준선 갱신 0).
-- [ ] V-9 유출 단언 — 목록·kind별 상태 응답에 `payload_json`·`_prompt` 문자열 부재(불변 규칙 1).
+- [x] V-9 유출 단언 — 목록·kind별 상태 응답에 `payload_json`·`_prompt` 문자열 부재(불변 규칙 1).
 - [ ] V-10 CI: PR-A~G 각각 2잡 통과.
 
 ### 묶음 D — 문서
@@ -357,3 +357,11 @@ kind별 시작·상태·적용 엔드포인트의 요청·응답 모양 · 취�
 ### 7.4 PR-B — `jobs` 테이블 + write-through (B-1~3 · V-1)
 
 Alembic 리비전 `b7d2e4f6a931_s70_jobs.py`(down = `f3a7c9e2b815` · create/drop뿐) · `models.Job`(컬럼 11 · 인덱스 0 = §6.2) · `services/job_store.py`(`JobStore` — 4시점 쓰기 + 조회 · 직렬화 상수 1곳) · `services/job_recovery.py`(`install()`만) · `job_runner.configure(store=…)` + 4시점 호출(락 밖 · 실패 = 경고 로그) · `register_handler(…, lane=, requeue=)` 메타 10줄(레인 동작은 PR-D) · lifespan 주입 1곳. 테스트 `test_job_store.py` 22건 · conftest 픽스처 3(`_isolate_job_store`·`persistent_jobs`·`simulate_process_death`). 전체 **1422 → 1444 passed** · 특성 2파일 diff 0 · `invariant-scan` PASS.
+
+### 7.5 PR-C — 기동 복구 · `interrupted` · 복원 후 무력화 · 기동 청소 · FB-56ⓑ (B-4~6 · V-2~5 · V-9)
+
+구현 위치(§2 G 1~8): `job_recovery.recover_on_startup`(주입·폴백 → `store.list_rows` → `_can_requeue` 판정 + `job_store.mark_interrupted` → `convert_service.sweep_convert_tmp`(삭제 = `_cleanup_job_tmp` 경유) → `convert_service.rebuild_job_record` + `job_runner.restore_record` → `job_runner.emit_interrupted`(구독 = `import_run_service.hook_job_interrupted`뿐) → `import_run_service.expire_runs_without_live_jobs` → `job_runner.requeue_existing`(같은 `job_id` · INSERT 없음)). 시작 기록 엄격화 = `job_runner._record_started`(예외 2회 → `_abort_unstarted` — 핸들러 미호출) · 복원 = `job_recovery.after_restore`(`backup_service.restore_backup` 끝 1곳) · FB-56ⓑ = `_finish_orphan(kill_handles=True)`(워커 사망 복구 경로만) · lifespan = `_recover_jobs` → `_maybe_auto_backup`. 테스트 `test_job_recovery.py` 43건 · 전체 **1444 → 1487 passed** · 특성 2파일 diff 0 · `invariant-scan` PASS(`fs-mutate` 기준선 무변) · `job_runner.py` 금지 import 0.
+
+**편차**: ⓘ `schemas/convert.py` `ErrorKind`에 `"interrupted"` 가산(소유 파일 목록 밖 — `JobListItem.error_info`가 이 Literal을 써서 가산 없이는 목록 응답 검증이 실패한다 · §2 H의 "어휘 9 → 10" 그 자체) ⓙ PR-B가 만든 `test_job_store.py`의 1건에서 `record_started` 실패 주입 1줄 제거(PR-B 범위가 "시작 기록 실패 = 경고까지만"이라 그 단언은 B-4와 정면 충돌 — stage 이전 테스트 수정은 0 · 같은 동작은 V-2 3건이 덮는다) ⓚ `after_restore`는 복원본에 `jobs` 표가 없으면 저장소 주입을 해제한다(규약에 없던 방어).
+
+**범위 밖 관찰(미수정)**: 시작 기록 실패로 `error`가 된 변환 계열 잡은 `failed` 이벤트를 타 실패 사례 수집 대상이 된다(§2 D "기존 미분류 경로" 그대로) · `backup_service`가 `engine`을 import 시점에 묶어 테스트가 `backup_service.engine`을 따로 패치한다.

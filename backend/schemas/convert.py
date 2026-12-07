@@ -25,6 +25,7 @@ ErrorKind = Literal[
     "unsupported_format",
     "too_large",
     "other",
+    "interrupted",  # stage-70(§4.37): 서버 재시작·백업 복원으로 중단된 잡 — 어휘 9 → 10
 ]
 LimitKind = Literal["session", "daily", "weekly", "model", "overall"]
 # S15(F41): 'auto' 또는 등록 엔진 id('claude-cli'|'claude-api'|'codex-cli'), legacy 별칭
