@@ -155,7 +155,7 @@ FB-55 ⓒ 세칙: 기존 단언(`test_prompt_snapshots.py:333`)은 고치지 않
 - [x] B-4(PR-C) `_has_active_job` → `job_runner.is_active` · 지연 import 승격(§2 E — B-0 ④ 통과분만) · FB-55ⓓ 주석 이동. → 게이트 + Grep 수치 기록.
 - [x] B-5(PR-D) `ttl_store.py` + 5곳 적용(§2 H — 전역 이름·락 객체 유지). → 게이트.
 - [x] B-6(PR-E) `_source_bytes` 10곳 정리 + `_job_source_bytes` 헬퍼 · 삭제 규칙 ⓘⓙⓚ + 경로 확인 + 재시도 목록 · `database.py` PRAGMA 2줄(§2 G). → 게이트.
-- [ ] B-7(PR-F) 워커 사망 감지·재기동 + 루프 1회전·구독자 호출 예외 감싸기(§2 I · §2 D 끝 항). → 게이트.
+- [x] B-7(PR-F) 워커 사망 감지·재기동 + 루프 1회전·구독자 호출 예외 감싸기(§2 I · §2 D 끝 항). → 게이트.
 
 ### 묶음 F — 프론트
 
@@ -169,7 +169,7 @@ FB-55 ⓒ 세칙: 기존 단언(`test_prompt_snapshots.py:333`)은 고치지 않
 - [x] V-1(PR-A) FB-55ⓐ 스모크(N2) + ⓑⓒ — 현행 코드에서 통과 · ⓒ는 CRLF로 바꾼 사본에 끝 빈 줄을 넣어 **실패가 관찰되는지** 변이 확인 뒤 원복(`git status`로 잔존 0).
 - [x] V-2(PR-D) 새 동작 테스트 — 연결 잡 진행 중 항목은 TTL이 지나도 남는다 · 잡 종료 + TTL 뒤 만료 · 연결 잡 없는 항목은 생성 기준(5곳 각각 또는 `TtlStore` 단위 + 적용 확인).
 - [x] V-3(PR-E) 새 동작 테스트 — 완료·실패·실행 중 취소·**대기 중 취소** 4경로 뒤 격리 `convert_tmp` 파일 0 · `CONVERT_TMP_DIR` 밖 경로는 지우지 않는다 · 실패 수집이 tmp에서 읽은 바이트 = 원본 · 잡 레코드에 `_source_bytes` 키 없음 · 엔진 연결의 `PRAGMA busy_timeout` = 5000·`synchronous` = 1.
-- [ ] V-4(PR-F) 새 동작 테스트 — 핸들러가 `BaseException` 계열을 던져 워커가 죽은 뒤: 다음 투입(또는 목록 조회)에서 재기동 · 죽을 때 처리 중이던 잡 = `error` + `failed` 이벤트 1회 · 대기 잡은 등록순 실행 · 구독자가 예외를 던져도 다음 잡 처리.
+- [x] V-4(PR-F) 새 동작 테스트 — 핸들러가 `BaseException` 계열을 던져 워커가 죽은 뒤: 다음 투입(또는 목록 조회)에서 재기동 · 죽을 때 처리 중이던 잡 = `error` + `failed` 이벤트 1회 · 대기 잡은 등록순 실행 · 구독자가 예외를 던져도 다음 잡 처리.
 - [ ] V-5 PR별 게이트 기록(§2 J) — 전체 테스트 수 · 특성 테스트 diff 0 · 골든 diff 0을 §7 표로.
 - [ ] V-6 `scripts/invariant-scan.ps1` PASS(신규 위반 0 — 기준선 갱신 금지).
 - [ ] V-7 Grep 판정(§5 DoD 2~4의 패턴) 수치를 §7에.
@@ -272,3 +272,12 @@ FB-55 ⓒ 세칙: 기존 단언(`test_prompt_snapshots.py:333`)은 고치지 않
 - `database.py` 리스너에 `busy_timeout=5000`·`synchronous=NORMAL` 2줄 · `test_split_import.py:349` 정정 1줄(`_tmp_path` 파일 읽기 — 단언 무변).
 - 새 동작 테스트 +11(`test_job_runner.py` 41건) · 전체 **1392 passed** · 특성 테스트·FB-55ⓐ 스모크 diff 0 · `prompts/**`·골든 diff 0 · `invariant-scan` PASS.
 - **DoD 5 해석**: `backend/services`의 `_source_bytes` 부분 문자열에는 무관한 기존 함수명 `preview_store.read_source_bytes`(+호출 5곳)가 걸린다 — 잡 키 참조(`(?<![A-Za-z])_source_bytes`)는 **0건**.
+
+### PR-F (단계 5 — 워커 사망 감지·재기동 · 의도된 변경 ③)
+
+- 사망 판정 = `job_runner._WORKER_THREAD`(`None` = 시작된 적 없음 · 객체가 있고 `is_alive()` 거짓 = 죽음 — `WORKER_STARTED` 플래그 제거). `ensure_worker()`(투입)는 없으면 시작·죽었으면 복구 · `list_overview()`·`has_active_jobs()`는 **죽었을 때만** 복구(시작된 적 없으면 띄우지 않는다).
+- 복구 순서: `WORKER_LOCK` → `JOBS_LOCK` 아래에서 처리 중이던 잡을 `error` 확정(`_finished_at` · 기존 미분류 분류값) → `CURRENT_JOB_ID` 해제 → 새 스레드 → 락 밖에서 `failed` 1회 → `release_tmp`. 재실행 0 · 대기열·일시정지 무변.
+- 예방: `_emit` 구독자별 `try/except Exception` · `release_tmp` 예외 = 경고 + 재시도 목록 · 워커 루프 1회전 `Exception` 감싸기(잡이 종료 전이면 `error` 확정) · `BaseException`은 삼키지 않는다.
+- **지시서 대비 차이(수용)**: `CURRENT_JOB_ID` 해제를 `finally`에서 정상·`Exception` 경로로 옮김(사망 시점에 남아 있어야 복구가 잡을 찾는다) · `process_job`의 `finally`는 `BaseException` 때 `release_tmp`를 건너뜀(복구가 이벤트 뒤에 삭제).
+- 새 동작 테스트 +11(`test_job_runner.py` 52건) · 전체 **1403 passed × 3회 연속** · 기존·특성 테스트 diff 0 · `invariant-scan` PASS.
+- 남은 지연(설계상 허용): 죽은 워커의 잡은 다음 투입·목록 조회·활성 확인 때 `error`로 확정된다(잡 센터가 폴링하므로 실사용에선 수 초).

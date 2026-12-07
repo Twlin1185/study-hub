@@ -29,7 +29,7 @@ JOBS: Dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
 QUEUE: "queue.Queue[str]" = queue.Queue()
 WORKER_LOCK = threading.Lock()
-WORKER_STARTED = False
+_WORKER_THREAD: Optional[threading.Thread] = None  # None = 한 번도 시작된 적 없음 · 시작됐다면 `is_alive()`로 사망 판정
 
 # S22(F48 ①②③, 설계 §4.24) — 전역 잡 목록·취소·대기열 일시정지. 저장 지점은 전부
 # 인메모리(DDL 0·settings 0) — `JOBS_LOCK`을 그대로 재사용해 직렬화한다(신규 락 추가 없음
@@ -76,7 +76,11 @@ def release_tmp(job: Optional[dict]) -> None:
     paths = _job_tmp_paths(job)
     if not paths:
         return
-    failed = _CLEANUP(paths) or []
+    try:
+        failed = _CLEANUP(paths) or []
+    except Exception:  # noqa: BLE001 - 정리 예외가 워커를 죽이지 않는다 — 재시도 목록으로
+        _LOGGER.warning("임시 파일 정리 콜백 예외 — 다음 정리 때 재시도합니다", exc_info=True)
+        failed = list(paths)
     if failed:
         with JOBS_LOCK:
             _PENDING_TMP.extend(p for p in failed if p not in _PENDING_TMP)
@@ -87,7 +91,11 @@ def _retry_pending_tmp() -> None:
         paths = list(_PENDING_TMP)
         _PENDING_TMP.clear()
     if paths:
-        failed = _CLEANUP(paths) or []
+        try:
+            failed = _CLEANUP(paths) or []
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning("임시 파일 재시도 콜백 예외 — 목록에 남깁니다", exc_info=True)
+            failed = paths
         if failed:
             with JOBS_LOCK:
                 _PENDING_TMP.extend(p for p in failed if p not in _PENDING_TMP)
@@ -104,7 +112,12 @@ def on_event(fn: Callable[[str, dict], None]) -> None:
 
 def _emit(event: str, snap: dict) -> None:
     for fn in list(_SUBSCRIBERS):
-        fn(event, snap)
+        try:
+            fn(event, snap)
+        except Exception:  # noqa: BLE001 - 한 구독자의 예외가 다음 구독자·워커를 막지 않는다
+            _LOGGER.warning(
+                "잡 이벤트 구독자 예외(%s, 잡 %s) — 무시하고 계속합니다", event, snap.get("job_id"), exc_info=True
+            )
 
 
 def configure(
@@ -295,17 +308,68 @@ def has_active_jobs(jobs: Optional[Dict[str, dict]] = None) -> bool:
     `jobs` 인자 = V-R4 임시 이음매(V3-07에서 제거)."""
     if jobs is None:
         jobs = JOBS
+    _check_worker(start_if_never=False)  # 죽은 워커 발견 시에만 재기동(한 번도 시작 안 했으면 띄우지 않는다)
     with JOBS_LOCK:
         return any(job.get("status") not in TERMINAL_JOB_STATES for job in jobs.values())
 
 
-def ensure_worker() -> None:
-    global WORKER_STARTED
+def _fail_orphan(job_id: Optional[str], exc: Exception) -> Tuple[Optional[dict], Optional[dict]]:
+    """워커가 처리하던 잡이 끝맺음 없이 남았을 때(워커 사망·루프 1회전 예외) `error`로 확정한다 — 이미 종료 3상태면
+    덮어쓰지 않는다. 분류는 현행 `process_job` 실패 가지와 같이 락 아래에서 주입된 분류 함수로 한다(새 kind·문구 0).
+    반환 = (잡 레코드, `failed` 이벤트 스냅샷 — 이번에 확정했을 때만). 이벤트·삭제는 호출자가 락 밖에서 한다."""
+    if not job_id:
+        return None, None
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if job is None or job.get("status") in TERMINAL_JOB_STATES:
+            return job, None
+        job["status"] = "error"
+        job["_finished_at"] = dt.datetime.now()
+        try:
+            classified = _CLASSIFY_FAILURE(exc, job, job_id)
+        except Exception:  # noqa: BLE001 - 분류 실패가 복구를 막지 않는다
+            _LOGGER.warning("잡 %s 실패 분류 중 예외 — 기본 분류 사용", job_id, exc_info=True)
+            classified = _default_classify_failure(exc, job, job_id)
+        job["error"] = classified["error"]
+        job["_error_info"] = classified["error_info"]
+        return job, event_snapshot(job_id, job, raw_output=classified["raw_output"])
+
+
+def _finish_orphan(job: Optional[dict], snap: Optional[dict]) -> None:
+    """락 밖 마무리 — `failed` 이벤트(있으면) → 임시 파일 정리(이벤트 → 삭제 순서)."""
+    if snap is not None:
+        _emit("failed", snap)
+    release_tmp(job)
+
+
+def _check_worker(*, start_if_never: bool) -> None:
+    """워커 스레드 생존 확인. 한 번도 시작된 적 없으면(`_WORKER_THREAD is None`) `start_if_never`일 때만 시작하고,
+    시작됐던 스레드가 죽어 있으면(`is_alive()` 거짓) 처리 중이던 잡을 `error`로 확정한 뒤 새 스레드를 띄운다.
+    처리 중이던 잡은 다시 실행하지 않는다 · 대기열(`QUEUE`)·일시정지 플래그는 그대로다."""
+    global _WORKER_THREAD, CURRENT_JOB_ID
+    orphan: Tuple[Optional[dict], Optional[dict]] = (None, None)
     with WORKER_LOCK:
-        if not WORKER_STARTED:
-            thread = threading.Thread(target=worker_loop, daemon=True, name="convert-worker")
-            thread.start()
-            WORKER_STARTED = True
+        thread = _WORKER_THREAD
+        if thread is not None and thread.is_alive():
+            return
+        if thread is None and not start_if_never:
+            return
+        if thread is not None:  # 시작됐던 워커가 죽어 있다 — 처리 중이던 잡 확정
+            with JOBS_LOCK:
+                current = CURRENT_JOB_ID
+            orphan = _fail_orphan(current, RuntimeError("워커 스레드가 처리 도중 종료되었습니다"))
+            with JOBS_LOCK:
+                CURRENT_JOB_ID = None
+            _LOGGER.error("잡 워커 스레드가 죽어 있어 재기동합니다(처리 중이던 잡: %s)", current)
+        new_thread = threading.Thread(target=worker_loop, daemon=True, name="convert-worker")
+        new_thread.start()
+        _WORKER_THREAD = new_thread
+    if orphan[0] is not None:
+        _finish_orphan(*orphan)
+
+
+def ensure_worker() -> None:
+    _check_worker(start_if_never=True)
 
 
 def worker_loop() -> None:
@@ -325,13 +389,21 @@ def worker_loop() -> None:
             job["_dequeued_at"] = dt.datetime.now()
             CURRENT_JOB_ID = job_id
             started_snapshot = event_snapshot(job_id, job)
-        # S56(F63, 설계 §4.34 ③) — `started` 이벤트(락 밖 · 구독자가 `_run_id` 없는 잡을 건너뛴다).
-        _emit("started", started_snapshot)
+        # 1회전(시작 이벤트 → 처리 → 정리)에서 `Exception`이 새면 로그를 남기고 다음 잡으로 간다. `BaseException`은
+        # 삼키지 않는다 — 스레드가 죽고 `_check_worker`가 사망을 감지해 `CURRENT_JOB_ID`의 잡을 확정한다
+        # (그래서 `CURRENT_JOB_ID`는 `finally`가 아니라 정상·`Exception` 경로에서만 해제한다).
         try:
+            # S56(F63, 설계 §4.34 ③) — `started` 이벤트(락 밖 · 구독자가 `_run_id` 없는 잡을 건너뛴다).
+            _emit("started", started_snapshot)
             process_job(job_id)
-        finally:
-            with JOBS_LOCK:
-                CURRENT_JOB_ID = None
+        except Exception as exc:  # noqa: BLE001
+            _LOGGER.exception("잡 %s 워커 1회전 중 예외 — 다음 잡으로 계속합니다", job_id)
+            try:
+                _finish_orphan(*_fail_orphan(job_id, exc))  # 끝맺지 못한 잡이 `running`으로 남지 않게
+            except Exception:  # noqa: BLE001
+                _LOGGER.warning("잡 %s 사후 확정 중 예외", job_id, exc_info=True)
+        with JOBS_LOCK:
+            CURRENT_JOB_ID = None
 
 
 def run_hook_snapshot(job_id: str, job: dict) -> Optional[dict]:
@@ -382,6 +454,7 @@ def process_job(job_id: str) -> None:
     if job is None:
         return  # TTL 만료로 이미 지워졌으면 조용히 무시
     done_snapshot: Optional[dict] = None
+    crashed = False
     try:
         handler = _HANDLERS.get(job["kind"])
         if handler is None:
@@ -435,9 +508,15 @@ def process_job(job_id: str) -> None:
         # `failed` 이벤트(락 밖) — 임시 파일 삭제(`finally`)보다 먼저. 구독자 호출 순서 = 수집 → 반입 건 훅.
         if failed_snapshot is not None:
             _emit("failed", failed_snapshot)
+    except BaseException:
+        # `Exception`이 아닌 예외 = 워커 스레드 사망 경로 — 삼키지 않고 다시 올린다. 이 잡의 `failed` 이벤트와 임시 파일
+        # 정리는 사망 감지(`_check_worker`)가 이벤트 → 삭제 순서로 맡는다(여기서 먼저 지우지 않는다).
+        crashed = True
+        raise
     finally:
         # 임시 파일 정리(이벤트 발화 뒤 — 같은 위치·같은 시점). 삭제는 주입된 콜백이 맡는다.
-        release_tmp(job)
+        if not crashed:
+            release_tmp(job)
 
 
 # ---------------------------------------------------------------------------
@@ -656,6 +735,7 @@ def job_list_item(job_id: str, job: dict, *, current_job_id: Optional[str]) -> d
 def list_overview() -> dict:
     """`GET /api/llm/jobs`(설계 §4.24 ⓐ) — 인메모리 잡 레코드에서 파생(LLM 0·DB 0).
     정렬: running → queued(등록순) → 종료(최신순)."""
+    _check_worker(start_if_never=False)  # 죽은 워커 발견 시에만 재기동(조회만으로도 복구)
     purge_expired()
     with JOBS_LOCK:
         snapshot = list(JOBS.items())

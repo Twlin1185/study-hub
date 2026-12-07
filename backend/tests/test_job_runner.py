@@ -204,6 +204,7 @@ def test_session_store_globals_are_the_store_objects(module, items_name, lock_na
 import logging  # noqa: E402
 import pathlib  # noqa: E402
 import threading  # noqa: E402
+import time  # noqa: E402
 
 from sqlalchemy import create_engine, event  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
@@ -413,3 +414,175 @@ def test_engine_connection_pragmas(tmp_path):
             assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
     finally:
         engine.dispose()
+
+
+# ===========================================================================
+# PR-F(V-4) — 워커 사망 감지·재기동 · 루프 1회전·구독자·정리 예외 감싸기
+# ===========================================================================
+class _WorkerKill(BaseException):
+    """`Exception`이 아닌 예외 — 워커 스레드를 죽인다(`KeyboardInterrupt`/`SystemExit`은 pytest와 얽혀 피한다)."""
+
+
+@pytest.fixture
+def quiet_thread_excepthook(monkeypatch):
+    """워커 스레드가 죽을 때 pytest의 `PytestUnhandledThreadExceptionWarning`로 새지 않게 조용히 받는다."""
+    caught: list = []
+    monkeypatch.setattr(threading, "excepthook", lambda args: caught.append(args.exc_type))
+    return caught
+
+
+def _worker_dead() -> bool:
+    thread = job_runner._WORKER_THREAD
+    return thread is not None and not thread.is_alive()
+
+
+def _kill_worker(h, **overrides):
+    """핸들러가 `_WorkerKill`을 던지는 잡을 투입해 워커를 죽이고, 죽은 것을 확인해 (job_id, job)을 돌려준다."""
+
+    def die(job_id, job):
+        raise _WorkerKill()
+
+    job_id, job = h.submit("convert", behavior=die, **overrides)
+    assert _wait_until(_worker_dead), "워커 스레드가 죽지 않았다"
+    return job_id, job
+
+
+def test_dead_worker_is_restarted_by_next_submit_and_orphan_job_fails_once(h, quiet_thread_excepthook):
+    main = _mk("zz_orphan_main.txt", b"orphan-bytes")
+    extra = _mk("zz_orphan_extra.txt")
+    orphan_id, orphan = _kill_worker(
+        h, _run_id=61, _tmp_path=str(main), _extra_tmp_paths=[str(extra)], _source_filename="o.txt"
+    )
+    assert quiet_thread_excepthook == [_WorkerKill]
+    assert orphan["status"] == "running" and job_runner.CURRENT_JOB_ID == orphan_id  # 사망 직후 — 아직 미확정
+    assert main.exists() and extra.exists()  # 사망 경로에서는 지우지 않는다(이벤트 → 삭제 순서)
+
+    next_id, _ = h.submit("explain")  # 다음 투입 = 사망 감지 → 재기동
+    assert _wait_until(lambda: _status(next_id) == "done")
+    h.drain()
+
+    assert job_runner._WORKER_THREAD.is_alive()
+    assert orphan["status"] == "error" and orphan["_finished_at"] is not None
+    assert orphan["error"] is None
+    assert orphan["_error_info"]["kind"] == "other"  # 기존 미분류 경로의 값
+    assert orphan["_error_info"]["message"] == "변환 처리 중 알 수 없는 오류가 발생했습니다."
+    failed = [e for e in h.named("hook_failed") if e[2]["job_id"] == orphan_id]
+    assert len(failed) == 1  # `failed` 이벤트 정확히 1회
+    assert failed[0][3] == "error" and failed[0][4] is True  # 확정 뒤 · 임시 파일 삭제보다 먼저
+    assert not main.exists() and not extra.exists()  # 이벤트 뒤 삭제
+    assert [e for e in h.named("handler") if e[2] == orphan_id] == [("handler", "_do_convert", orphan_id)]  # 재실행 0
+    assert job_runner.CURRENT_JOB_ID is None
+
+
+def test_listing_alone_restarts_a_dead_worker(h, quiet_thread_excepthook):
+    orphan_id, orphan = _kill_worker(h)
+    assert _worker_dead()
+    overview = cs.list_jobs_overview()  # 조회만으로 복구
+    assert job_runner._WORKER_THREAD.is_alive()
+    item = next(it for it in overview["items"] if it["job_id"] == orphan_id)
+    assert item["status"] == "error"
+    h.drain()
+
+
+def test_has_active_jobs_alone_restarts_a_dead_worker(h, quiet_thread_excepthook):
+    orphan_id, orphan = _kill_worker(h)
+    assert cs.has_active_jobs() in (True, False)
+    assert job_runner._WORKER_THREAD.is_alive()
+    assert orphan["status"] == "error"
+    h.drain()
+
+
+def test_queued_jobs_run_in_registration_order_after_recovery_and_pause_flag_is_kept(h, quiet_thread_excepthook):
+    orphan_id, orphan = _kill_worker(h)
+    now = dt.datetime.now()
+    ids = []
+    for i in range(3):  # 워커를 깨우지 않고 큐에만 적재(= 죽어 있는 동안 쌓인 대기열)
+        job_id = f"zz_q_{i}_{uuid.uuid4().hex[:6]}"
+        job = cs._new_job_base("explain", resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
+        job["created_at"] = now - dt.timedelta(seconds=10 - i)
+        with cs._JOBS_LOCK:
+            cs._JOBS[job_id] = job
+        h.job_ids.append(job_id)
+        cs._QUEUE.put(job_id)
+        ids.append(job_id)
+    cs.pause_queue()
+    cs.list_jobs_overview()  # 복구 — 일시정지 플래그는 그대로
+    assert cs.is_queue_paused() is True
+    time.sleep(0.2)
+    assert not [e for e in h.named("handler") if e[2] in ids]
+    cs.resume_queue()
+    h.drain()
+    assert [e[2] for e in h.named("handler") if e[2] in ids] == ids
+    assert [e for e in h.named("handler") if e[2] == orphan_id] == [("handler", "_do_convert", orphan_id)]
+
+
+def test_never_started_worker_is_not_started_by_listing(monkeypatch):
+    monkeypatch.setattr(job_runner, "_WORKER_THREAD", None)  # "한 번도 시작된 적 없음"을 흉내(원복은 monkeypatch)
+    cs.list_jobs_overview()
+    cs.has_active_jobs()
+    assert job_runner._WORKER_THREAD is None
+
+
+@pytest.mark.parametrize("event_name", ["started", "done", "failed", "cancelled"])
+def test_subscriber_exception_does_not_block_next_subscriber_or_worker(h, event_name):
+    calls: list = []
+
+    def bad(event, snap):
+        if event == event_name and snap.get("kind") == "convert":  # 센티넬·후속 explain 잡은 제외
+            calls.append(event)
+            raise RuntimeError("subscriber boom")
+
+    job_runner._SUBSCRIBERS.insert(0, bad)  # 반입 건 구독자보다 먼저 불린다
+    try:
+        if event_name == "cancelled":
+            cs.pause_queue()
+            job_id, _ = h.submit("convert", _run_id=71)
+            cs.cancel_job(job_id)
+            cs.resume_queue()
+        elif event_name == "failed":
+            job_id, _ = h.submit("convert", _run_id=71, behavior=lambda jid, j: (_ for _ in ()).throw(RuntimeError("x")))
+            assert _wait_until(lambda: _status(job_id) == "error")
+        else:
+            job_id, _ = h.submit("convert", _run_id=71)
+            assert _wait_until(lambda: _status(job_id) in ("done",))
+        h.drain()
+        assert calls == [event_name]  # 예외를 던진 구독자가 실제로 불렸고
+        assert len(h.named(f"hook_{event_name}")) == 1  # 다음 구독자(반입 건 훅)도 불렸다
+        nxt, _ = h.submit("explain")  # 워커도 계속 돈다
+        assert _wait_until(lambda: _status(nxt) == "done")
+        assert job_runner._WORKER_THREAD.is_alive()
+    finally:
+        job_runner._SUBSCRIBERS.remove(bad)
+
+
+def test_cleanup_callback_exception_does_not_kill_worker_and_is_retried(h, monkeypatch):
+    main = _mk("zz_cleanup_boom.txt")
+    real_cleanup = job_runner._CLEANUP
+
+    def boom(paths):
+        raise RuntimeError("cleanup boom")
+
+    monkeypatch.setattr(job_runner, "_CLEANUP", boom)
+    job_id, _ = h.submit("convert", _tmp_path=str(main), _extra_tmp_paths=[])
+    assert _wait_until(lambda: _status(job_id) == "done")
+    nxt, _ = h.submit("explain")
+    assert _wait_until(lambda: _status(nxt) == "done")
+    h.drain()
+    assert job_runner._WORKER_THREAD.is_alive() and main.exists()
+    monkeypatch.setattr(job_runner, "_CLEANUP", real_cleanup)
+    cs._purge_expired_jobs()  # 재시도 목록 → 성공
+    assert not main.exists()
+
+
+def test_loop_turn_exception_marks_stuck_job_error_and_worker_continues(h, monkeypatch):
+    def classify_boom(exc, job, job_id):
+        raise ValueError("classifier boom")  # 실패 가지 안에서 새는 `Exception`
+
+    monkeypatch.setattr(job_runner, "_CLASSIFY_FAILURE", classify_boom)
+    job_id, job = h.submit("convert", behavior=lambda jid, j: (_ for _ in ()).throw(RuntimeError("x")))
+    assert _wait_until(lambda: _status(job_id) == "error")  # `running`으로 남지 않는다
+    nxt, _ = h.submit("explain")
+    assert _wait_until(lambda: _status(nxt) == "done")  # `CURRENT_JOB_ID` 해제 · 다음 잡 처리
+    h.drain()
+    assert job_runner._WORKER_THREAD.is_alive() and job_runner.CURRENT_JOB_ID is None
+    assert job["_finished_at"] is not None
