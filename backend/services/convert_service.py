@@ -52,6 +52,7 @@ from services import (
     llm_runner,
     net_safety,
     preview_store,
+    prompt_store,
     settings_service,
     tag_rule_service,
 )
@@ -2693,24 +2694,14 @@ def apply_regenerate_job(db: Session, document_id: int, job_id: str) -> models.D
 # 수행해(`_detect_import_format` 결정론 — 같은 바이트는 같은 결과) `_do_convert`와 같은
 # group별 프롬프트 조립 경로를 타되, convert.md 대신 답지 전용 지시문을 쓴다.
 # ---------------------------------------------------------------------------
-_ANSWER_KEY_INSTRUCTIONS = (
-    "너는 Study Hub의 답지·해설지 구조화기다. 아래 답지·해설지 원본에서 "
-    "문항 번호별 정답·해설만 추출한다.\n"
-    "- 문항 본문·보기를 새로 만들지 마라 — 이 작업은 정답·해설 추출만 한다.\n"
-    "- 답지에 없는 번호·내용을 지어내지 마라(창작 금지 — 서버가 원문과 대조해 검증한다).\n"
-    "- 답지에 실제로 표기된 문항만 포함하라(빠짐없이 넣으려고 번호를 추측하지 마라).\n\n"
-    "## 출력 형식(엄수)\n"
-    "코드펜스·설명 문장 없이, 아래 형식의 JSON 객체 하나만 출력하라:\n"
-    '{"items": [{"no": 17, "answer": "3", "explanation": "..."}, ...]}\n'
-    "- no: 문항 번호(정수, 답지에 표기된 그대로).\n"
-    "- answer: 정답 문자열. 답지에 없으면 null.\n"
-    "- explanation: 해설 문자열. 답지에 없으면 null.\n"
-)
+def _answer_key_instructions() -> str:
+    """답지 지시문(`prompts/answer_key.md`) — 원 상수가 `\\n`으로 끝났으므로 `\\n`을 명시로 붙인다."""
+    return prompt_store.load("answer_key") + "\n"
 
 
 def _build_answer_key_prompt_cli(tmp_path: Path, filename: str) -> str:
     return (
-        f"{_ANSWER_KEY_INSTRUCTIONS}\n\n---\n\n"
+        f"{_answer_key_instructions()}\n\n---\n\n"
         "## 이번 대상 — 답지·해설지 원본\n"
         f"파일 경로: {tmp_path.resolve()}\n"
         f"원본 파일명: {filename}\n"
@@ -2722,7 +2713,7 @@ def _build_answer_key_prompt_cli(tmp_path: Path, filename: str) -> str:
 def _build_answer_key_prompt_codex(tmp_path: Path, filename: str, *, group: Optional[str] = None) -> str:
     extracted = codex_adapter.build_text_for_prompt(tmp_path, group=group)
     return (
-        f"{_ANSWER_KEY_INSTRUCTIONS}\n\n---\n\n"
+        f"{_answer_key_instructions()}\n\n---\n\n"
         "## 이번 대상 — 추출된 답지·해설지 원본 텍스트\n"
         f"원본 파일명: {filename}\n"
         "아래는 원본에서 추출한 텍스트다(PDF는 페이지 구분자 포함 — 레이아웃이 깨졌을 수 있으니 "
@@ -2737,7 +2728,7 @@ def _build_answer_key_prompt_api(
 ) -> Tuple[str, List[dict]]:
     blocks = _api_content_blocks_for_file(tmp_path, group=group, file_type=file_type)
     prompt_text = (
-        f"{_ANSWER_KEY_INSTRUCTIONS}\n\n---\n\n"
+        f"{_answer_key_instructions()}\n\n---\n\n"
         "## 이번 대상 — 답지·해설지 원본\n"
         f"원본 파일명: {filename}\n"
         "이 메시지에 원본 파일 내용을 함께 첨부했다(도구 호출 없이 첨부 내용만으로 판단하라). "
@@ -2748,7 +2739,7 @@ def _build_answer_key_prompt_api(
 
 def _build_answer_key_embedded_prompt(filename: str, text: str) -> str:
     return (
-        f"{_ANSWER_KEY_INSTRUCTIONS}\n\n---\n\n"
+        f"{_answer_key_instructions()}\n\n---\n\n"
         "## 이번 대상 — 추출된 답지·해설지 원본 텍스트\n"
         f"원본 파일명: {filename}\n"
         "아래는 원본에서 그대로 추출·디코드한 텍스트다. 파일을 직접 열지 말고 "
@@ -2760,7 +2751,7 @@ def _build_answer_key_embedded_prompt(filename: str, text: str) -> str:
 
 def _build_answer_key_embedded_prompt_api(filename: str, text: str) -> Tuple[str, List[dict]]:
     prompt_text = (
-        f"{_ANSWER_KEY_INSTRUCTIONS}\n\n---\n\n"
+        f"{_answer_key_instructions()}\n\n---\n\n"
         "## 이번 대상 — 답지·해설지 원본\n"
         f"원본 파일명: {filename}\n"
         "이 메시지에 원본에서 그대로 추출·디코드한 텍스트를 함께 첨부했다(도구 호출 없이 "
@@ -3337,91 +3328,41 @@ def delete_explanation_extra(db: Session, document_id: int) -> None:
 # 없음 — prepare가 이미 범위 문서를 수집해 잡에 스냅샷으로 실어 보낸다), 그 점에서
 # `_do_explain_job`(파일 없는 텍스트 프롬프트) 구조를 따른다.
 # ---------------------------------------------------------------------------
-_APPLIED_EXAM_INSTRUCTIONS = (
-    "너는 Study Hub의 응용 모의고사 출제자다. 아래 범위의 기출 문제·개념 문서를 근거로, "
-    "같은 개념을 다루되 기출에 없던 새로운 표현·상황으로 변형한 응용 문항을 생성한다.\n"
-    "- 전 문항 4지선다 객관식으로만 작성하라(단답·서술형 금지).\n"
-    "- 기출 문항을 그대로 베끼거나 표현만 살짝 바꾸지 마라 — 반드시 새로운 문장·예시로 재구성하라.\n"
-    "- 근거 문서에 없는 사실을 지어내지 마라.\n"
-    "- 각 문항마다 근거로 삼은 문서의 doc_no를 basis 배열에 명시하라(최소 1개, 아래 근거 문서 "
-    "목록에 실제로 있는 값만 사용하라 — 서버가 결정론으로 검증한다).\n"
-)
-
-# S24(F50 ②) — accumulate 모드 전용 출력 확장 지시. **같은 LLM 호출**(별도 호출 0)로
-# items[].tags를 함께 받는다 — oneshot은 이 지시 자체를 프롬프트에 넣지 않는다(출력
-# 토큰 절감이 1회성의 존재 이유, 설계 §4.21 S24 개정 블록 ①).
-_APPLIED_EXAM_TAGS_INSTRUCTION = (
-    "- 각 문항마다 핵심 개념을 나타내는 태그 3~6개를 tags 배열에 담아라(기존 문서 태그 "
-    "관례와 같은 수준의 짧은 단어·구 — 문장형 금지).\n"
-)
-
+# 지시 조각은 `prompts/applied_exam.*.md`(stage-68). S24(F50 ②) — tags 지시·스키마는 accumulate 모드
+# 전용으로, **같은 LLM 호출**(별도 호출 0)에서 items[].tags를 함께 받는다 — oneshot은 이 지시 자체를
+# 프롬프트에 넣지 않는다(출력 토큰 절감이 1회성의 존재 이유, 설계 §4.21 S24 개정 블록 ①).
 # stage-63(규약 J) — 두 모드 공통 출력 키 `topic`(제목 조립 재료 — 서버가 `[과목] 주제`로 조립).
-_APPLIED_EXAM_TOPIC_INSTRUCTION = (
-    "- 각 문항마다 이 문항이 다루는 개념을 한 마디(30자 이하)로 topic에 적어라 — "
-    "정답·보기 문구를 넣지 마라.\n"
-)
-
-_APPLIED_EXAM_SCHEMA_ONESHOT = (
-    "\n## 출력 형식(엄수)\n"
-    "코드펜스·설명 문장 없이, 아래 형식의 JSON 객체 하나만 출력하라:\n"
-    '{"items": [{"content": "...", "choices": ["...", "...", "...", "..."], '
-    '"answer": "1", "explanation": "...", "basis": ["DOC-0012"], "topic": "..."}, ...]}\n'
-    "- content: 문항 지문.\n"
-    "- choices: 보기 4개(배열 길이 정확히 4).\n"
-    "- answer: 정답 보기 번호(1~4, 1부터 시작하는 문자열).\n"
-    "- explanation: 해설.\n"
-    "- basis: 근거로 삼은 문서의 doc_no 목록.\n"
-    "- topic: 이 문항이 다루는 개념 한 마디(30자 이하 · 정답·보기 문구 금지).\n"
-)
-
-_APPLIED_EXAM_SCHEMA_ACCUMULATE = (
-    "\n## 출력 형식(엄수)\n"
-    "코드펜스·설명 문장 없이, 아래 형식의 JSON 객체 하나만 출력하라:\n"
-    '{"items": [{"content": "...", "choices": ["...", "...", "...", "..."], '
-    '"answer": "1", "explanation": "...", "basis": ["DOC-0012"], "topic": "...", '
-    '"tags": ["키워드1", "키워드2", "키워드3"]}, ...]}\n'
-    "- content: 문항 지문.\n"
-    "- choices: 보기 4개(배열 길이 정확히 4).\n"
-    "- answer: 정답 보기 번호(1~4, 1부터 시작하는 문자열).\n"
-    "- explanation: 해설.\n"
-    "- basis: 근거로 삼은 문서의 doc_no 목록.\n"
-    "- topic: 이 문항이 다루는 개념 한 마디(30자 이하 · 정답·보기 문구 금지).\n"
-    "- tags: 문항 핵심 키워드 3~6개(누적 모드 전용 — 태그 자동 분류 규칙과 연계된다).\n"
-)
+# 조각 파일은 원 상수와 같이 개행 1개로 끝났으므로 호출부가 `+ "\n"`을 명시한다(스키마는 선두 개행도).
 
 
 def _build_applied_exam_prompt(
     basis_docs: List[dict], requested_count: int, mode: str = "accumulate"
 ) -> str:
+    nl = "\n"
+    instructions = (
+        prompt_store.load("applied_exam.instructions") + nl
+        + prompt_store.load("applied_exam.topic") + nl
+    )
     if mode == "accumulate":
-        instructions = (
-            _APPLIED_EXAM_INSTRUCTIONS
-            + _APPLIED_EXAM_TOPIC_INSTRUCTION
-            + _APPLIED_EXAM_TAGS_INSTRUCTION
-            + _APPLIED_EXAM_SCHEMA_ACCUMULATE
-        )
+        instructions += prompt_store.load("applied_exam.tags") + nl
+        instructions += nl + prompt_store.load("applied_exam.schema_accumulate") + nl
     else:
-        instructions = (
-            _APPLIED_EXAM_INSTRUCTIONS + _APPLIED_EXAM_TOPIC_INSTRUCTION + _APPLIED_EXAM_SCHEMA_ONESHOT
-        )
-    lines = [
-        instructions,
-        "---",
-        "",
-        f"## 이번 생성 대상 — 객관식 응용 문항 {requested_count}개",
-        "",
-        "## 근거 문서",
-    ]
+        instructions += nl + prompt_store.load("applied_exam.schema_oneshot") + nl
+    doc_lines: List[str] = []
     for doc in basis_docs:
-        lines.append(f"### {doc['doc_no']} ({doc['type']}) — {doc['title']}")
-        lines.append(doc.get("content") or "(본문 없음)")
+        doc_lines.append(f"### {doc['doc_no']} ({doc['type']}) — {doc['title']}")
+        doc_lines.append(doc.get("content") or "(본문 없음)")
         if doc.get("choices"):
-            lines.append(f"choices: {json.dumps(doc['choices'], ensure_ascii=False)}")
+            doc_lines.append(f"choices: {json.dumps(doc['choices'], ensure_ascii=False)}")
         if doc.get("answer"):
-            lines.append(f"answer: {doc['answer']}")
-        lines.append("")
-    lines.append("최종 출력은 설명 문장·코드펜스 없이 순수 JSON 객체 하나만 출력하라.")
-    return "\n".join(lines)
+            doc_lines.append(f"answer: {doc['answer']}")
+        doc_lines.append("")
+    return prompt_store.render(
+        "applied_exam.request",
+        instructions=instructions,
+        requested_count=str(requested_count),
+        basis_docs="".join(nl + line for line in doc_lines),
+    )
 
 
 def _normalize_applied_exam_items(payload: Any) -> List[dict]:

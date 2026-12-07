@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session
 
 from database import BASE_DIR
 from exceptions import ConflictError, NotFoundError, ValidationAppError
-from services import convert_service, doc_extract, import_run_service, import_service, preview_store
+from services import convert_service, doc_extract, import_run_service, import_service, preview_store, prompt_store
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -616,41 +616,26 @@ def assert_analyze_not_running(split_id: str) -> None:
 def build_analyze_prompt(state: dict) -> str:
     """§4.25 "정밀 분석 입력 규약" — 원문 전문 금지, 경계 후보 오프셋 + 주변 발췌(~200자)
     + 서두/말미 표본만 투입. 출력은 순수 JSON 배열만 지시한다."""
-    lines = [
-        "너는 Study Hub의 대용량 원본 분할 보조자다. 아래 표본·경계 후보만 근거로 문서의 "
-        "실제 경계(과목·회차·문항 전환 지점)를 확정하라 — 원문 전체는 주어지지 않는다. "
-        "아래 정보 범위 밖의 위치를 새로 만들어내면 안 된다.",
-        "",
-        "## 원본 개요",
-        f"- 원본 파일명: {state['source_filename']}",
-        f"- 전체 길이: {state['source_chars']}자",
-        "",
-        f"## 서두 표본(0~{len(state['head_sample'])}자)",
-        state["head_sample"],
-        "",
-        f"## 말미 표본({state['tail_start']}~{state['source_chars']}자)",
-        state["tail_sample"],
-        "",
-        f"## 휴리스틱 경계 후보({len(state['boundary_excerpts'])}개)",
-    ]
+    boundary_lines: List[str] = []
     if state["boundary_excerpts"]:
         for item in state["boundary_excerpts"]:
-            lines.append(
+            boundary_lines.append(
                 f'- 오프셋 {item["offset"]}(휴리스틱 라벨: "{item["label"]}") 주변 발췌: '
                 f'"{item["context"]}"'
             )
     else:
-        lines.append("- (없음 — 서두·말미 표본 범위 안에서만 경계를 제안하라)")
-    lines += [
-        "",
-        "## 출력 형식(엄수)",
-        "코드펜스·설명 문장 없이 순수 JSON 배열 하나만 출력하라. 각 원소는 정확히 "
-        '{"offset": 정수, "label": "문자열"} 형식이며, offset은 반드시 위 경계 후보 오프셋 '
-        "중 하나이거나 서두·말미 표본이 보여준 범위 안의 위치여야 한다(범위 밖 위치를 "
-        "만들어내면 안 된다). label은 그 경계에서 시작하는 구간을 사람이 알아볼 수 있는 "
-        "제목으로 지어라(예: \"2과목 기계설계\", \"2024년 2회\"). 오프셋 오름차순으로 정렬하라.",
-    ]
-    return "\n".join(lines)
+        boundary_lines.append("- (없음 — 서두·말미 표본 범위 안에서만 경계를 제안하라)")
+    return prompt_store.render(
+        "split_analyze",
+        source_filename=str(state["source_filename"]),
+        source_chars=str(state["source_chars"]),
+        head_len=str(len(state["head_sample"])),
+        head_sample=state["head_sample"],
+        tail_start=str(state["tail_start"]),
+        tail_sample=state["tail_sample"],
+        boundary_count=str(len(state["boundary_excerpts"])),
+        boundaries="\n".join(boundary_lines),
+    )
 
 
 def apply_analyze_result(split_id: str, payload: Any) -> List[dict]:
