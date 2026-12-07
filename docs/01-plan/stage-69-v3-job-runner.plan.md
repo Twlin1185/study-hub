@@ -281,3 +281,15 @@ FB-55 ⓒ 세칙: 기존 단언(`test_prompt_snapshots.py:333`)은 고치지 않
 - **지시서 대비 차이(수용)**: `CURRENT_JOB_ID` 해제를 `finally`에서 정상·`Exception` 경로로 옮김(사망 시점에 남아 있어야 복구가 잡을 찾는다) · `process_job`의 `finally`는 `BaseException` 때 `release_tmp`를 건너뜀(복구가 이벤트 뒤에 삭제).
 - 새 동작 테스트 +11(`test_job_runner.py` 52건) · 전체 **1403 passed × 3회 연속** · 기존·특성 테스트 diff 0 · `invariant-scan` PASS.
 - 남은 지연(설계상 허용): 죽은 워커의 잡은 다음 투입·목록 조회·활성 확인 때 `error`로 확정된다(잡 센터가 폴링하므로 실사용에선 수 초).
+
+### 검토 (stage-reviewer · opus · 2026-12-07)
+
+- 판정 **조건부 통과** — DoD 1~9 충족 · DoD 10 코드 충족(기록·PR-G CI 대기) · 치명 0 · 중요 0 · 경미 5.
+- **수정(PR-F 추가 커밋)**: ① 실행 중 취소 → [지우기] → 핸들러 복귀 시 tmp 잔류 — `process_job`이 원래 레코드 참조로 `release_tmp` · 사망 복구도 `_CURRENT_RECORD`(워커가 집은 `(job_id, 레코드)`)로 같은 경로 폐쇄 ③ 실패 분류 함수가 예외를 내면 `error_info`·`failed` 누락 — `_classify_safely`(기본 분류 폴백 · 기존 미분류 값) ④ 사망 복구 로그의 빈 traceback — 실제 `RuntimeError` 컨텍스트에서 분류 ⑤ `TtlStore.purge` 제거 직전 재확인에 stamp 비교 추가 + 약한 단언 1곳 보강. 새 테스트 +4(`test_job_runner.py` 56건) · 전체 **1407 passed × 3회** · `invariant-scan` PASS.
+- **미수정 → 백로그 등재**: ② fetch 파일 모드에서 판별(`_detect_import_format`)이 실패하면 `_tmp_path` 기록 전이라 tmp 잔류(기존 누수 · 고치면 실패 수집이 원본 바이트를 받게 돼 동작이 달라진다) · 사망 복구가 죽은 잡의 CLI 하위 프로세스를 종료하지 않음(R24 부류 · `BaseException` 사망 한정) · 설계 `.api.md:1067·1148`의 `convert_service` 파일 포인터·"잡 kind 8종" 드리프트(B-0 ⑨).
+- 검토가 확인한 §2 A③의 부수 차이: 구독자 예외를 삼키게 되면서 ⓘ `done` 훅이 예외를 내도 잡이 `error`로 뒤집히지 않는다 ⓙ 취소 API가 훅 예외로 500을 내지 않는다.
+- 참고: 기준 커밋 표기 — 구현 전 기준은 편성 커밋 `bc4c0ba`(머지 커밋 해시는 로컬 워크트리에 없음).
+
+### V-8 프로세스 내 스모크 (메인 세션 · 2026-12-07)
+
+- 격리 디렉터리 + 가짜 `_do_convert`로 잡 1건: `done` · 핸들러가 `_read_job_source`로 tmp 원본 바이트 수신 · 이벤트 `started → done` · 목록 응답 = `{items, queue}` · 항목 키 14개가 `schemas/llm.py`의 잡 목록 항목과 일치 · 격리 `convert_tmp` 잔류 0 · `_source_bytes` 키 없음 · 서버·리스너·`study.db` 생성 0.

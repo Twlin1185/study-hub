@@ -486,7 +486,10 @@ def test_listing_alone_restarts_a_dead_worker(h, quiet_thread_excepthook):
 
 def test_has_active_jobs_alone_restarts_a_dead_worker(h, quiet_thread_excepthook):
     orphan_id, orphan = _kill_worker(h)
-    assert cs.has_active_jobs() in (True, False)
+    active = cs.has_active_jobs()  # 호출 자체가 사망 감지 → 죽은 잡을 error로 확정하고 워커를 재기동한다
+    with cs._JOBS_LOCK:  # (다른 테스트가 남긴 진행 중 잡이 있을 수 있어 레지스트리에서 기대값을 직접 계산)
+        expected = any(j.get("status") not in ("done", "error", "cancelled") for j in cs._JOBS.values())
+    assert active == expected and orphan["status"] == "error"
     assert job_runner._WORKER_THREAD.is_alive()
     assert orphan["status"] == "error"
     h.drain()
@@ -579,10 +582,84 @@ def test_loop_turn_exception_marks_stuck_job_error_and_worker_continues(h, monke
         raise ValueError("classifier boom")  # 실패 가지 안에서 새는 `Exception`
 
     monkeypatch.setattr(job_runner, "_CLASSIFY_FAILURE", classify_boom)
-    job_id, job = h.submit("convert", behavior=lambda jid, j: (_ for _ in ()).throw(RuntimeError("x")))
+    main = _mk("zz_classify_boom.txt")
+    job_id, job = h.submit(
+        "convert", _run_id=81, _tmp_path=str(main), _extra_tmp_paths=[],
+        behavior=lambda jid, j: (_ for _ in ()).throw(RuntimeError("x")),
+    )
     assert _wait_until(lambda: _status(job_id) == "error")  # `running`으로 남지 않는다
     nxt, _ = h.submit("explain")
     assert _wait_until(lambda: _status(nxt) == "done")  # `CURRENT_JOB_ID` 해제 · 다음 잡 처리
     h.drain()
     assert job_runner._WORKER_THREAD.is_alive() and job_runner.CURRENT_JOB_ID is None
     assert job["_finished_at"] is not None
+    assert job["error"] is None and job["_error_info"]["kind"] == "other"  # 기본 분류 폴백으로 채워진다
+    failed = [e for e in h.named("hook_failed") if e[2]["job_id"] == job_id]
+    assert len(failed) == 1 and failed[0][4] is True  # `failed` 정확히 1회 · 삭제보다 먼저
+    assert not main.exists()
+
+
+def test_cancel_then_dismiss_while_running_still_deletes_tmp(h):
+    main = _mk("zz_dismissed_main.txt")
+    extra = _mk("zz_dismissed_extra.txt")
+    started, gate = threading.Event(), h.gate()
+    job_id, _ = h.submit(
+        "convert", _tmp_path=str(main), _extra_tmp_paths=[str(extra)], behavior=h.hold(started, gate)
+    )
+    assert started.wait(5)
+    cs.cancel_job(job_id)
+    cs.dismiss_job(job_id)  # 레지스트리에서 레코드가 사라진 뒤
+    assert _status(job_id) is None
+    gate.set()  # 핸들러 복귀
+    h.drain()
+    assert _tmp_files() == []
+
+
+def test_worker_death_after_dismiss_still_cleans_tmp(h, quiet_thread_excepthook):
+    main = _mk("zz_dead_dismissed.txt")
+    started, gate = threading.Event(), h.gate()
+
+    def die_after_dismiss(job_id, job):
+        started.set()
+        assert gate.wait(10)
+        raise _WorkerKill()
+
+    job_id, _ = h.submit("convert", _tmp_path=str(main), _extra_tmp_paths=[], behavior=die_after_dismiss)
+    assert started.wait(5)
+    cs.cancel_job(job_id)
+    cs.dismiss_job(job_id)
+    gate.set()
+    assert _wait_until(_worker_dead)
+    h.submit("explain")  # 재기동 → 지워진 잡의 tmp도 정리
+    h.drain()
+    assert _tmp_files() == []
+
+
+def test_recovery_log_has_real_traceback_context(h, quiet_thread_excepthook, caplog):
+    with caplog.at_level(logging.ERROR, logger="services.convert_service"):
+        orphan_id, _ = _kill_worker(h)
+        cs.list_jobs_overview()
+        h.drain()
+    logged = [r for r in caplog.records if "미분류 예외" in r.getMessage() and orphan_id in r.getMessage()]
+    assert len(logged) == 1 and logged[0].exc_info and logged[0].exc_info[0] is RuntimeError
+
+
+def test_ttl_store_purge_skips_entry_whose_stamp_changed_after_judgement(monkeypatch):
+    store = ttl_store.TtlStore(ONE_HOUR, stamp_key="_mem_since", job_key="analyze_job_id")
+    store.items["k"] = {"_mem_since": _ago(120), "analyze_job_id": None}
+    original_lock = store.lock  # 후보 스냅숏(첫 락 구간)이 끝난 직후 항목을 갱신하는 락 래퍼 — 판정과 제거 사이를 재현
+
+    class _Hook:
+        def __enter__(self):
+            return original_lock.__enter__()
+
+        def __exit__(self, *a):
+            result = original_lock.__exit__(*a)
+            if not getattr(self, "_done", False):
+                self._done = True
+                store.items["k"]["_mem_since"] = dt.datetime.now()  # 판정 뒤 제거 전에 갱신(예: `_remember_state`)
+            return result
+
+    store.lock = _Hook()
+    store.purge()
+    assert "k" in store.items  # 갱신된 항목은 이번 회차에서 지우지 않는다

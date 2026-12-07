@@ -29,6 +29,7 @@ JOBS: Dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
 QUEUE: "queue.Queue[str]" = queue.Queue()
 WORKER_LOCK = threading.Lock()
+_CURRENT_RECORD: Optional[Tuple[str, dict]] = None  # 워커가 처리 중인 (job_id, 레코드) — 사망 복구가 지워진 잡의 tmp도 찾는다
 _WORKER_THREAD: Optional[threading.Thread] = None  # None = 한 번도 시작된 적 없음 · 시작됐다면 `is_alive()`로 사망 판정
 
 # S22(F48 ①②③, 설계 §4.24) — 전역 잡 목록·취소·대기열 일시정지. 저장 지점은 전부
@@ -51,7 +52,27 @@ def _noop(*args: Any, **kwargs: Any) -> None:
 
 
 def _default_classify_failure(exc: Exception, job: dict, job_id: str) -> dict:
-    return {"error": None, "error_info": job.get("_error_info"), "raw_output": None}
+    """분류 함수 미주입·분류 중 예외 때의 폴백 — 기존 미분류 경로(`kind="other"`)와 같은 값(새 kind·문구 0)."""
+    error_info = job.get("_error_info")
+    if error_info is None:
+        error_info = {
+            "kind": "other",
+            "limit_kind": None,
+            "resets_at": None,
+            "message": "변환 처리 중 알 수 없는 오류가 발생했습니다.",
+            "action": "잠시 후 다시 시도하세요.",
+            "fallback_available": False,
+        }
+    return {"error": None, "error_info": error_info, "raw_output": None}
+
+
+def _classify_safely(exc: Exception, job: dict, job_id: str) -> dict:
+    """주입된 실패 분류 호출 — 분류 함수가 예외를 내면 기본 분류로 대체한다(`error`·`error_info`가 항상 채워진다)."""
+    try:
+        return _CLASSIFY_FAILURE(exc, job, job_id)
+    except Exception:  # noqa: BLE001 - 분류 실패가 실패 확정·`failed` 이벤트를 막지 않는다
+        _LOGGER.warning("잡 %s 실패 분류 중 예외 — 기본 분류 사용", job_id, exc_info=True)
+        return _default_classify_failure(exc, job, job_id)
 
 
 # 실패 분류 주입(`configure(classify_failure=…)`) — `fn(exc, job, job_id) -> {"error", "error_info", "raw_output"}`.
@@ -321,15 +342,14 @@ def _fail_orphan(job_id: Optional[str], exc: Exception) -> Tuple[Optional[dict],
         return None, None
     with JOBS_LOCK:
         job = JOBS.get(job_id)
+        if job is None and _CURRENT_RECORD is not None and _CURRENT_RECORD[0] == job_id:
+            job = _CURRENT_RECORD[1]  # 처리 중에 레지스트리에서 지워진(취소 뒤 [지우기]) 잡 — 정리 대상 레코드는 보존돼 있다
+            return job, None  # 지워질 수 있는 건 종료 잡뿐이라 확정할 것은 없고 임시 파일만 정리한다
         if job is None or job.get("status") in TERMINAL_JOB_STATES:
             return job, None
         job["status"] = "error"
         job["_finished_at"] = dt.datetime.now()
-        try:
-            classified = _CLASSIFY_FAILURE(exc, job, job_id)
-        except Exception:  # noqa: BLE001 - 분류 실패가 복구를 막지 않는다
-            _LOGGER.warning("잡 %s 실패 분류 중 예외 — 기본 분류 사용", job_id, exc_info=True)
-            classified = _default_classify_failure(exc, job, job_id)
+        classified = _classify_safely(exc, job, job_id)
         job["error"] = classified["error"]
         job["_error_info"] = classified["error_info"]
         return job, event_snapshot(job_id, job, raw_output=classified["raw_output"])
@@ -346,7 +366,7 @@ def _check_worker(*, start_if_never: bool) -> None:
     """워커 스레드 생존 확인. 한 번도 시작된 적 없으면(`_WORKER_THREAD is None`) `start_if_never`일 때만 시작하고,
     시작됐던 스레드가 죽어 있으면(`is_alive()` 거짓) 처리 중이던 잡을 `error`로 확정한 뒤 새 스레드를 띄운다.
     처리 중이던 잡은 다시 실행하지 않는다 · 대기열(`QUEUE`)·일시정지 플래그는 그대로다."""
-    global _WORKER_THREAD, CURRENT_JOB_ID
+    global _WORKER_THREAD, CURRENT_JOB_ID, _CURRENT_RECORD
     orphan: Tuple[Optional[dict], Optional[dict]] = (None, None)
     with WORKER_LOCK:
         thread = _WORKER_THREAD
@@ -357,9 +377,13 @@ def _check_worker(*, start_if_never: bool) -> None:
         if thread is not None:  # 시작됐던 워커가 죽어 있다 — 처리 중이던 잡 확정
             with JOBS_LOCK:
                 current = CURRENT_JOB_ID
-            orphan = _fail_orphan(current, RuntimeError("워커 스레드가 처리 도중 종료되었습니다"))
+            try:  # 분류 함수의 `logger.exception`이 빈 traceback을 찍지 않도록 실제 예외 컨텍스트 안에서 분류한다
+                raise RuntimeError("워커 스레드가 처리 도중 종료되었습니다")
+            except RuntimeError as exc:
+                orphan = _fail_orphan(current, exc)
             with JOBS_LOCK:
                 CURRENT_JOB_ID = None
+                _CURRENT_RECORD = None
             _LOGGER.error("잡 워커 스레드가 죽어 있어 재기동합니다(처리 중이던 잡: %s)", current)
         new_thread = threading.Thread(target=worker_loop, daemon=True, name="convert-worker")
         new_thread.start()
@@ -373,7 +397,7 @@ def ensure_worker() -> None:
 
 
 def worker_loop() -> None:
-    global CURRENT_JOB_ID
+    global CURRENT_JOB_ID, _CURRENT_RECORD
     while True:
         job_id = QUEUE.get()
         # S22(F48 ③) — 일시정지는 "다음 잡 시작"만 보류한다. 이미 시작된(현재 처리 중인)
@@ -388,6 +412,7 @@ def worker_loop() -> None:
                 continue
             job["_dequeued_at"] = dt.datetime.now()
             CURRENT_JOB_ID = job_id
+            _CURRENT_RECORD = (job_id, job)
             started_snapshot = event_snapshot(job_id, job)
         # 1회전(시작 이벤트 → 처리 → 정리)에서 `Exception`이 새면 로그를 남기고 다음 잡으로 간다. `BaseException`은
         # 삼키지 않는다 — 스레드가 죽고 `_check_worker`가 사망을 감지해 `CURRENT_JOB_ID`의 잡을 확정한다
@@ -404,6 +429,7 @@ def worker_loop() -> None:
                 _LOGGER.warning("잡 %s 사후 확정 중 예외", job_id, exc_info=True)
         with JOBS_LOCK:
             CURRENT_JOB_ID = None
+            _CURRENT_RECORD = None
 
 
 def run_hook_snapshot(job_id: str, job: dict) -> Optional[dict]:
@@ -453,6 +479,7 @@ def process_job(job_id: str) -> None:
         job = JOBS.get(job_id)
     if job is None:
         return  # TTL 만료로 이미 지워졌으면 조용히 무시
+    original_job = job  # 아래에서 `job`이 레지스트리 재조회로 바뀌어도(실행 중 취소 뒤 지우기) 정리 대상은 이 레코드
     done_snapshot: Optional[dict] = None
     crashed = False
     try:
@@ -498,7 +525,7 @@ def process_job(job_id: str) -> None:
                 job["_finished_at"] = dt.datetime.now()
                 # 예외 종류별 분류(`job["error"]`·`_error_info`·미분류 traceback 로그)는 주입된
                 # 분류 함수가 맡는다 — 락 아래 호출(현행과 같다).
-                classified = _CLASSIFY_FAILURE(exc, job, job_id)
+                classified = _classify_safely(exc, job, job_id)
                 job["error"] = classified["error"]
                 job["_error_info"] = classified["error_info"]
                 # S20(F46, 설계 §4.22 ①) 실패 사례 수집·S56(F63) `job_failed` 훅은 모두 `failed` 이벤트
@@ -516,7 +543,7 @@ def process_job(job_id: str) -> None:
     finally:
         # 임시 파일 정리(이벤트 발화 뒤 — 같은 위치·같은 시점). 삭제는 주입된 콜백이 맡는다.
         if not crashed:
-            release_tmp(job)
+            release_tmp(original_job)
 
 
 # ---------------------------------------------------------------------------
