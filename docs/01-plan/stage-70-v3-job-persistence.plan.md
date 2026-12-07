@@ -245,11 +245,11 @@ kind별 시작·상태·적용 엔드포인트의 요청·응답 모양 · 취�
 
 소유 파일: `frontend/src/api/types.ts` · `components/JobCenterPanel.tsx` · `components/JobCenterRunGroup.tsx` · (필요 시) `utils/jobRoutes.ts`. 그 밖 `frontend/src/**` 변경 0 · 색 = 토큰만(불변 규칙 5).
 
-- [ ] F-0 착수 실측: `LlmErrorKind`를 전수 분기(`switch`/레코드 맵)하는 곳 · `jobRoutes`가 `ref`의 null id에서 링크를 숨기는지 · kind별 패널 9곳이 `error` + 모르는 `error_info.kind`를 일반 오류로 렌더하는지(코드 판독 — 깨지는 곳이 있으면 보고).
-- [ ] F-1 타입 가산 — `LlmJobListStatus`에 `'interrupted'` · `LlmErrorKind`에 `'interrupted'` · 목록 항목 `lane`.
-- [ ] F-2 `JobCenterPanel` — `interrupted` 배지·문구(§2 H U1 확정값) · 종료·지우기 가능 판정에 포함 · 취소 불가 · `error_info.message`/`action` 서버 값 그대로 렌더 · **대기 순번 = 같은 `lane` 안에서**.
-- [ ] F-3 `JobCenterRunGroup` — 집계에 "중단 n" · [목록에서 지우기] 대상에 포함.
-- [ ] F-4 `npm run typecheck`·`lint:ci`·`verify`·`build` 통과 · dist 커밋(관례).
+- [x] F-0 착수 실측: `LlmErrorKind`를 전수 분기(`switch`/레코드 맵)하는 곳 · `jobRoutes`가 `ref`의 null id에서 링크를 숨기는지 · kind별 패널 9곳이 `error` + 모르는 `error_info.kind`를 일반 오류로 렌더하는지(코드 판독 — 깨지는 곳이 있으면 보고).
+- [x] F-1 타입 가산 — `LlmJobListStatus`에 `'interrupted'` · `LlmErrorKind`에 `'interrupted'` · 목록 항목 `lane`.
+- [x] F-2 `JobCenterPanel` — `interrupted` 배지·문구(§2 H U1 확정값) · 종료·지우기 가능 판정에 포함 · 취소 불가 · `error_info.message`/`action` 서버 값 그대로 렌더 · **대기 순번 = 같은 `lane` 안에서**.
+- [x] F-3 `JobCenterRunGroup` — 집계에 "중단 n" · [목록에서 지우기] 대상에 포함.
+- [x] F-4 `npm run typecheck`·`lint:ci`·`verify`·`build` 통과 · dist 커밋(관례).
 
 ### 묶음 V — 검증(메인 세션 · 테스트 작성은 backend-dev)
 
@@ -375,3 +375,7 @@ Alembic 리비전 `b7d2e4f6a931_s70_jobs.py`(down = `f3a7c9e2b815` · create/dro
 ### 7.7 PR-E — 보존 정책 (B-8 · V-7)
 
 `job_store.RETENTION`(7일 · 상수 1곳) + `JobStore.purge_retention`(종료 4종 · `finished_at < now-7일`만 삭제 — 미종료 행은 연령 무관 보존) · `job_runner._maybe_purge_store`(`purge_expired` 편승 — 락 밖 · 24시간에 1회 이하 · 저장소 미주입 = 무동작) · `job_recovery.recover_on_startup` 끝 1회(`after_restore`에는 없음) · 지우기 = `record_dismissed`(PR-B). 테스트 `test_job_retention.py` 7건(`jobs` 밖 4표 행 수 무변 단언 포함) · 전체 **1499 → 1506 passed** · 특성 2파일 diff 0 · `invariant-scan` PASS · 편차 0.
+
+### 7.8 PR-F — 프론트 (F-0~F-4)
+
+F-0 실측: `LlmErrorKind`·`LlmJobListStatus`를 전수 분기(`Record`·exhaustive `switch`)하는 곳 0 · kind별 패널 9곳은 `LlmErrorInfoView`가 `message`·`action`을 서버 값 그대로 렌더(모르는 kind = 일반 오류 박스 — 무수정) · 소유 밖 소비처(`api/llm.ts:34·43` · `useJobRecovery.ts:81` · `useImportRuns.ts:45` · `RunCard.tsx:127·128`)는 `interrupted`를 "활성 아님"으로 취급 · **세션 의존 4 kind의 이동 링크는 고정 경로라 `ref` id가 `null`이어도 보였다**(→ `jobRoutes.ts` 수정). 구현: `types.ts`(`'interrupted'` 2곳 · `LlmJobLane` · `lane` 필수 — `ConvertJobStatus` 무접촉) · `JobCenterPanel`(배지 "중단됨" = `border border-warning text-warning` · `isTerminal` · `message`·`action` 경고 색 렌더 · 대기 순번 = 레인별 카운터) · `JobCenterRunGroup`("중단 n" · 지우기 대상 포함) · `jobRoutes`(세션 의존 4 kind = `ref`의 `key_id`/`gen_id`/`reg_id`가 `null`이면 경로 `null` · `run_id` 딥링크 우선 규칙 무변 — 정상 항목은 id가 실려 경로 무변: `job_runner.job_ref`). typecheck·lint:ci·verify(11/11)·build 성공 · dist 재빌드. 소유 4파일 밖 `frontend/src` 변경 0. **U1 = 권고안 확정**(회신 없음 — 배지 "중단됨" · 레인 이름 미표시). 브라우저 시각 확인(다크·폰 폭)은 미실시.

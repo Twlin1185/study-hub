@@ -1169,6 +1169,8 @@ export type LlmErrorKind =
   | 'invalid_output'
   | 'unsupported_format'
   | 'too_large'
+  // S70(§4.37) — 서버 재시작·백업 복원으로 중단된 잡(message/action은 서버 완성 문장).
+  | 'interrupted'
   | 'other'
 export type LlmLimitKind = 'session' | 'daily' | 'weekly' | 'model' | 'overall'
 
@@ -1709,7 +1711,11 @@ export interface LlmJobRef {
 
 // 전역 목록 전용 상태 유니온 — kind별 상태 응답(ConvertJobStatus)에는 없는 'queued'(대기 중,
 // 아직 워커가 집지 않음)가 여기서만 구분된다(§4.24 ⓐ — 전역 목록이 큐 위치까지 파생한다).
-export type LlmJobListStatus = ConvertJobStatus | 'queued'
+// S70(§4.37) — 'interrupted': 서버 재시작·백업 복원으로 중단된 종료 상태(취소 불가·지우기 가능).
+export type LlmJobListStatus = ConvertJobStatus | 'queued' | 'interrupted'
+
+// S70(§4.37) — 실행 레인. 대기 순번은 같은 레인 안에서 센다(레인 이름은 화면에 내지 않는다).
+export type LlmJobLane = 'bulk' | 'interactive'
 
 // label·상태 문구는 서버가 완성한 한국어 문장 그대로(§4.10 notes 관례 — 프론트 포맷 분기 금지).
 // engine·model은 이 잡에 유효 적용된 값(model: null = 모델 인자 미전달). 정답·해설·LLM 산출
@@ -1718,6 +1724,7 @@ export interface LlmJobItem {
   job_id: string
   kind: LlmJobKind
   status: LlmJobListStatus
+  lane: LlmJobLane // S70 가산 — 항상 존재
   label: string
   engine: string | null
   model: string | null

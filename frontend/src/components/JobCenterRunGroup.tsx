@@ -25,6 +25,7 @@ function summary(items: LlmJobItem[]): string {
     ['done', '완료'],
     ['error', '실패'],
     ['cancelled', '취소'],
+    ['interrupted', '중단'],
   ]
   for (const [s, l] of defs) {
     const n = count(s)
@@ -48,7 +49,7 @@ export default function JobCenterRunGroup({
 }: JobCenterRunGroupProps) {
   const hasCancellable = items.some((i) => i.status === 'queued' || i.status === 'running')
   const hasDismissible = items.some(
-    (i) => i.status === 'done' || i.status === 'error' || i.status === 'cancelled',
+    (i) => i.status === 'done' || i.status === 'error' || i.status === 'cancelled' || i.status === 'interrupted',
   )
   const btn = 'rounded border border-border px-2.5 py-1 text-xs hover:bg-bg disabled:opacity-50'
   return (
