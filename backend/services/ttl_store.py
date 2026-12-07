@@ -40,8 +40,9 @@ class TtlStore:
                 (key, state.get(self.stamp_key, now), state.get(self.job_key))
                 for key, state in self.items.items()
             ]
-        expired: List[Tuple[str, Optional[str]]] = []
+        expired: List[Tuple[str, Optional[str], dt.datetime]] = []
         for key, stamp, job_id in candidates:
+            raw_stamp = stamp  # 판정 때의 항목 stamp(제거 직전 재확인용)
             if job_id and job_runner.is_active(job_id):
                 continue  # 연결 잡이 진행 중 — 만료 금지
             if job_id:
@@ -49,12 +50,16 @@ class TtlStore:
                 if finished is not None and finished > stamp:
                     stamp = finished
             if now - stamp > self.ttl:
-                expired.append((key, job_id))
+                expired.append((key, job_id, raw_stamp))
         if not expired:
             return
         with self.lock:
-            for key, job_id in expired:
+            for key, job_id, raw_stamp in expired:
                 state = self.items.get(key)
-                # 판정 뒤에 연결 잡이 바뀐 항목(잡 시작 등)은 이번 회차에서 건드리지 않는다.
-                if state is not None and state.get(self.job_key) == job_id:
+                # 판정 뒤에 연결 잡이나 stamp가 바뀐 항목(잡 시작·`_mem_since` 갱신 등)은 이번 회차에서 건드리지 않는다.
+                if (
+                    state is not None
+                    and state.get(self.job_key) == job_id
+                    and state.get(self.stamp_key, raw_stamp) == raw_stamp
+                ):
                     self.items.pop(key, None)
