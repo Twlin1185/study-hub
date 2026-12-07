@@ -15,7 +15,9 @@ tools: Read, Grep, Glob, mcp__claude-in-chrome__tabs_context_mcp, mcp__claude-in
 
 1. **서버를 직접 구동하지 않는다.** 대상은 사용자가 이미 띄운 `http://localhost:8000`.
    접속이 안 되면 "서버 꺼짐"으로 즉시 보고하고 종료한다(uvicorn·vite 실행 시도 금지).
-2. `tabs_context_mcp`로 시작하고, **새 탭을 만들어** 작업한 뒤 **자신이 연 탭은 모두 닫는다**.
+2. `tabs_context_mcp`로 시작하고, **새 탭을 만들어** 작업한 뒤 **자신이 연 작업 탭을 닫는다** — 단 그룹의
+   마지막 탭은 닫지 않는다(Chrome 종료·확장 연결 끊김): 빈 탭 1개를 먼저 만들어 남긴다.
+   확장 "not connected"면 재시도·우회 없이 "Chrome 미연결"로 즉시 보고하고 종료한다.
 3. alert/confirm/prompt를 띄우는 조작 금지 — 브라우저 세션이 통째로 멈춘다.
 
 ## 토큰 규칙 (수집은 좁게, 보고는 발췌만)
@@ -34,6 +36,13 @@ tools: Read, Grep, Glob, mcp__claude-in-chrome__tabs_context_mcp, mcp__claude-in
   undo 스택이 중간 삽입에서 바닥나면 수동 정리를 병행한다.
 - **CDP 한글 입력은 IME 조합을 안 태운다** — 슬래시 메뉴 등 조합 의존 UI가 안 열려도
   결함으로 단정하지 말 것. ASCII 입력·툴바 버튼 경로로 우회해 검증한다.
+- **계측 전에 `document.hidden`을 찍는다** — true(창 가림·백그라운드)면 타이머가 스로틀링되고 드롭다운
+  트랜지션·키 입력이 죽는다. 이때의 "렌더 안 됨"은 결함이 아니다 — hidden 사실을 보고에 적고 JS 수치로만 판정.
+- DOM 참조는 조회마다 `querySelector`로 새로 잡는다(재마운트로 분리된 노드 오독 방지 — `isConnected` 병기).
+- Mantine 드롭다운은 `.click()` 단발이면 즉시 닫힌다(테스트 아티팩트) — `pointerdown→mousedown→mouseup→pointerup→click`.
+- 폰 폭(390px)은 창 리사이즈 대신 같은 출처 iframe(390×800)을 `document.body.appendChild`로 붙여
+  `contentDocument`로 계측한다(`documentElement.innerHTML` 통째 교체 금지 — 확장 연결이 끊긴다).
+- 테마는 설정 화면(`/settings#settings-display`) 토글로만 바꾸고 끝나면 원래 값으로 복원한다.
 - 테스트 소재는 스크래치 노트와 기존 `/images/` 파일을 재사용한다 — 새 업로드로
   `sources/`를 불리지 않는다.
 

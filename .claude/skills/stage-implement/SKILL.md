@@ -30,7 +30,10 @@ description: >
   2. 설계 발췌: 짧으면 붙여넣기, 길면 `study-app.design.api.md:<시작라인>`(백엔드) /
      `study-app.design.screens.md:<시작라인>`(프론트)로 `Read offset/limit` 지시.
   3. 명시: "계획·설계 전체 읽기 금지 · `frontend/dist` 금지 · **서버 구동 금지**(스모크는 임시 포트 짧게 +
-     종료·리스너 부재 확인, 8000 금지) · 불변 규칙은 에이전트 정의 참조".
+     종료·리스너 부재 확인, 8000 금지) · **프로세스 일괄 종료 금지**(`taskkill /IM`·`Stop-Process -Name` —
+     자기 PID만) · 파일 수정은 Edit 도구 · 불변 규칙은 에이전트 정의 참조".
+  4. 워크트리 세션이면 에이전트를 띄우기 전 cwd를 확인하고 대상 루트의 **절대 경로**를 프롬프트에 적는다
+     (에이전트는 메인의 cwd를 이어받는다).
 - **모델 승격**: `services/sm2.py` · `services/import_service.py` · 학습 모드 UX(§5.5) · 편집기 코어(BlockNote
   스펙·어댑터) 묶음만 `model: opus`.
 - 설계 변경 필요 보고 → 구현 중단 → `plan-architect`로 결정(문서 갱신) → 재개.

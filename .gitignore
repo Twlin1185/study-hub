@@ -51,3 +51,6 @@ docs/.bkit-*
 
 # Visual Studio artifacts
 .vs/
+
+# Playwright MCP 런타임 로그 (세션 산출물 — 소스가 아니다)
+.playwright-mcp/
