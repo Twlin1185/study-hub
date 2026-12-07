@@ -1,7 +1,8 @@
 """잡 러너 — 인메모리 잡 레지스트리·큐·워커·취소·일시정지·ETA (stage-69 / V3-05 PR-B).
 
 변환 서비스 모듈에서 **본문 그대로** 옮겨 온 것이다(이름에서 밑줄만 조정). 이 모듈은 표준 라이브러리와
-`exceptions`만 끌어온다 — 서비스 계층·LLM 계층·DB 계층 의존 0(DB 접근 0). 의존은 변환 서비스 → 잡 러너 한 방향이다.
+`exceptions`만 끌어온다 — 서비스 계층·LLM 계층·DB 계층 의존 0. 의존은 변환 서비스 → 잡 러너 한 방향이다.
+영속(stage-70)은 `configure(store=…)`로 주입받은 객체의 메서드 호출로만 한다(미주입 = DB 접근 0).
 
 - 락 규율 무변: 잡 레코드 상태의 읽기·쓰기는 `JOBS_LOCK` 한 락 아래(설계 §4.24 ⓑ 취소-완료 레이스 직렬화) ·
   훅 호출과 파일·프로세스 IO는 락 밖.
@@ -141,22 +142,70 @@ def _emit(event: str, snap: dict) -> None:
             )
 
 
+# 잡 메타 영속 저장소(stage-70 — 주입 전 = None = 영속 0 · stage-69 동작 그대로). 이 모듈은 `database`·`models`를 끌어오지
+# 않는다 — 저장소 객체의 메서드(`record_submitted`·`record_started`·`record_finished`·`record_dismissed`)만 호출한다.
+_STORE: Any = None
+
+
+def _store_call(method: str, *args: Any, **kwargs: Any) -> None:
+    """영속 쓰기 1건 — **`JOBS_LOCK` 밖에서만** 호출한다. 저장소 미주입이면 아무 것도 하지 않고, 실패는 경고 로그뿐이다
+    (잡은 메모리로 진행 — 영속만 빠진다)."""
+    store = _STORE
+    if store is None:
+        return
+    try:
+        getattr(store, method)(*args, **kwargs)
+    except Exception:  # noqa: BLE001 - 영속 실패가 잡 실행·확정을 막지 않는다
+        _LOGGER.warning("잡 영속 쓰기 실패(%s, 잡 %s) — 메모리로 계속합니다", method, args[0] if args else None, exc_info=True)
+
+
 def configure(
     *,
     cleanup: Optional[Callable[[List[str]], Optional[List[str]]]] = None,
     classify_failure: Optional[Callable[[Exception, dict, str], dict]] = None,
+    store: Any = None,
 ) -> None:
-    """실패 분류 함수와 임시 파일 삭제 콜백(`fn(paths) -> 삭제에 실패한 경로 목록`)을 주입한다. `None`인 인자는 기존 값을 유지한다."""
-    global _CLASSIFY_FAILURE, _CLEANUP
+    """실패 분류 함수와 임시 파일 삭제 콜백(`fn(paths) -> 삭제에 실패한 경로 목록`)·영속 저장소를 주입한다.
+    `None`인 인자는 기존 값을 유지한다(저장소 해제 = `clear_store()`)."""
+    global _CLASSIFY_FAILURE, _CLEANUP, _STORE
     if cleanup is not None:
         _CLEANUP = cleanup
     if classify_failure is not None:
         _CLASSIFY_FAILURE = classify_failure
+    if store is not None:
+        _STORE = store
 
 
-def register_handler(kind: str, fn: Callable[[str, dict], Any]) -> None:
-    """kind별 핸들러 등록(같은 kind 재등록은 덮어쓴다)."""
+def clear_store() -> None:
+    """저장소 주입 해제 — 이후 영속 0(테스트 격리·종료 정리용)."""
+    global _STORE
+    _STORE = None
+
+
+def has_store() -> bool:
+    return _STORE is not None
+
+
+# kind 메타(레인·재투입 가능 여부) — `register_handler(..., lane=, requeue=)`가 채운다. 레인 동작(큐·워커 분리)은 아직 없다
+# (PR-D) — 지금은 메타만 보관한다. 미지정 = bulk · 재투입 안 함(안전 쪽).
+LANES = ("bulk", "interactive")
+_KIND_META: Dict[str, Dict[str, Any]] = {}
+
+
+def register_handler(kind: str, fn: Callable[[str, dict], Any], *, lane: str = "bulk", requeue: bool = False) -> None:
+    """kind별 핸들러 등록(같은 kind 재등록은 덮어쓴다) + 메타(레인 · 재투입 가능 여부)."""
+    if lane not in LANES:
+        raise ValueError(f"알 수 없는 레인: {lane}")
     _HANDLERS[kind] = fn
+    _KIND_META[kind] = {"lane": lane, "requeue": bool(requeue)}
+
+
+def kind_lane(kind: str) -> str:
+    return _KIND_META.get(kind, {}).get("lane", "bulk")
+
+
+def kind_requeueable(kind: str) -> bool:
+    return bool(_KIND_META.get(kind, {}).get("requeue", False))
 
 
 def get(job_id: str) -> Optional[dict]:
@@ -187,6 +236,9 @@ def submit(job_id: str, job: dict, *, wake: Optional[Callable[[], None]] = None)
     `wake`로 `convert_service._ensure_worker` 어댑터를 받아 쓴다(테스트가 무력화하는 패치 지점)."""
     with JOBS_LOCK:
         JOBS[job_id] = job
+        snapshot = dict(job) if _STORE is not None else None
+    if snapshot is not None:
+        _store_call("record_submitted", job_id, snapshot)  # 등록 뒤 · 큐 투입 전(동기 · 락 밖)
     (wake or ensure_worker)()
     QUEUE.put(job_id)
 
@@ -358,6 +410,11 @@ def _fail_orphan(job_id: Optional[str], exc: Exception) -> Tuple[Optional[dict],
 def _finish_orphan(job: Optional[dict], snap: Optional[dict]) -> None:
     """락 밖 마무리 — `failed` 이벤트(있으면) → 임시 파일 정리(이벤트 → 삭제 순서)."""
     if snap is not None:
+        if job is not None:
+            _store_call(  # stage-70 종료 기록(락 밖)
+                "record_finished", snap["job_id"], "error", job.get("_finished_at"),
+                error=job.get("error"), error_info=job.get("_error_info"),
+            )
         _emit("failed", snap)
     release_tmp(job)
 
@@ -410,10 +467,13 @@ def worker_loop() -> None:
                 # TTL 만료로 이미 지워졌거나, 대기 중(큐 제거 대상) 취소가 먼저 확정된 잡 —
                 # 조용히 건너뛴다(§4.24 ②: queued → cancelled = 큐 제거, LLM 0).
                 continue
-            job["_dequeued_at"] = dt.datetime.now()
+            dequeued_at = dt.datetime.now()
+            job["_dequeued_at"] = dequeued_at
             CURRENT_JOB_ID = job_id
             _CURRENT_RECORD = (job_id, job)
             started_snapshot = event_snapshot(job_id, job)
+        # stage-70 — 시작 기록(락 밖 · 핸들러 호출 전 · 동기). 이번 PR에서는 실패 = 경고 로그(엄격화 = PR-C).
+        _store_call("record_started", job_id, dequeued_at)
         # 1회전(시작 이벤트 → 처리 → 정리)에서 `Exception`이 새면 로그를 남기고 다음 잡으로 간다. `BaseException`은
         # 삼키지 않는다 — 스레드가 죽고 `_check_worker`가 사망을 감지해 `CURRENT_JOB_ID`의 잡을 확정한다
         # (그래서 `CURRENT_JOB_ID`는 `finally`가 아니라 정상·`Exception` 경로에서만 해제한다).
@@ -481,6 +541,7 @@ def process_job(job_id: str) -> None:
         return  # TTL 만료로 이미 지워졌으면 조용히 무시
     original_job = job  # 아래에서 `job`이 레지스트리 재조회로 바뀌어도(실행 중 취소 뒤 지우기) 정리 대상은 이 레코드
     done_snapshot: Optional[dict] = None
+    done_finished_at: Optional[dt.datetime] = None
     crashed = False
     try:
         handler = _HANDLERS.get(job["kind"])
@@ -499,6 +560,7 @@ def process_job(job_id: str) -> None:
                 job["result"] = result
                 now = dt.datetime.now()
                 job["_finished_at"] = now
+                done_finished_at = now
                 started = job.get("_started_at") or now
                 record_eta_sample(
                     job["kind"], job.get("_input_size") or 0, int((now - started).total_seconds() * 1000)
@@ -507,6 +569,7 @@ def process_job(job_id: str) -> None:
         # S56(F63, 설계 §4.34 ③) — `done` 이벤트(convert·fetch → preview_ready · answer_key →
         # preview_ready · split_analyze → split_analyzed). 락 밖. 취소가 이긴 경우는 발화하지 않는다.
         if done_snapshot is not None:
+            _store_call("record_finished", job_id, "done", done_finished_at, result=result)  # stage-70 종료 기록(락 밖)
             _emit("done", done_snapshot)
     except JobCancelled:
         # S22(F48 ②) — 취소 확정 후 조기 종료 신호. 잡 상태는 `cancel_job`이 이미
@@ -514,6 +577,7 @@ def process_job(job_id: str) -> None:
         pass
     except Exception as exc:  # noqa: BLE001 - 잡 실패를 기록하고 워커는 계속 돈다
         failed_snapshot: Optional[dict] = None
+        failed_values: Tuple[Any, Any, Any] = (None, None, None)
         with JOBS_LOCK:
             job = JOBS.get(job_id)
             if job is not None and job.get("status") == "cancelled":
@@ -532,8 +596,12 @@ def process_job(job_id: str) -> None:
                 # 구독자의 몫이다(수집 대상 kind 필터도 구독자 쪽). best-effort — 값만 여기서 스냅샷하고
                 # 실제 IO는 락 밖에서 수행한다(cases 파일 IO를 잡 락 아래 두지 않는다).
                 failed_snapshot = event_snapshot(job_id, job, raw_output=classified["raw_output"])
+                failed_values = (job["_finished_at"], job["error"], job["_error_info"])
         # `failed` 이벤트(락 밖) — 임시 파일 삭제(`finally`)보다 먼저. 구독자 호출 순서 = 수집 → 반입 건 훅.
         if failed_snapshot is not None:
+            _store_call(  # stage-70 종료 기록(락 밖)
+                "record_finished", job_id, "error", failed_values[0], error=failed_values[1], error_info=failed_values[2]
+            )
             _emit("failed", failed_snapshot)
     except BaseException:
         # `Exception`이 아닌 예외 = 워커 스레드 사망 경로 — 삼키지 않고 다시 올린다. 이 잡의 `failed` 이벤트와 임시 파일
@@ -619,7 +687,8 @@ def cancel(job_id: str) -> dict:
         # `CURRENT_JOB_ID`로만 구분된다) — 어느 쪽이든 이 자리에서 즉시 확정한다.
         job["status"] = "cancelled"
         job["_cancel_requested"] = True
-        job["_finished_at"] = dt.datetime.now()
+        cancelled_at = dt.datetime.now()
+        job["_finished_at"] = cancelled_at
         usage = job.get("_usage") or {}
         if usage.get("input_tokens") or usage.get("output_tokens") or usage.get("cost_usd") is not None:
             usage_snapshot = {
@@ -641,6 +710,7 @@ def cancel(job_id: str) -> dict:
         except Exception:  # noqa: BLE001 - 스트림 종료 실패는 취소 확정에 영향 없음
             _LOGGER.warning("API 엔진 스트림 종료 중 오류(취소는 이미 확정됨)", exc_info=True)
 
+    _store_call("record_finished", job_id, "cancelled", cancelled_at)  # stage-70 종료 기록(락 밖)
     # S56(F63, 설계 §4.34 ③) — `cancelled` 이벤트(취소 확정 후).
     _emit("cancelled", cancelled_snapshot)
     # 대기 중 취소 = 워커가 이 잡을 건너뛰어 `process_job`의 정리가 돌지 않는다 → 여기서 즉시 정리(이벤트 뒤).
@@ -672,6 +742,7 @@ def dismiss(job_id: str) -> dict:
                 detail={"job_id": job_id, "status": current_status},
             )
         JOBS.pop(job_id, None)
+    _store_call("record_dismissed", job_id)  # stage-70 — 지우기 뒤 행 삭제(락 밖 · 실패 = 경고)
     return {"status": "dismissed"}
 
 

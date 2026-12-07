@@ -200,3 +200,74 @@ def _isolate_runtime_dirs(tmp_path_factory, monkeypatch):
     for (module, name), path in dirs.items():
         path.mkdir(parents=True, exist_ok=True)
         monkeypatch.setattr(module, name, path)
+
+
+# ---------------------------------------------------------------------------
+# stage-70(V3-06) 잡 영속 격리 — 어떤 테스트도 실 study.db의 `jobs`에 쓰지 않는다
+# ---------------------------------------------------------------------------
+@pytest.fixture(autouse=True)
+def _isolate_job_store(tmp_path_factory, monkeypatch):
+    """모든 테스트의 기본 환경 = **저장소 미주입 + `database.engine`/`SessionLocal`이 빈 임시 DB**.
+
+    - 저장소는 lifespan(`job_recovery.install()`)·명시 주입으로만 켜진다 — 매 테스트 앞뒤로 주입을 해제한다.
+    - `install()`·`job_store`는 호출 시점에 `database.engine`/`database.SessionLocal`을 조회하므로, 이 패치가 있으면
+      lifespan을 타는 테스트가 자기 DB를 따로 패치하지 않아도 실 `study.db`를 보지 않는다(빈 DB = `jobs` 표 없음 =
+      주입 안 함). 영속이 필요한 테스트는 `persistent_jobs`(Alembic head DB)나 자기 임시 DB로 다시 패치한다.
+    """
+    import database
+    from services import job_runner
+
+    job_runner.clear_store()
+    guard_file = tmp_path_factory.mktemp("jobdb") / "empty_guard.db"
+    engine = create_engine(f"sqlite:///{guard_file.as_posix()}", connect_args={"check_same_thread": False})
+    event.listen(engine, "connect", database._set_sqlite_pragma)  # 운영 엔진과 같은 리스너(엔진 PRAGMA 테스트 호환)
+    monkeypatch.setattr(database, "engine", engine)
+    monkeypatch.setattr(
+        database, "SessionLocal", sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    )
+    try:
+        yield
+    finally:
+        job_runner.clear_store()
+        engine.dispose()
+
+
+@pytest.fixture
+def persistent_jobs(migrated_db, monkeypatch):
+    """Alembic head 임시 DB(`jobs` 표 포함)에 잡 저장소를 주입한다. 값 = `JobStore`. teardown에서 주입 해제."""
+    import database
+    from services import job_runner, job_store
+
+    monkeypatch.setattr(database, "engine", migrated_db)
+    monkeypatch.setattr(
+        database, "SessionLocal", sessionmaker(autocommit=False, autoflush=False, bind=migrated_db)
+    )
+    store = job_store.JobStore(requeueable=job_runner.kind_requeueable)
+    job_runner.configure(store=store)
+    try:
+        yield store
+    finally:
+        job_runner.clear_store()
+
+
+@pytest.fixture
+def simulate_process_death():
+    """프로세스 사망 모사(테스트 전용 1곳) — 종료 기록 없이 `job_runner`의 메모리 상태(레지스트리·큐·실행 중 표지)만 비운다.
+    워커 스레드는 프로세스 전역이라 그대로 둔다(유휴 대기). 반환 = 호출 가능 객체."""
+
+    def _die() -> None:
+        import queue as _queue
+
+        from services import job_runner
+
+        with job_runner.JOBS_LOCK:
+            job_runner.JOBS.clear()
+            job_runner.CURRENT_JOB_ID = None
+            job_runner._CURRENT_RECORD = None
+        while True:
+            try:
+                job_runner.QUEUE.get_nowait()
+            except _queue.Empty:
+                break
+
+    return _die

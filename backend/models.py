@@ -417,3 +417,27 @@ class ImportRunEvent(Base):
     detail_json: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (Index("ix_import_run_events_run", "run_id", "at"),)
+
+
+class Job(Base):
+    """잡 메타 미러 (stage-70 — V3-06 · M44 · R52, 설계 §4.37).
+
+    메모리 레지스트리(`job_runner.JOBS`)가 정본이고 이 표는 write-through 사본이다. 시각 4종은 DEFAULT 없이
+    **앱이 넣는다**(잡 레코드와 같은 로컬 시계). `payload_json`·`result_json`에는 프롬프트·LLM 산출이 들어갈 수 있어
+    어떤 API 응답도 이 컬럼을 그대로 싣지 않는다(불변 규칙 1). 인덱스 없음(소형 표 — 보존 정책이 행 수를 형성).
+    """
+
+    __tablename__ = "jobs"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    # 'queued'|'running'|'done'|'error'|'cancelled'|'interrupted'
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    payload_json: Mapped[str | None] = mapped_column(Text)
+    result_json: Mapped[str | None] = mapped_column(Text)
+    error_json: Mapped[str | None] = mapped_column(Text)
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("import_runs.id"))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, nullable=False)
+    started_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime, nullable=False, onupdate=dt.datetime.now)

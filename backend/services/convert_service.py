@@ -1210,23 +1210,24 @@ job_runner.configure(
 )
 
 # 10 kind 전부 명시 등록(이동 전 `else` = explain 포함). 늦은 결합 — 테스트가 `cs._do_*`를 바꿔 끼운다.
-job_runner.register_handler("convert", lambda job_id, job: _do_convert(job_id, job))
-job_runner.register_handler("fetch", lambda job_id, job: _do_fetch(job_id, job))
-job_runner.register_handler("regenerate", lambda job_id, job: _do_regenerate(job_id, job))
+# stage-70(설계 §4.37) — 레인(bulk|interactive)·재투입 가능 여부(requeue)는 이 10줄이 유일한 정본이다(레인 동작은 PR-D).
+job_runner.register_handler("convert", lambda job_id, job: _do_convert(job_id, job), lane="bulk", requeue=True)
+job_runner.register_handler("fetch", lambda job_id, job: _do_fetch(job_id, job), lane="bulk", requeue=True)
+job_runner.register_handler("regenerate", lambda job_id, job: _do_regenerate(job_id, job), lane="interactive", requeue=True)
 # S18(F44 ①, 설계 §4.20) — 답지 반입 LLM 가공 잡(convert 잡 큐 재사용).
-job_runner.register_handler("answer_key", lambda job_id, job: _do_answer_key_job(job_id, job))
+job_runner.register_handler("answer_key", lambda job_id, job: _do_answer_key_job(job_id, job), lane="interactive", requeue=False)
 # S19(F45, 설계 §4.21) — 응용 모의고사 생성 잡: LLM 산출 + 검증 게이트 + 저장까지 이 잡 안에서 끝난다.
-job_runner.register_handler("applied_exam", lambda job_id, job: _do_applied_exam_job(job_id, job))
+job_runner.register_handler("applied_exam", lambda job_id, job: _do_applied_exam_job(job_id, job), lane="interactive", requeue=False)
 # S20(F46, 설계 §4.22 ②) — 반입 개선 제안 생성 잡(convert 잡 큐 재사용).
-job_runner.register_handler("improve_proposal", lambda job_id, job: _do_improve_proposal_job(job_id, job))
+job_runner.register_handler("improve_proposal", lambda job_id, job: _do_improve_proposal_job(job_id, job), lane="interactive", requeue=False)
 # S20(F46, 설계 §4.22 ④) — 반입 개선 회귀 재검증 잡(사례별 순차, 검증 전용).
-job_runner.register_handler("improve_regression", lambda job_id, job: _do_improve_regression_job(job_id, job))
+job_runner.register_handler("improve_regression", lambda job_id, job: _do_improve_regression_job(job_id, job), lane="bulk", requeue=False)
 # S23(F49, 설계 §4.25) — 분할 반입 LLM 정밀 분석 잡(공유 잡 큐 재사용).
-job_runner.register_handler("split_analyze", lambda job_id, job: _do_split_analyze_job(job_id, job))
+job_runner.register_handler("split_analyze", lambda job_id, job: _do_split_analyze_job(job_id, job), lane="bulk", requeue=True)
 # S59(FB-41, 설계 §4.35) — 추가 해설: 완료 시 잡 안에서 저장(apply 단계 없음).
-job_runner.register_handler("explain_extra", lambda job_id, job: _do_explain_extra_job(job_id, job))
+job_runner.register_handler("explain_extra", lambda job_id, job: _do_explain_extra_job(job_id, job), lane="interactive", requeue=True)
 # S18(F44 ②, 설계 §4.20) — F30 재생성 잡 인프라 복제.
-job_runner.register_handler("explain", lambda job_id, job: _do_explain_job(job_id, job))
+job_runner.register_handler("explain", lambda job_id, job: _do_explain_job(job_id, job), lane="interactive", requeue=True)
 
 
 # ---------------------------------------------------------------------------

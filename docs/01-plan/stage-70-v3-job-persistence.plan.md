@@ -232,9 +232,9 @@ kind별 시작·상태·적용 엔드포인트의 요청·응답 모양 · 취�
 소유 파일: `backend/services/job_store.py`(신설) · `backend/services/job_recovery.py`(신설) · `backend/services/job_runner.py` · `backend/services/convert_service.py`(핸들러 등록 메타 10줄 · 레코드 재구성 함수 · `_cleanup_job_tmp` 호출 경로 — `_do_*`·`start_*` 본문 무접촉) · `backend/services/import_run_service.py`(`interrupted` 구독 가지 · 정리 함수 1개 추가 — `expire_stale_runs` 본문 무접촉) · `backend/services/backup_service.py`(복원 끝 호출 1곳) · `backend/main.py`(lifespan) · `backend/models.py`(`Job`) · `backend/alembic/versions/…_s70_jobs.py`(신설) · `backend/schemas/llm.py`(목록 항목 가산). 그 밖 `services/**` · `routers/**` · `prompts/**` · `database.py` 변경 0.
 
 - [x] B-0 착수 실측(코드 0 · 결과를 §7에): ① 전체 테스트 기준선(`scripts/run-tests.ps1 -Full` — 1407 passed 예상 · 다르면 그 수가 기준선 · `test_applied_exam` 2건은 `claude` CLI 미탐지 시 환경 의존 실패) ② 테스트 패치 지점 재실측 — `cs._QUEUE`에 직접 넣는 곳과 그 kind · `_CURRENT_JOB_ID` 대입 11곳 · `expire_stale_runs`·lifespan을 부르는 테스트(§1 끝 문단과 다르면 멈추고 보고) ③ 테스트의 DB 격리 방식(`conftest.py` — 엔진·세션·테이블 생성 경로)과 `with TestClient(app)`로 lifespan을 타는 테스트 목록 ④ 잡 레코드 값 전수 — 11개 `start_*`가 심는 키의 타입(바이트·콜백·비직렬화 값 0 확인 · `_basis_docs`의 모양·크기) ⑤ `split_analyze` 재투입 가능성(§2 F 조건 — `import/split/` 복구 뒤 `apply_analyze_result` 적용) ⑥ 세션 의존 4 kind의 핸들러·`finalize`가 세션 저장소를 실제로 읽는 줄(§2 F "불가" 근거의 줄 번호) ⑦ 기동 스크립트(`2_StartServer.bat` 계열)가 `alembic upgrade head`를 실행하는지(안 하면 §2 G-1 폴백이 실사용 경로가 된다 — 보고) ⑧ `schemas/llm.py` `JobListItem.status`의 타입(Literal이면 가산 대상) ⑨ `job_runner.py`·`convert_service.py`·`main.py` 줄 수 ⑩ Alembic head = `f3a7c9e2b815` 단일 확인.
-- [ ] B-1(PR-B) `models.Job` + Alembic 리비전 — 마스터 §6.2 `jobs` 그대로(컬럼명·타입·NULL·FK) · 빈 DB `upgrade → downgrade → upgrade` 왕복 + FTS 트리거 3개 유지 확인.
-- [ ] B-2(PR-B) `job_store.py` — 등록·시작·종료·삭제·조회 + 직렬화(§2 E 상수) · 자체 세션.
-- [ ] B-3(PR-B) `job_runner.configure(store=…)` + 4시점 호출(§2 D 표 · 이 PR에서는 "시작 기록 실패 = 경고 로그"까지만 — 엄격화는 PR-C) · `job_recovery.install()` + `main.py` lifespan 주입. → 게이트(저장소 미주입 경로 = 기존 테스트 전건 무수정).
+- [x] B-1(PR-B) `models.Job` + Alembic 리비전 — 마스터 §6.2 `jobs` 그대로(컬럼명·타입·NULL·FK) · 빈 DB `upgrade → downgrade → upgrade` 왕복 + FTS 트리거 3개 유지 확인.
+- [x] B-2(PR-B) `job_store.py` — 등록·시작·종료·삭제·조회 + 직렬화(§2 E 상수) · 자체 세션.
+- [x] B-3(PR-B) `job_runner.configure(store=…)` + 4시점 호출(§2 D 표 · 이 PR에서는 "시작 기록 실패 = 경고 로그"까지만 — 엄격화는 PR-C) · `job_recovery.install()` + `main.py` lifespan 주입. → 게이트(저장소 미주입 경로 = 기존 테스트 전건 무수정).
 - [ ] B-4(PR-C) 시작 기록 엄격화(§2 D "시작" 행 — 재시도 1회 → `error` 확정 · 핸들러 미호출).
 - [ ] B-5(PR-C) `job_recovery.recover_on_startup()` — §2 G 1~8(+ `interrupted` 이벤트 · `_interrupted` 표지 · `job_list_status` 가지 · `error_info` 값 = §2 H) · `import_run_service` 구독 가지 + "살아 있는 잡 없는 진행 상태만 `expired`" 함수 · `main.py` 훅 교체·순서 변경.
 - [ ] B-6(PR-C) `convert_tmp/` 기동 청소(§2 L — `_cleanup_job_tmp` 경유) · `backup_service` 복원 끝 `after_restore()`(§2 K) · FB-56ⓑ(§2 M). → 게이트.
@@ -256,7 +256,7 @@ kind별 시작·상태·적용 엔드포인트의 요청·응답 모양 · 취�
 소유 파일: `backend/tests/test_job_persistence_characterization.py`(신설 — PR-A) · `backend/tests/test_job_store.py` · `test_job_recovery.py` · `test_job_lanes.py`(신설) · `backend/tests/conftest.py`(영속 픽스처·격리 상수 추가만). 기존 테스트 파일 수정 0.
 
 - [x] V-0(PR-A) 특성 테스트(§2 P 표 A 행) — **B-1 이전에** 현행 코드에서 전건 통과 → 통과 수 기록. 이 stage가 뒤집는 현행(기동 시 진행 상태 전부 `expired` · 단일 큐 순서)은 특성 테스트에 넣지 않고 B-0에서 1회 관찰해 §7에 적는다.
-- [ ] V-1(PR-B) 저장소 테스트 — 4시점 쓰기 · 조건부 UPDATE(취소 뒤 도착한 시작 기록이 `cancelled`를 되돌리지 않는다) · 직렬화(런타임 키 부재 · 재투입 불가 kind = 표시용 키만 · 상한 초과 result = NULL · 비직렬화 값 = payload NULL) · 저장소 미주입 = DB 접근 0.
+- [x] V-1(PR-B) 저장소 테스트 — 4시점 쓰기 · 조건부 UPDATE(취소 뒤 도착한 시작 기록이 `cancelled`를 되돌리지 않는다) · 직렬화(런타임 키 부재 · 재투입 불가 kind = 표시용 키만 · 상한 초과 result = NULL · 비직렬화 값 = payload NULL) · 저장소 미주입 = DB 접근 0.
 - [ ] V-2(PR-C) 불변식 테스트 — 시작 기록이 2회 실패하면 핸들러 호출 0 + 잡 `error`.
 - [ ] V-3(PR-C) **G1 테스트**(§2 O ⓘⓙⓚ).
 - [ ] V-4(PR-C) 재투입 표 테스트(§2 F — 10 kind × `queued`/`running` · `_tmp_path` 없는 파일 변환 · 7일 초과 · payload NULL) · `interrupted`가 실패 수집 구독자를 부르지 않는다 · 분할 run(조각 1 중단 + 2 재투입)의 `chunks_failed`·상태.
@@ -351,3 +351,9 @@ kind별 시작·상태·적용 엔드포인트의 요청·응답 모양 · 취�
 - **`_QUEUE` 재수출과 interactive kind**(7.1 ②): 기존 테스트가 `cs._QUEUE`에 `explain`·`regenerate`·`explain_extra`를 직접 넣는다.
 - **목록 항목 키 정확 일치 단언**: `test_job_runner_characterization.py:762` `assert set(item) == EXPECTED_ITEM_KEYS`(서비스 dict) — `lane`을 서비스 dict에 넣으면 "특성 85건 diff 0"이 깨진다.
 - **테스트의 실 DB 쓰기 위험**: lifespan을 타는 테스트가 `install()`을 거치면 실 `study.db`에 `jobs` 행을 쓸 수 있다 → `job_store`는 세션 팩토리를 호출 시점에 `database.SessionLocal`로 조회하고 `conftest.py`에 격리 가드를 둔다.
+
+**판정(2026-12-08 · 메인 세션 — 위임 범위의 구현 방식 결정 · 계약 무변)**: ⓘ 레인 분배는 `submit`에서만 한다 — 워커는 자기 큐에 든 잡을 kind와 무관하게 처리하고 `cs._QUEUE` 재수출은 bulk 큐를 가리킨다(직접 투입 테스트 = 종전처럼 한 워커에서 직렬) ⓙ `lane`은 서비스 목록 dict가 아니라 응답 스키마 `JobListItem`에서 kind로 파생한다(`job_runner.kind_lane` — 표의 정본은 등록 10줄 그대로) ⓚ `job_store`·`job_recovery.install()`은 호출 시점에 `database.SessionLocal`·`database.engine`을 조회하고, `conftest.py` autouse `_isolate_job_store`가 모든 테스트의 기본 환경을 "저장소 미주입 + 빈 임시 DB"로 만든다(실 `study.db` 쓰기 경로 0).
+
+### 7.4 PR-B — `jobs` 테이블 + write-through (B-1~3 · V-1)
+
+Alembic 리비전 `b7d2e4f6a931_s70_jobs.py`(down = `f3a7c9e2b815` · create/drop뿐) · `models.Job`(컬럼 11 · 인덱스 0 = §6.2) · `services/job_store.py`(`JobStore` — 4시점 쓰기 + 조회 · 직렬화 상수 1곳) · `services/job_recovery.py`(`install()`만) · `job_runner.configure(store=…)` + 4시점 호출(락 밖 · 실패 = 경고 로그) · `register_handler(…, lane=, requeue=)` 메타 10줄(레인 동작은 PR-D) · lifespan 주입 1곳. 테스트 `test_job_store.py` 22건 · conftest 픽스처 3(`_isolate_job_store`·`persistent_jobs`·`simulate_process_death`). 전체 **1422 → 1444 passed** · 특성 2파일 diff 0 · `invariant-scan` PASS.
