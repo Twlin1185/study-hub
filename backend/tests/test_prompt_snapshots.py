@@ -290,6 +290,21 @@ PROMPT_FILES = {
     "applied_exam.schema_accumulate": set(),
     "applied_exam.request": {"instructions", "requested_count", "basis_docs"},
     "improve_gen": set(),
+    # PR-C(줄 목록 묶음 ③④⑦⑧)
+    "regenerate": {
+        "doc_id", "doc_no", "doc_type", "title", "content", "choices", "answer", "explanation",
+        "difficulty", "tags", "reason", "source_block", "spec_block",
+    },
+    "regenerate.spec_condition": set(),
+    "explain": {
+        "doc_id", "doc_no", "doc_type", "title", "content", "choices", "answer", "source_block", "spec",
+    },
+    "explain_extra": {
+        "doc_id", "doc_no", "doc_type", "title", "content", "choices", "answer", "existing_explanation",
+    },
+    "explanation_spec.choice": set(),
+    "explanation_spec.short": set(),
+    "shared.source_read_cli": set(),
     "split_analyze": {
         "source_filename", "source_chars", "head_len", "head_sample", "tail_start", "tail_sample",
         "boundary_count", "boundaries",
