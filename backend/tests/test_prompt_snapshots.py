@@ -305,6 +305,17 @@ PROMPT_FILES = {
     "explanation_spec.choice": set(),
     "explanation_spec.short": set(),
     "shared.source_read_cli": set(),
+    # PR-D(원본 첨부 꼬리 10개 — 문구는 묶음·방식마다 달라 합치지 않는다)
+    "attach.convert.cli_path": {"file_path"},
+    "attach.convert.api_file": {"file_name"},
+    "attach.convert.codex_extract": {"file_name", "extracted"},
+    "attach.convert.embedded": {"file_name", "text"},
+    "attach.convert.embedded_api": {"file_name"},
+    "attach.answer_key.cli_path": {"file_path", "file_name"},
+    "attach.answer_key.api_file": {"file_name"},
+    "attach.answer_key.codex_extract": {"file_name", "extracted"},
+    "attach.answer_key.embedded": {"file_name", "text"},
+    "attach.answer_key.embedded_api": {"file_name"},
     "split_analyze": {
         "source_filename", "source_chars", "head_len", "head_sample", "tail_start", "tail_sample",
         "boundary_count", "boundaries",
@@ -362,3 +373,21 @@ def test_prompt_store_render_is_single_pass_and_literal(store_dir):
     (store_dir / "t.md").write_bytes('{"k": "{{a}}"} {{b}}\n'.encode("utf-8"))
     out = prompt_store.render("t", a="{{b}} \\n \\1 \\g<0>", b="값 {{a}}")
     assert out == '{"k": "{{b}} \\n \\1 \\g<0>"} 값 {{a}}'  # 끼워 넣은 값은 재치환·이스케이프 해석 없음
+
+
+# ---------------------------------------------------------------------------
+# 엔진 × 판별군 → 원본 첨부 방식 결정표(`_source_attach_mode`)
+# ---------------------------------------------------------------------------
+CODEX = llm_engine_service.ENGINE_CODEX_CLI
+_B = ("docx", "xlsx")
+_ATTACH_EXPECTED = {
+    CLI: {"text": "cli_path", "docx": "embedded", "xlsx": "embedded", "pdf": "cli_path", "image": "cli_path"},
+    CODEX: {"text": "embedded", "docx": "embedded", "xlsx": "embedded", "pdf": "codex_extract", "image": "codex_extract"},
+    API: {"text": "embedded_api", "docx": "embedded_api", "xlsx": "embedded_api", "pdf": "api_file", "image": "api_file"},
+}
+
+
+@pytest.mark.parametrize("group", ["text", "docx", "xlsx", "pdf", "image"])
+@pytest.mark.parametrize("engine", [CLI, CODEX, API])
+def test_source_attach_mode_table(engine, group):
+    assert cs._source_attach_mode(engine, group) == _ATTACH_EXPECTED[engine][group]
