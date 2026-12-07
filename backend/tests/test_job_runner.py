@@ -196,3 +196,220 @@ def test_session_store_globals_are_the_store_objects(module, items_name, lock_na
     assert any(s.items is getattr(module, items_name) and s.lock is getattr(module, lock_name) for s in stores)
     match = next(s for s in stores if s.items is getattr(module, items_name))
     assert match.stamp_key == stamp_key and match.job_key == job_key and match.ttl == ONE_HOUR
+
+
+# ===========================================================================
+# PR-E(V-3) — `_source_bytes` 제거 · `convert_tmp/` 정리 규칙 · PRAGMA
+# ===========================================================================
+import logging  # noqa: E402
+import pathlib  # noqa: E402
+import threading  # noqa: E402
+
+from sqlalchemy import create_engine, event  # noqa: E402
+from sqlalchemy.orm import sessionmaker  # noqa: E402
+
+import database  # noqa: E402
+from database import Base  # noqa: E402
+from services import convert_service as cs  # noqa: E402
+from services import import_run_service, llm_engine_service  # noqa: E402
+from test_job_runner_characterization import _Harness, _wait_until, _status  # noqa: E402
+
+
+@pytest.fixture
+def h(monkeypatch):
+    harness = _Harness(monkeypatch)
+    harness.drain()
+    harness.events.clear()
+    try:
+        yield harness
+    finally:
+        harness.close()
+
+
+def _tmp_files():
+    return sorted(p.name for p in cs.CONVERT_TMP_DIR.iterdir())
+
+
+def _mk(name: str, data: bytes = b"x"):
+    cs.CONVERT_TMP_DIR.mkdir(parents=True, exist_ok=True)
+    path = cs.CONVERT_TMP_DIR / name
+    path.write_bytes(data)
+    return path
+
+
+def _submit_with_tmp(h, kind="convert", *, behavior=None, **overrides):
+    main = _mk(f"zz_{uuid.uuid4().hex[:6]}_main.txt")
+    extra = _mk(f"zz_{uuid.uuid4().hex[:6]}_extra.txt")
+    job_id, job = h.submit(
+        kind, behavior=behavior, _tmp_path=str(main), _extra_tmp_paths=[str(extra)], **overrides
+    )
+    return job_id, job, main, extra
+
+
+@pytest.mark.parametrize("path_kind", ["done", "error", "running_cancel", "waiting_cancel"])
+def test_tmp_files_are_gone_after_every_terminal_path(h, path_kind):
+    assert _tmp_files() == []
+    if path_kind == "done":
+        job_id, job, main, extra = _submit_with_tmp(h)
+        assert _wait_until(lambda: _status(job_id) == "done")
+    elif path_kind == "error":
+        def boom(jid, j):
+            raise RuntimeError("x")
+
+        job_id, job, main, extra = _submit_with_tmp(h, behavior=boom)
+        assert _wait_until(lambda: _status(job_id) == "error")
+    elif path_kind == "running_cancel":
+        started, gate = threading.Event(), h.gate()
+        job_id, job, main, extra = _submit_with_tmp(h, behavior=h.hold(started, gate))
+        assert started.wait(5)
+        cs.cancel_job(job_id)
+        assert main.exists()  # 핸들러가 돌아오기 전에는 지우지 않는다
+        gate.set()
+    else:  # waiting_cancel — 워커가 건너뛰어 `process_job` 정리가 돌지 않는 경로 → 취소 안에서 즉시 정리
+        cs.pause_queue()
+        job_id, job, main, extra = _submit_with_tmp(h)
+        cs.cancel_job(job_id)
+        assert not main.exists() and not extra.exists()  # 재개 전에 이미 지워졌다
+        cs.resume_queue()
+    h.drain()
+    assert _tmp_files() == []
+
+
+def test_waiting_cancel_deletes_tmp_after_cancelled_event(h):
+    cs.pause_queue()
+    job_id, job, main, extra = _submit_with_tmp(h, _run_id=77)
+    seen = {}
+    original = import_run_service.hook_job_cancelled
+
+    def observing(run_id, **kwargs):
+        seen["tmp_exists_at_event"] = main.exists()
+        return original(run_id, **kwargs)
+
+    # 구독자는 모듈 전역 `hook_job_cancelled`를 호출 시점에 찾는다 — 하니스 기록기를 감싼다
+    h.mp.setattr(import_run_service, "hook_job_cancelled", observing)
+    cs.cancel_job(job_id)
+    assert seen == {"tmp_exists_at_event": True}  # 이벤트 → 삭제 순서
+    assert not main.exists()
+
+
+def test_files_outside_convert_tmp_dir_are_not_deleted(h, tmp_path):
+    outside = tmp_path / "zz_outside.txt"
+    outside.write_bytes(b"keep")
+    nested_dir = cs.CONVERT_TMP_DIR / "sub"
+    nested_dir.mkdir()
+    nested = nested_dir / "zz_nested.txt"  # 직속이 아닌 하위 경로도 지우지 않는다
+    nested.write_bytes(b"keep")
+    job_id, job = h.submit("convert", _tmp_path=str(outside), _extra_tmp_paths=[str(nested)])
+    assert _wait_until(lambda: _status(job_id) == "done")
+    h.drain()
+    assert outside.read_bytes() == b"keep" and nested.read_bytes() == b"keep"
+
+
+def test_delete_failure_warns_and_is_retried_on_next_purge(h, monkeypatch, caplog):
+    main = _mk("zz_locked_main.txt")
+    real_unlink = pathlib.Path.unlink
+    state = {"fail": True, "attempts": 0}
+
+    def flaky_unlink(self, *args, **kwargs):
+        if self.name == main.name and state["fail"]:
+            state["attempts"] += 1
+            raise PermissionError("locked")
+        return real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(pathlib.Path, "unlink", flaky_unlink)
+    with caplog.at_level(logging.WARNING, logger="services.convert_service"):
+        job_id, job = h.submit("convert", _tmp_path=str(main), _extra_tmp_paths=[])
+        assert _wait_until(lambda: _status(job_id) == "done")
+        h.drain()
+    assert state["attempts"] == 1 and main.exists()  # 잠겨 있어 못 지웠다 — 잡은 정상 완료
+    assert [r for r in caplog.records if "임시 파일 삭제 실패" in r.getMessage()]
+
+    cs._purge_expired_jobs()  # 재시도 — 아직 잠김
+    assert state["attempts"] == 2 and main.exists()
+    state["fail"] = False
+    cs._purge_expired_jobs()  # 잠금 해제 뒤 재시도 성공
+    assert not main.exists()
+    attempts = state["attempts"]
+    cs._purge_expired_jobs()
+    assert state["attempts"] == attempts  # 성공한 경로는 목록에서 빠진다
+
+
+def test_failure_collection_reads_original_bytes_from_tmp_file(h):
+    src = _mk("zz_collect_orig.pdf", b"%PDF-original-bytes")
+
+    def boom(jid, j):
+        raise RuntimeError("x")
+
+    job_id, job = h.submit(
+        "convert", _run_id=5, behavior=boom, _tmp_path=str(src), _source_filename="원본.pdf"
+    )
+    assert _wait_until(lambda: _status(job_id) == "error")
+    h.drain()
+    (collect,) = h.named("collect")
+    assert collect[3]["source_bytes"] == b"%PDF-original-bytes"  # 삭제 전에 tmp에서 읽은 바이트 = 원본
+    assert not src.exists()  # 그 뒤 삭제
+
+
+def test_failure_collection_without_tmp_file_passes_none(h):
+    def boom(jid, j):
+        raise RuntimeError("x")
+
+    job_id, job = h.submit("fetch", _run_id=5, behavior=boom, _tmp_path=None)
+    assert _wait_until(lambda: _status(job_id) == "error")
+    h.drain()
+    assert h.named("collect")[0][3]["source_bytes"] is None
+
+
+@pytest.fixture
+def mem_db():
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine, autoflush=False, autocommit=False)()
+    try:
+        yield session
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_jobs_started_by_start_functions_have_no_source_bytes_key(h, mem_db, monkeypatch):
+    monkeypatch.setattr(llm_engine_service, "is_engine_available", lambda eid: True)
+    cs.pause_queue()
+    convert_id = cs.start_convert_job(
+        db=mem_db, upload_filename="a.txt", upload_bytes=b"hello-bytes", engine="claude-cli"
+    )
+    key_id = cs.start_answer_key_job(
+        mem_db, source_filename="k.txt", source_bytes=b"key-bytes", engine="claude-cli", key_id="ak_x"
+    )
+    h.job_ids.extend([convert_id, key_id])
+    with cs._JOBS_LOCK:
+        convert_job, key_job = cs._JOBS[convert_id], cs._JOBS[key_id]
+    assert "_source_bytes" not in convert_job and "_source_bytes" not in key_job
+    assert "_source_bytes" not in cs._new_job_base("convert", resolved_engine="x", requested_engine="x", model=None)
+    from pathlib import Path
+
+    assert Path(convert_job["_tmp_path"]).read_bytes() == b"hello-bytes"  # 정본 = tmp 파일
+    assert Path(key_job["_tmp_path"]).read_bytes() == b"key-bytes"
+    assert cs._read_job_source(convert_job) == b"hello-bytes"
+    assert cs._read_job_source({"_tmp_path": None}) is None
+    # 대기 중 취소 → 즉시 정리까지 start_* 경유로 확인
+    cs.cancel_job(convert_id)
+    cs.cancel_job(key_id)
+    assert _tmp_files() == []
+
+
+def test_engine_connection_pragmas(tmp_path):
+    """`database.py`의 connect 리스너 — 임시 파일 DB에 붙여 조회(실제 study.db 무접촉)."""
+    assert event.contains(database.engine, "connect", database._set_sqlite_pragma)
+    engine = create_engine(
+        f"sqlite:///{(tmp_path / 'probe.db').as_posix()}", connect_args={"check_same_thread": False}
+    )
+    event.listen(engine, "connect", database._set_sqlite_pragma)
+    try:
+        with engine.connect() as conn:
+            assert conn.exec_driver_sql("PRAGMA busy_timeout").scalar() == 5000
+            assert conn.exec_driver_sql("PRAGMA synchronous").scalar() == 1  # NORMAL
+            assert conn.exec_driver_sql("PRAGMA journal_mode").scalar() == "wal"
+            assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
+    finally:
+        engine.dispose()

@@ -346,7 +346,7 @@ def test_enqueue_recut_matches_original_substring_exactly(db, restore_queue_paus
         )
         job_id = out["jobs"][0]["job_id"]
         with cs._JOBS_LOCK:
-            uploaded_bytes = cs._JOBS[job_id]["_source_bytes"]
+            uploaded_bytes = open(cs._JOBS[job_id]["_tmp_path"], "rb").read()  # 잡 원본 바이트의 정본 = `_tmp_path` 파일(큐 일시정지 중이라 아직 있다)
         expected = original_text[chunk["start"] : chunk["end"]].encode("utf-8")
         assert uploaded_bytes == expected
         _drop_jobs(job_id)

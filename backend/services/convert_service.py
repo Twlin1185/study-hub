@@ -1176,15 +1176,31 @@ def list_jobs_overview() -> dict:
 # ---------------------------------------------------------------------------
 # job_runner 배선 — 실패 분류 주입 · 핸들러 등록(늦은 결합) · 훅 콜백(PR-B 임시)
 # ---------------------------------------------------------------------------
-def _cleanup_job_tmp(job: Optional[dict]) -> None:
-    """잡 종료 시 임시 파일 정리(이동 전 `_process_job`의 `finally` 본문 그대로) — `CONVERT_TMP_DIR`이 이
-    모듈에 있어 PR-E의 직속 경로 확인·재시도도 여기서 맡는다."""
-    tmp_path = job.get("_tmp_path") if job else None
-    if tmp_path:
-        Path(tmp_path).unlink(missing_ok=True)
-    # S16(F42 §4.18 ③): cp949 CLI 재인코딩 tmp 등 부가 파생물 정리.
-    for extra in (job.get("_extra_tmp_paths") or []) if job else []:
-        Path(extra).unlink(missing_ok=True)
+def _cleanup_job_tmp(paths: List[str]) -> List[str]:
+    """`job_runner.configure(cleanup=…)`로 주입되는 임시 파일 삭제 — **이 모듈의 유일한 삭제 지점**.
+    `CONVERT_TMP_DIR` 직속 파일만 지운다(그 밖 경로는 건드리지 않는다 — 불변 규칙 4). `CONVERT_TMP_DIR`은 호출
+    시점에 읽는다(테스트 격리). 삭제 실패(`OSError` — Windows에서 종료 직후 잠긴 파일 등)는 경고 로그를 남기고
+    실패한 경로를 돌려준다(`job_runner`가 재시도 목록에 넣어 `purge_expired` 때 다시 시도한다)."""
+    failed: List[str] = []
+    base = CONVERT_TMP_DIR.resolve()
+    for p in paths:
+        try:
+            target = Path(p)
+            if target.resolve().parent != base:
+                continue
+            target.unlink(missing_ok=True)
+        except OSError:
+            _LOGGER.warning("임시 파일 삭제 실패(다음 정리 때 재시도): %s", p, exc_info=True)
+            failed.append(p)
+    return failed
+
+
+def _read_job_source(job: dict) -> Optional[bytes]:
+    """잡 원본 바이트의 정본 = `_tmp_path` 파일. `_tmp_path`가 없으면(구조화 fetch 등) None."""
+    tmp_path = job.get("_tmp_path")
+    if not tmp_path:
+        return None
+    return Path(tmp_path).read_bytes()
 
 
 # 실패 분류·임시 파일 정리 주입. 잡 이벤트 구독자(반입 건 훅·실패 수집)는 각 서비스 모듈이 import 시 등록한다.
@@ -1329,7 +1345,6 @@ def _do_convert(job_id: str, job: dict) -> dict:
         with _JOBS_LOCK:
             job["_tmp_path"] = str(tmp_path)
             job["_source_filename"] = filename
-            job["_source_bytes"] = data
             job["_input_size"] = len(data)
 
     _set_phase(job_id, "preparing")
@@ -1340,9 +1355,7 @@ def _do_convert(job_id: str, job: dict) -> dict:
     if tmp_path is None:
         raise ValidationAppError("변환할 원본 파일이 없습니다")
 
-    source_bytes = job.get("_source_bytes")
-    if source_bytes is None:
-        source_bytes = tmp_path.read_bytes()
+    source_bytes = _read_job_source(job)
     source_filename = job.get("_source_filename") or tmp_path.name
 
     # S16(F42): 반입 파일 판별(§4.18 ①②③) — 미지원·판별 불가·상한 초과는 여기서 예외로
@@ -1405,7 +1418,7 @@ def _do_convert(job_id: str, job: dict) -> dict:
             db,
             json_bytes=json_bytes,
             source_filename=None if skip_source_save else job.get("_source_filename"),
-            source_bytes=None if skip_source_save else job.get("_source_bytes"),
+            source_bytes=None if skip_source_save else _read_job_source(job),
             # S13(F40-①): LLM 비용을 치른 산출 JSON을 import/auto/에 보존해
             # TTL 만료·서버 재시작 뒤에도 복구할 수 있게 한다(설계 §4.3).
             preserve=True,
@@ -1659,7 +1672,6 @@ def _do_fetch(job_id: str, job: dict) -> dict:
             job["_notes"] = list(getattr(fetched, "extra_notes", []) or []) + list(detected.notes)
             job["_tmp_path"] = str(tmp_path)
             job["_source_filename"] = fetched.filename
-            job["_source_bytes"] = fetched.data
             # S16 검토 8: 추출 텍스트가 있으면(text/docx/xlsx) 그 길이를, 없으면(pdf/image —
             # qnet 실사용 경로) 원본 바이트 길이를 ETA 표본 기준으로 쓴다.
             job["_input_size"] = _detection_input_size(detected, len(fetched.data))
@@ -1720,7 +1732,7 @@ def _do_fetch(job_id: str, job: dict) -> dict:
             db,
             json_bytes=json_bytes,
             source_filename=job.get("_source_filename"),
-            source_bytes=job.get("_source_bytes"),
+            source_bytes=_read_job_source(job),
             # S13(F40-①): LLM 비용을 치른 산출 JSON을 import/auto/에 보존해
             # TTL 만료·서버 재시작 뒤에도 복구할 수 있게 한다(설계 §4.3).
             preserve=True,
@@ -1825,7 +1837,6 @@ def _new_job_base(kind: str, *, resolved_engine: str, requested_engine: str, mod
         "_tmp_path": None,
         "_url": None,
         "_source_filename": None,
-        "_source_bytes": None,
         "_engine": resolved_engine,
         "_engine_requested": requested_engine,
         "_fallback_used": False,
@@ -1899,7 +1910,6 @@ def start_convert_job(
         {
             "_timeout": timeout_seconds,
             "_source_filename": upload_filename,
-            "_source_bytes": upload_bytes,
             "_tmp_path": str(tmp_path),
             "_input_size": len(upload_bytes),
             "_category_path": category_path,
@@ -2318,7 +2328,7 @@ def _do_answer_key_job(job_id: str, job: dict) -> dict:
     tmp_path = Path(job["_tmp_path"]) if job.get("_tmp_path") else None
     if tmp_path is None:
         raise ValidationAppError("가공할 답지 원본이 없습니다")
-    source_bytes = job.get("_source_bytes") or tmp_path.read_bytes()
+    source_bytes = _read_job_source(job)
     source_filename = job.get("_source_filename") or tmp_path.name
 
     # 업로드 단계(답지 반입 §1)의 판별과 같은 함수·같은 바이트 — 결정론적으로 같은 결과다.
@@ -2379,7 +2389,6 @@ def start_answer_key_job(
         {
             "_timeout": timeout_seconds,
             "_source_filename": source_filename,
-            "_source_bytes": source_bytes,
             "_tmp_path": str(tmp_path),
             "_input_size": len(source_bytes),
             "_key_id": key_id,

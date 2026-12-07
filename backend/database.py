@@ -26,6 +26,8 @@ def _set_sqlite_pragma(dbapi_connection, connection_record) -> None:  # noqa: AN
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA journal_mode=WAL")
     cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.execute("PRAGMA busy_timeout=5000")  # 값 무변의 명시화(sqlite3 기본 timeout 5.0초)
+    cursor.execute("PRAGMA synchronous=NORMAL")  # WAL — 커밋마다 fsync 생략(앱 크래시엔 유실 0, OS 크래시·전원 차단 때만 마지막 몇 커밋)
     cursor.close()
 
 
