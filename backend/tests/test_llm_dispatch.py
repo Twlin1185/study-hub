@@ -592,3 +592,196 @@ def test_cp949_recoded_tmp_created_only_at_fallback_to_cli(name, src, rig, tmp_p
     assert job["_extra_tmp_paths"] == [recoded]
     assert str(Path(recoded).resolve()) in rig.calls[1]["prompt"]
     assert MARKER not in rig.calls[1]["prompt"]
+
+
+# ---------------------------------------------------------------------------
+# stage-69 PR-A (FB-55 ⓐ) — **판별군(pdf · image · docx · xlsx)별 잡 수준 스모크** (추가만 — 위 기존 함수 무수정).
+#
+# 위 케이스들은 `.txt`(text 군)만 만들어 `_build_prompt` 분기 중 pdf·image·docx·xlsx 가지를 잡 수준에서 거치지
+# 않았다. 여기서는 `_do_convert` · `_do_answer_key_job` · `_regression_run_case` × 4군 × 엔진 3종에서
+#   (1) 첨부 방식별로 빌더가 받는 것 — CLI/codex 추출 = `tmp_path` 파일(바이트 = 원본) · 임베드 = 추출 텍스트 ·
+#       API = base64 블록,
+#   (2) `_do_convert`가 `create_preview`에 넘기는 `source_bytes`(= 원본 바이트)·`source_text`
+# 를 고정한다. 단계 4(원본 바이트의 `_source_bytes` 키 → `_tmp_path` 파일 이전) 전후로 같은 단언이 통과해야 하므로
+# 잡에는 `_source_bytes`와 `_tmp_path` 실제 파일(`CONVERT_TMP_DIR` 직속)을 **같은 바이트로** 둘 다 준비한다.
+# 표본은 `test_doc_format_detect`의 docx·xlsx 생성기 재사용 — 새 바이너리 표본 0.
+# ---------------------------------------------------------------------------
+import base64  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+from services import import_service  # noqa: E402
+from test_doc_format_detect import _make_docx_bytes, _make_xlsx_bytes  # noqa: E402
+
+SMOKE_GROUPS = ["pdf", "image", "docx", "xlsx"]
+SMOKE_MARK = {"docx": "DOCX_마커_본문", "xlsx": "XLSX_마커_셀"}
+
+
+def _smoke_sample(group: str):
+    """(파일명, 원본 바이트) — pdf·image는 매직 바이트만, docx·xlsx는 실제 생성기."""
+    if group == "pdf":
+        return "smoke.pdf", b"%PDF-1.4 smoke pdf body"
+    if group == "image":
+        return "smoke.png", b"\x89PNG\r\n\x1a\n" + b"smoke-image-body"
+    if group == "docx":
+        return "smoke.docx", _make_docx_bytes(paragraphs=[SMOKE_MARK["docx"], "둘째 문단"])
+    return "smoke.xlsx", _make_xlsx_bytes({"시트1": [[SMOKE_MARK["xlsx"], "값"]]})
+
+
+def _smoke_tmp_file(tag: str, filename: str, data: bytes) -> Path:
+    """`convert_service.CONVERT_TMP_DIR`(conftest 격리값) **직속** 파일 — 원본 바이트의 `_tmp_path` 표현."""
+    directory = convert_service.CONVERT_TMP_DIR
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"smoke_{tag}_{filename}"
+    path.write_bytes(data)
+    return path
+
+
+@pytest.fixture
+def smoke(rig, monkeypatch):
+    """rig 위에 — codex 추출 호출 기록 · 파싱 통과 · `create_preview` 가로채기."""
+    state = SimpleNamespace(codex_calls=[], previews=[], real_parse=False)
+    rig_parse = convert_service._parse_json_payload  # rig의 센티넬 파서(`rig.real_parse`면 실제 파서로 위임)
+
+    def parse_stub(text):
+        if state.real_parse:
+            return rig_parse(text)
+        return {"documents": [], "items": []}
+
+    def fake_text_for_prompt(path, group=None):
+        # 호출 시점의 파일 내용을 함께 기록한다(추출기에 원본 바이트가 그대로 가는지)
+        state.codex_calls.append((Path(path), group, Path(path).read_bytes()))
+        return "EXTRACTED_TEXT"
+
+    def fake_create_preview(db, **kwargs):
+        state.previews.append(kwargs)
+        return SimpleNamespace(preview_id="pv_smoke")
+
+    monkeypatch.setattr(codex_adapter, "build_text_for_prompt", fake_text_for_prompt)
+    monkeypatch.setattr(convert_service, "_parse_json_payload", parse_stub)
+    monkeypatch.setattr(import_service, "create_preview", fake_create_preview)
+    return state
+
+
+def _check_smoke_attach(engine, group, call, attach_path, data, codex_calls):
+    """엔진 × 판별군 → 첨부 방식의 관찰 결과를 단언한다.
+    `attach_path` = 그 잡이 원본으로 쓰는 파일(convert·답지 = `_tmp_path` · 회귀 = 케이스 tmp, B군은 None 허용)."""
+    prompt, blocks = call["prompt"], call["file_blocks"]
+    is_b = group in ("docx", "xlsx")
+    if engine == CLI:
+        assert blocks is None and codex_calls == []
+        if is_b:  # 추출 텍스트 임베드 — 파일 경로는 프롬프트에 없다
+            assert SMOKE_MARK[group] in prompt
+            if attach_path is not None:
+                assert str(attach_path.resolve()) not in prompt
+        else:  # 파일 경로 전달
+            assert str(attach_path.resolve()) in prompt and attach_path.read_bytes() == data
+    elif engine == CODEX:
+        assert blocks is None
+        if is_b:
+            assert SMOKE_MARK[group] in prompt and codex_calls == []
+        else:  # pypdf 등 추출 위임 — 추출기가 받는 파일 = 원본 바이트 · 판별군 전달
+            assert len(codex_calls) == 1
+            cpath, cgroup, cbytes = codex_calls[0]
+            assert cgroup == group and cbytes == data
+            if attach_path is not None:
+                assert cpath.resolve() == attach_path.resolve()
+            assert "EXTRACTED_TEXT" in prompt
+    else:
+        assert codex_calls == []
+        if is_b:  # API도 B군은 텍스트 블록 임베드
+            assert len(blocks) == 1 and blocks[0]["type"] == "text" and SMOKE_MARK[group] in blocks[0]["text"]
+            assert SMOKE_MARK[group] not in prompt
+        else:
+            kind, media = ("document", "application/pdf") if group == "pdf" else ("image", "image/png")
+            assert blocks == [
+                {"type": kind, "source": {"type": "base64", "media_type": media,
+                                          "data": base64.b64encode(data).decode("ascii")}}
+            ]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("group", SMOKE_GROUPS)
+def test_smoke_convert_builder_inputs_and_create_preview_source_bytes(group, engine, rig, smoke):
+    filename, data = _smoke_sample(group)
+    src = _smoke_tmp_file(f"cvt_{engine}", filename, data)
+    job = _base_job(engine, None, _tmp_path=str(src), _source_filename=filename)
+    job["_source_bytes"] = data  # 단계 4 전후 공통 — 정본 바이트는 `_tmp_path` 파일과 같다
+
+    result = convert_service._do_convert(JOB_ID, job)
+
+    assert result == {"result_preview_id": "pv_smoke"}
+    assert rig.engines_called() == [engine]
+    assert rig.phases == ["preparing", "llm_running", "parsing", "preview_building"]
+    _check_smoke_attach(engine, group, rig.calls[0], src, data, smoke.codex_calls)
+    assert job["_extra_tmp_paths"] == []  # utf-8 텍스트가 아니면 재인코딩 tmp 없음
+    (kwargs,) = smoke.previews
+    assert kwargs["source_bytes"] == data  # 판별·저장에 쓰이는 원본 = tmp 파일과 같은 바이트
+    assert kwargs["source_filename"] == filename
+    assert kwargs["preserve"] is True and kwargs["gate"] is True and kwargs["strict"] is True
+    if group in ("docx", "xlsx"):
+        assert SMOKE_MARK[group] in kwargs["source_text"]  # 잡당 계산한 추출 텍스트를 그대로 넘긴다
+    else:
+        assert kwargs["source_text"] is None  # pdf·image는 create_preview가 자체 추출
+
+
+@pytest.mark.parametrize("group", SMOKE_GROUPS)
+def test_smoke_convert_skip_source_save_passes_no_source_to_create_preview(group, rig, smoke):
+    """분할 조각 전용 `_skip_source_save` — 원본 바이트·파일명을 넘기지 않는다(새 원본 저장 금지)."""
+    filename, data = _smoke_sample(group)
+    src = _smoke_tmp_file("cvt_skip", filename, data)
+    job = _base_job(CLI, None, _tmp_path=str(src), _source_filename=filename, _skip_source_save=True)
+    job["_source_bytes"] = data
+
+    convert_service._do_convert(JOB_ID, job)
+
+    (kwargs,) = smoke.previews
+    assert kwargs["source_bytes"] is None and kwargs["source_filename"] is None
+    assert (kwargs["source_text"] is not None) == (group in ("docx", "xlsx"))
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("group", SMOKE_GROUPS)
+def test_smoke_answer_key_builder_inputs(group, engine, rig, smoke):
+    filename, data = _smoke_sample(group)
+    src = _smoke_tmp_file(f"ak_{engine}", filename, data)
+    job = _base_job(engine, None, _tmp_path=str(src), _source_filename=filename)
+    job["_source_bytes"] = data
+
+    result = convert_service._do_answer_key_job(JOB_ID, job)
+
+    assert result == {"items": []}
+    assert rig.engines_called() == [engine]
+    assert rig.phases == ["preparing", "llm_running", "parsing"]
+    _check_smoke_attach(engine, group, rig.calls[0], src, data, smoke.codex_calls)
+    assert smoke.previews == []  # 답지 가공은 미리보기를 만들지 않는다
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("group", SMOKE_GROUPS)
+def test_smoke_regression_case_builder_inputs(group, engine, rig, smoke, monkeypatch):
+    filename, data = _smoke_sample(group)
+    monkeypatch.setattr(preview_store, "read_source_bytes", lambda hash12: data)
+    rig.real_parse = True  # `_parse_json_payload` 센티넬 대신 실제 파서 — "not json"이면 단발 종료
+    smoke.real_parse = True
+    rig.script[engine] = ["not json at all"]
+    record = {
+        "case_id": "fc_smoke01", "kind": "invalid_output",
+        "source": {"hash12": "b" * 12, "filename": filename},
+    }
+    job = {"_engine": engine, "_timeout": TIMEOUT, "_model": None, "_extra_tmp_paths": []}
+
+    outcome, _detail = convert_service._regression_run_case(JOB_ID, job, record)
+
+    assert outcome == "still_failing"
+    assert rig.engines_called() == [engine]
+    is_b = group in ("docx", "xlsx")
+    attach_path = None
+    if is_b:  # 임베드 — 케이스 tmp 없음
+        assert job["_extra_tmp_paths"] == []
+    else:  # pdf·image — 파일 경로 전달(CLI)·추출(codex)·API 블록 모두 케이스 tmp를 쓴다
+        assert len(job["_extra_tmp_paths"]) == 1
+        attach_path = Path(job["_extra_tmp_paths"][0])
+        assert attach_path.read_bytes() == data  # 케이스 tmp = sources 원본 바이트 그대로
+        assert attach_path.parent.resolve() == convert_service.CONVERT_TMP_DIR.resolve()
+    _check_smoke_attach(engine, group, rig.calls[0], attach_path, data, smoke.codex_calls)
+    assert smoke.previews == []
