@@ -39,6 +39,7 @@ API 응답(`GET /api/llm/jobs` 항목·정렬 · 각 kind 상태 엔드포인트
 ### B. 테스트 패치 지점 보존(V-R4) — 어댑터·재수출 규칙
 
 - `convert_service`에 **같은 이름**을 남긴다. 상태 객체(`_JOBS`·`_JOBS_LOCK`·`_QUEUE`·`_QUEUE_RESUME_EVENT`·`_ETA_SAMPLES`)는 **같은 객체 재수출**, 함수는 **얇은 어댑터**(호출 시점에 `convert_service` 모듈 전역을 찾는 늦은 결합). 다시 대입되는 스칼라(`_CURRENT_JOB_ID`·`_QUEUE_PAUSED`·`_WORKER_STARTED`)는 재수출하지 않는다(값 복사가 돼 어긋난다) — 정본은 `job_runner`이고 `convert_service`에서 읽는 코드는 `job_runner` 접근자를 쓴다. B-0 ②에서 테스트가 이 셋을 직접 읽거나 쓰는 곳이 나오면 멈추고 보고.
+- **보완(2026-12-07 · B-0 ② 실측 반영)**: `test_job_center.py`가 `cs._CURRENT_JOB_ID = …`를 **직접 대입 11곳**(`:65` 정리 픽스처 + `:150·173·226·269·294·379·579·663·719·759`) — 위 "멈추고 보고" 조건 해당. 판정 = 테스트 무수정 · `convert_service` 모듈에 **속성 위임**(모듈 클래스를 `types.ModuleType` 하위 클래스로 바꿔 `_CURRENT_JOB_ID`의 읽기·쓰기를 `job_runner` 정본으로 넘긴다 — 현행 의미 "대입 = 실행 중 잡 지정" 그대로 · `job_runner` 시그니처 무오염). `_QUEUE_PAUSED`·`_WORKER_STARTED`는 테스트 접근 0이라 위임하지 않는다. V3-07에서 제거할 임시 이음매(`V-R4` 주석). 같은 실측에서 나온 **열거 밖 이름**(`_process_job`·`_terminate_process_tree`·`_job_ref`·`_job_list_item`·`_run_hook_snapshot`·`_progress_snapshot`·`JOB_TTL`·`_JobCancelled`)은 이 절 첫 항 규칙 그대로 어댑터·재수출로 남긴다(`_run_hook_snapshot`은 PR-C 뒤에도 같은 키를 돌려주는 어댑터).
 - **이름 재대입 4곳**(`test_integrity_guards.py` — `cs._JOBS`를 새 dict로 바꾼 뒤 `cs._purge_expired_jobs()`·`cs.has_active_jobs()`·`backup_service` 복원 가드를 부른다)을 살리기 위해: `job_runner.purge_expired(jobs=None)`·`job_runner.has_active_jobs(jobs=None)`은 레지스트리를 인자로 받을 수 있고, `convert_service._purge_expired_jobs()`·`has_active_jobs()` 어댑터가 **자기 모듈 전역 `_JOBS`를 넘긴다**. `backup_service.py:113·122`는 이 stage에서 `convert_service.has_active_jobs()` 호출을 유지한다. 이 `jobs` 인자와 어댑터는 **V3-07에서 제거할 임시 이음매** — 코드 주석에 `V-R4` 표기.
 - 핸들러 등록은 늦은 결합: `register_handler("convert", lambda job_id, job: _do_convert(job_id, job))` 꼴(테스트가 `cs._do_convert`·`cs._do_explain_job`을 바꿔 끼운다). `start_*` 함수는 `convert_service._ensure_worker`(어댑터)를 거쳐 워커를 깨운다(`test_explanation_extra.py:64`가 무력화한다) · 핸들러는 `convert_service._set_phase`(어댑터)를 부른다.
 - **기존 테스트 함수 수정 = 아래 1줄만 허용**(전수 열거 — 이 밖의 수정·삭제·skip 0): `test_split_import.py:349` `uploaded_bytes = cs._JOBS[job_id]["_source_bytes"]` → 같은 잡의 `_tmp_path` 파일 바이트를 읽는 식으로 정정(PR-E). 근거: 이 줄은 동작이 아니라 **제거 대상인 private 키의 표현**을 읽는다 — 검증하려는 사실("투입된 조각 바이트 = 원문의 그 구간")은 정정 뒤에도 같은 단언으로 지켜진다. `test_llm_dispatch.py:192·200`의 `job["_source_bytes"] = …`는 죽은 키가 될 뿐이라 **건드리지 않는다**(V3-07 일괄 정리).
@@ -147,7 +148,7 @@ FB-55 ⓒ 세칙: 기존 단언(`test_prompt_snapshots.py:333`)은 고치지 않
 
 소유 파일: `backend/services/job_runner.py`(신설) · `backend/services/ttl_store.py`(신설) · `backend/services/convert_service.py` · `backend/services/import_run_service.py`(`_has_active_job` + 구독자 등록) · `backend/services/improve_service.py`(구독자 등록 + 저장소 2곳) · `backend/services/answer_key_service.py`·`applied_exam_service.py`·`split_service.py`(저장소 선언·purge만) · `backend/database.py`(PRAGMA 2줄). 그 밖 `backend/services/**` · `routers/**` · `models` · `schemas` · `alembic/**` · `main.py` · `prompts/**` 변경 0.
 
-- [ ] B-0 착수 실측(코드 0 · 결과를 §7에): ① 전체 테스트 기준선(`scripts/run-tests.ps1 -Full` — 1226 passed 예상 · 다르면 그 수가 기준선 · `test_applied_exam`의 2건은 `claude` CLI 미탐지 시 실패하는 환경 의존 — 회귀로 세지 않는다) ② 테스트 패치 지점 전수 — `backend/tests`에서 §1 ① 행의 이름을 `cs.`/`convert_service.` 접두로 쓰는 곳 · `setattr(…, "_…")` · `hook_job_`·`collect_job_failure` 패치 · `_CURRENT_JOB_ID`·`_QUEUE_PAUSED`·`_WORKER_STARTED` 직접 접근 · `_source_bytes`(§1 끝 문단과 대조 — 다르면 멈추고 보고) ③ §1 표의 줄 번호·시그니처 재확인 ④ `improve_service`·`applied_exam_service`의 모듈 수준 import 사슬에 `convert_service`가 없는지(§2 E 가설) ⑤ 엔진 연결에서 `PRAGMA busy_timeout`·`PRAGMA synchronous` 현재값(5000 · 2 예상) ⑥ 대기 중 취소 잡의 `convert_tmp/` 잔류 1회 재현(격리 디렉터리 — 일시정지 → 투입 → 취소 → 재개 → 파일 유무) ⑦ `_progress_snapshot`·`_job_ref`·`_terminate_process_tree`·`_register_job_proc`가 `convert_service`의 다른 심볼에 기대는지(기대면 §2 C 목록 조정 전 보고) ⑧ FB-55ⓓ 주석의 현재 줄 ⑨ 설계 3분할에서 `_JOBS|convert_tmp|워커|_source_bytes` Grep — 계약 서술 여부 ⑩ `convert_service.py`·`import_run_service.py` 줄 수.
+- [x] B-0 착수 실측(코드 0 · 결과를 §7에): ① 전체 테스트 기준선(`scripts/run-tests.ps1 -Full` — 1226 passed 예상 · 다르면 그 수가 기준선 · `test_applied_exam`의 2건은 `claude` CLI 미탐지 시 실패하는 환경 의존 — 회귀로 세지 않는다) ② 테스트 패치 지점 전수 — `backend/tests`에서 §1 ① 행의 이름을 `cs.`/`convert_service.` 접두로 쓰는 곳 · `setattr(…, "_…")` · `hook_job_`·`collect_job_failure` 패치 · `_CURRENT_JOB_ID`·`_QUEUE_PAUSED`·`_WORKER_STARTED` 직접 접근 · `_source_bytes`(§1 끝 문단과 대조 — 다르면 멈추고 보고) ③ §1 표의 줄 번호·시그니처 재확인 ④ `improve_service`·`applied_exam_service`의 모듈 수준 import 사슬에 `convert_service`가 없는지(§2 E 가설) ⑤ 엔진 연결에서 `PRAGMA busy_timeout`·`PRAGMA synchronous` 현재값(5000 · 2 예상) ⑥ 대기 중 취소 잡의 `convert_tmp/` 잔류 1회 재현(격리 디렉터리 — 일시정지 → 투입 → 취소 → 재개 → 파일 유무) ⑦ `_progress_snapshot`·`_job_ref`·`_terminate_process_tree`·`_register_job_proc`가 `convert_service`의 다른 심볼에 기대는지(기대면 §2 C 목록 조정 전 보고) ⑧ FB-55ⓓ 주석의 현재 줄 ⑨ 설계 3분할에서 `_JOBS|convert_tmp|워커|_source_bytes` Grep — 계약 서술 여부 ⑩ `convert_service.py`·`import_run_service.py` 줄 수.
 - [ ] B-1(PR-B) `job_runner.py` 신설 — §2 C "옮기는 것"을 본문 그대로 이동 · `register_handler`·`submit`·`get`·`is_active`·`configure` 추가. `job_runner.py`의 import가 표준 라이브러리 + `exceptions`뿐인지 확인.
 - [ ] B-2(PR-B) `convert_service` — 재수출·어댑터(§2 B) · 10 kind 늦은 결합 등록 · 실패 분류 함수 분리·주입 · `start_*` 10곳의 등록+투입을 `submit` 경유로(어댑터 `_ensure_worker` 호출 유지). → 게이트.
 - [ ] B-3(PR-C) 이벤트 — `job_runner.on_event` + 4종 발화(조건·순서 §2 D) · `import_run_service`·`improve_service` 구독자 · `convert_service`의 `hook_job_*` 4호출과 `:1344` 수집 호출 삭제.
@@ -164,8 +165,8 @@ FB-55 ⓒ 세칙: 기존 단언(`test_prompt_snapshots.py:333`)은 고치지 않
 
 소유 파일: `backend/tests/test_job_runner_characterization.py`(신설) · `backend/tests/test_job_runner.py`(신설 — 새 동작) · `backend/tests/test_llm_dispatch.py`(**추가만**) · `backend/tests/test_prompt_snapshots.py`(ⓑ 1줄 삭제 · ⓒ 단언 1줄 추가) · `backend/tests/test_split_import.py`(`:349` 1줄 — PR-E) · `backend/tests/conftest.py`(격리 autouse에 새 모듈 상수가 필요할 때만 추가). 그 밖 기존 테스트 함수의 수정·삭제·skip 표시 0.
 
-- [ ] V-0(PR-A) 특성 테스트(§2 J ⓘ~ⓡ) — **B-1 이전에** 현행 코드에서 전건 통과 → 통과 수 N1 기록 · 덮지 못한 항목과 기존 테스트로 갈음한 항목을 §7에. 테스트가 워커 스레드·전역 상태를 남기지 않는지(끝에 잡 제거 · 일시정지 해제) 확인.
-- [ ] V-1(PR-A) FB-55ⓐ 스모크(N2) + ⓑⓒ — 현행 코드에서 통과 · ⓒ는 CRLF로 바꾼 사본에 끝 빈 줄을 넣어 **실패가 관찰되는지** 변이 확인 뒤 원복(`git status`로 잔존 0).
+- [x] V-0(PR-A) 특성 테스트(§2 J ⓘ~ⓡ) — **B-1 이전에** 현행 코드에서 전건 통과 → 통과 수 N1 기록 · 덮지 못한 항목과 기존 테스트로 갈음한 항목을 §7에. 테스트가 워커 스레드·전역 상태를 남기지 않는지(끝에 잡 제거 · 일시정지 해제) 확인.
+- [x] V-1(PR-A) FB-55ⓐ 스모크(N2) + ⓑⓒ — 현행 코드에서 통과 · ⓒ는 CRLF로 바꾼 사본에 끝 빈 줄을 넣어 **실패가 관찰되는지** 변이 확인 뒤 원복(`git status`로 잔존 0).
 - [ ] V-2(PR-D) 새 동작 테스트 — 연결 잡 진행 중 항목은 TTL이 지나도 남는다 · 잡 종료 + TTL 뒤 만료 · 연결 잡 없는 항목은 생성 기준(5곳 각각 또는 `TtlStore` 단위 + 적용 확인).
 - [ ] V-3(PR-E) 새 동작 테스트 — 완료·실패·실행 중 취소·**대기 중 취소** 4경로 뒤 격리 `convert_tmp` 파일 0 · `CONVERT_TMP_DIR` 밖 경로는 지우지 않는다 · 실패 수집이 tmp에서 읽은 바이트 = 원본 · 잡 레코드에 `_source_bytes` 키 없음 · 엔진 연결의 `PRAGMA busy_timeout` = 5000·`synchronous` = 1.
 - [ ] V-4(PR-F) 새 동작 테스트 — 핸들러가 `BaseException` 계열을 던져 워커가 죽은 뒤: 다음 투입(또는 목록 조회)에서 재기동 · 죽을 때 처리 중이던 잡 = `error` + `failed` 이벤트 1회 · 대기 잡은 등록순 실행 · 구독자가 예외를 던져도 다음 잡 처리.
@@ -224,3 +225,22 @@ FB-55 ⓒ 세칙: 기존 단언(`test_prompt_snapshots.py:333`)은 고치지 않
 8. 다음 = backlog V3-P2의 V3-06(잡 영속화 — 핵심 · DDL · G1 · 착수 전 결정 = 멱등성 V-R2) 편성(`/stage-plan`).
 
 ## 7. 완료 기록
+
+### B-0 착수 실측 (2026-12-07)
+
+- ① 기준선 = **1226 passed · 실패 0**(`test_applied_exam` 환경 의존 2건도 통과).
+- ② 패치 지점: §1 끝 문단과 일치(`_JOBS` 재대입 4 · `_source_bytes` 읽기 1 · 함수 패치 목록) + **어긋남 2건** — ⓘ `cs._CURRENT_JOB_ID` 직접 대입 11곳(`test_job_center.py`) → §2 B 보완 항(속성 위임) ⓙ 열거 밖 이름 8개 직접 사용(`_process_job` `test_job_center.py:278·302` · `_terminate_process_tree` `:809` · `_job_ref` `test_explanation_extra.py:172` · `_job_list_item` `test_import_runs.py:371·752·776·777` · `_run_hook_snapshot` `:425` 등) → 어댑터·재수출. `hook_job_*`·`collect_job_failure`를 패치하는 기존 테스트 0 · `_QUEUE_PAUSED`·`_WORKER_STARTED` 접근 0.
+- ③ §1 표 줄 번호·시그니처 전부 일치(`_source_bytes` 10곳 · 지연 import 12 · 역방향 11).
+- ④ `improve_service`·`applied_exam_service`의 모듈 수준 import 사슬에 `convert_service` 없음(새 인터프리터 실측) — §2 E 가설 확인.
+- ⑤ 엔진 연결 PRAGMA: `busy_timeout=5000` · `synchronous=2` · `journal_mode=wal` · `foreign_keys=1`(예상과 일치).
+- ⑥ 대기 중 취소 잡의 tmp: 일시정지 → 투입 → 취소 → 재개 뒤 파일 **잔류** 재현(상태 `cancelled` · 대조군 `done` 잡은 삭제).
+- ⑦ 심볼 의존: `_purge_expired_jobs` → `JOB_TTL` · `_progress_snapshot` → `_estimate_eta_ms`(함께 이동 · `get_*` 9곳이 호출 → 어댑터) · `_terminate_process_tree` → `os`·`subprocess`·로거 · `_register_job_proc` → `_JOBS`·락뿐 · `_job_ref` 순수 매핑 · `_process_job` → 예외 클래스들·`_fallback_error_info`(§2 C 주입으로 해소).
+- ⑧ FB-55ⓓ 주석 = `convert_service.py:1775~1776`(`cli_path` 분기 안 · 실제 임베드 분기는 `:1785~1786`).
+- ⑨ 설계 Grep: 계약 서술 없음 · 포인터만(`.api.md:1067` "`convert_service._JOBS`·TTL"·"잡 kind 8종" · `:1144` · `:1148` 백엔드 파일 포인터 = `convert_service.py`) — 추출 뒤 포인터 드리프트 후보(무수정 · 완료 시 `/backlog`).
+- ⑩ 줄 수: `convert_service.py` 3797 · `import_run_service.py` 1194.
+
+### PR-A (운영 코드 0줄)
+
+- **N1 = 85**(`test_job_runner_characterization.py` — 실제 워커 스레드 · 3회 연속 통과) · **N2 = 40**(FB-55ⓐ — `_do_convert`·`_do_answer_key_job`·`_regression_run_case` × 4군 × 3엔진 = 36 + `_skip_source_save` × 4군 · 덮지 못한 조합 0) · 전체 **1351 passed** · `invariant-scan` PASS.
+- §2 J ⓘ~ⓡ 전 항목을 덮음. 기존 테스트와 겹치는 항목(대기·실행 중 취소 · 경합 · 지우기 · 일시정지 · 목록 파생·정렬 = `test_job_center.py`의 `test_cancel_*`·`test_race_cancel_wins_*`·`test_dismiss_*`·`test_pause_*`·`test_list_jobs_*`)은 그쪽이 `_CURRENT_JOB_ID` 직접 대입 방식이라 **실제 워커 경유**로 보완해 넣었다. 의도적 제외 = 대기 중 취소 tmp 잔류 · 연결 잡 진행 중 만료 · 훅 예외의 워커 사망 · `_source_bytes` 키 존재.
+- FB-55ⓑ `_B` 삭제 · ⓒ 단언 추가 + **변이 확인**: `prompts/answer_key.md`를 CRLF + 끝 빈 줄로 바꾸자 새 단언에서 실패(기존 `:333` 단언은 통과) → 원복(SHA256 동일 · `prompts/**` diff 0).

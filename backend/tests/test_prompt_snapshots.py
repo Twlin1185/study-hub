@@ -331,6 +331,8 @@ def test_prompt_file_format(name, tmp_path, monkeypatch):
     raw = path.read_bytes()
     assert not raw.startswith(b"\xef\xbb\xbf"), "UTF-8 BOM 금지"
     assert raw.endswith(b"\n") and not raw.endswith(b"\n\n"), "개행 정확히 1개로 끝나야 한다"
+    norm = raw.replace(b"\r\n", b"\n")  # FB-55 ⓒ — CRLF 작업본(`\r\n\r\n`)에서도 같은 검사가 유효해야 한다
+    assert norm.endswith(b"\n") and not norm.endswith(b"\n\n"), "개행 정확히 1개로 끝나야 한다(CRLF 정규화 후)"
     text = raw.decode("utf-8")
     assert set(_PLACEHOLDER.findall(text)) == PROMPT_FILES[name]
     # CRLF 사본(임시 디렉터리)에서도 `load`가 같은 문자열을 돌려준다
@@ -379,7 +381,6 @@ def test_prompt_store_render_is_single_pass_and_literal(store_dir):
 # 엔진 × 판별군 → 원본 첨부 방식 결정표(`_source_attach_mode`)
 # ---------------------------------------------------------------------------
 CODEX = llm_engine_service.ENGINE_CODEX_CLI
-_B = ("docx", "xlsx")
 _ATTACH_EXPECTED = {
     CLI: {"text": "cli_path", "docx": "embedded", "xlsx": "embedded", "pdf": "cli_path", "image": "cli_path"},
     CODEX: {"text": "embedded", "docx": "embedded", "xlsx": "embedded", "pdf": "codex_extract", "image": "codex_extract"},
