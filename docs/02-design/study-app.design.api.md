@@ -1064,7 +1064,7 @@ backend/services/fetchers/
 > **[S58](구현·검토 2026-11-10 · 실측 확정 · stage-58 §2 F)**: 잡 TTL(1h — 값 무변) 삭제 대상 = **종료 잡(`done`·`error`·`cancelled`)만**, 기준 시각 = 종료 시각(없으면 생성 시각). 대기·실행 중 잡은 TTL로 사라지지 않는다. 응답 계약 무변 · DDL 0.
 
 > 근거: 계획서 §14 F48(단일 출처 — 배경(2026-08-03 사용자 요청 4건)·ⓐⓑⓒⓓ·순서 관계). 구현 중 이 계약과 어긋나는 필요(특히 DDL·잡 영속화)가 발견되면 임의 확정 없이 착수 중단 후 보고한다(stage-22 DoD).
-> 원칙 재확인: **잡 큐의 정본은 §4.10·§4.11** — 인메모리 잡 레코드(`convert_service._JOBS`·TTL)·convert 잡 큐 **동시 1개**는 불변이고, 이 절은 그 위에 **조회·제어 계층**을 얹는다(잡 실행·진행 계약(§4.11 `progress`·`error_info`) 무변경). 전 잡 kind 8종(convert(파일·URL)·fetch·regenerate·answer_key·explain·applied_exam·improve_proposal·improve_regression)이 **같은 잡 큐·레코드를 공유**하므로 목록 1개가 전 kind를 덮는다(현행 실측). 서버 완성 문장·원문 노출 금지(§4.11) · 에러 규약 §3 · **이 절의 신규 엔드포인트는 전부 LLM 호출 0·DB 쓰기 0**(인메모리 조회·플래그 — 비용 0).
+> 원칙 재확인: **잡 큐의 정본은 §4.10·§4.11** — 인메모리 잡 레코드(`job_runner.JOBS`·TTL — **[S70] 포인터 정정(2026-12-08 · FB-56ⓒ)**: S22 작성 시점 표기는 `convert_service._JOBS` · stage-69에서 `services/job_runner.py`로 추출 · `convert_service._JOBS`는 같은 객체의 재수출)·convert 잡 큐 **동시 1개**(← `[S70]` 편성: 레인 2개 × 레인당 1 — §4.37)는 불변이고, 이 절은 그 위에 **조회·제어 계층**을 얹는다(잡 실행·진행 계약(§4.11 `progress`·`error_info`) 무변경). 전 잡 kind 8종(convert(파일·URL)·fetch·regenerate·answer_key·explain·applied_exam·improve_proposal·improve_regression — **[S70] 정정(FB-56ⓒ)**: S22 시점 수 · **현행 코드 실측 10종** = + `split_analyze`(§4.25) · `explain_extra`(§4.35) · 등록 = `convert_service.py`의 `job_runner.register_handler` 10건)이 **같은 잡 큐·레코드를 공유**하므로 목록 1개가 전 kind를 덮는다(현행 실측). 서버 완성 문장·원문 노출 금지(§4.11) · 에러 규약 §3 · **이 절의 신규 엔드포인트는 전부 LLM 호출 0·DB 쓰기 0**(인메모리 조회·플래그 — 비용 0).
 
 > **[S54] 추기(편성 2026-09-27 · Design v1.69 — 후보안 · 사용자 확정 대기)**: 캡처 정제 잡 kind **`capture_refine`**(§4.33)이 같은 큐·레코드에 합류한다(kind 9 → **10**종 · 순수 추가). `ref = { capture_id }` · `label` = 서버 완성("캡처 정제 — 사진 09-27 14:03") · ⓒ 요청 단위 `model?` 적용 지점 8 → **9곳**(`POST /api/capture/{id}/refine`) · 취소·일시정지·목록 계약 무변 · 프론트 `jobRoutes.ts` → `/capture/{capture_id}`. 정본 = `stage-54-capture-slice-1.plan.md` §2 G.
 
@@ -1073,6 +1073,8 @@ backend/services/fetchers/
 > **[S57] 추기(편성 2026-11-09 · Design v1.74 → 구현 실측 확정 2026-11-09 · Design v1.75 — 계약 그대로 구현 · 편차 0 · API 실측 = 큐 일시정지 상태에서 `POST /api/convert`로 만든 `queued` 잡 항목의 `run_label` = run `label`(지시서 V-2 ⓒ의 비지원 포맷 실패 경로 대신 순서 변경 실측 — LLM 도달 0 보장 · 계약 무관) · 검토 미확인 의심 1 = `start_with_run`에서 잡 라벨이 None이면 `run_label`도 null(아래 "run 라벨 = 잡 라벨" 문언 그대로 · 프론트 폴백 존재 · 실경로 미확인) · FB-36 · 지시서 `stage-57-import-minor-bundle.plan.md` §2 F·G 정본)**: 잡 목록 항목에 **`run_label?: string | null` 순수 가산** — 그 잡이 속한 **반입 건(run)의 라벨**(시작 시점 스냅숏 · 서버 완성 문구 · 파일명·URL·회차 수준 — 정답·해설·LLM 산출 원문 0). 잡 `label`(잡별 문구 — 분할 조각은 조각별)과 **별개 필드**이고 `label`·`ref`·`run_id` 계약은 무변. 심는 방법 = 잡 레코드 `_run_label`을 **run과 잡이 만나는 4지점**에서 인메모리로 설정(`start_with_run`(파일·URL·사이트 — run 라벨 = 잡 라벨) · `note_split_enqueued`(분할 조각 잡 전부) · `note_job_assigned`(답지) · `split/{id}/analyze` 잡 시작 직후) → `_job_list_item`은 값을 그대로 옮긴다(**목록 조회 DB 0 유지** — ① 불변 · 심는 쪽은 요청 흐름에서 run 라벨 읽기 1회 · 쓰기 0 · best-effort). 비반입 kind·레거시 잡·심기 전 찰나 = `null`(프론트 폴백 = 그룹 첫 잡의 `label`). 용도 = 작업 센터 **run 그룹 헤더**(§5.14 S57 — 같은 `run_id` 잡 2개 이상을 한 묶음으로 · [모두 취소]·[목록에서 지우기]는 **기존 `cancel`·`DELETE` 엔드포인트의 클라이언트 순차 호출** — 서버 일괄 API 0). **DDL 0 · 신규 엔드포인트 0 · 잡 kind 0.** 구현 앵커: `services/convert_service.py` `_new_job_base`·`_job_list_item`·`set_job_run_label`(신설) · `services/import_run_service.py` `plant_run_label`(신설) · `routers/split.py` `start_analyze` · `schemas/llm.py` `JobListItem`.
 
 > **[S59] 추기(편성 2026-12-04 · Design v1.77 → 구현 실측 확정 2026-12-04 · Design v1.78 — 계약 그대로 · `_job_ref`·`jobRoutes.ts` 실측 · kind는 스키마상 plain `str`이라 `schemas/llm.py` 무변 · FB-41 · 지시서 `stage-59-extra-explanation.plan.md` §2 I 정본)**: 추가 해설 잡 kind **`explain_extra`**(§4.35)가 같은 큐·레코드에 합류한다(순수 추가 — 코드 실측 kind 9종 → 10종 · `[S54]`의 `capture_refine`은 미구현 후보라 별개 집계). `ref = { document_id }`(`regenerate`·`explain`과 같은 행) · `label` = 서버 완성("『DOC-0001 제목』 추가 해설") · ⓒ 요청 단위 `model?` 적용 지점 +1(`POST /api/documents/{id}/explanation-extra` — 공통 헬퍼 `_resolve_engine_and_model` 그대로) · ⓓ 복원 화면 = `/docs/:id`(공용 해설 블록 — screens §5.3 `[S59]` · 다른 해설 표면에서도 같은 훅으로 복원) · 취소·일시정지·TTL·목록 계약 무변 · **목록 항목에 산출 원문 0 유지**(추가 해설 본문은 §4.35 상태 조회·문서 응답으로만).
+
+> **[S70] 추기(편성 2026-12-08 · Design v1.89 — 착수 전 · V3-06 잡 영속화 · 정본 = §4.37 + 지시서 `stage-70-v3-job-persistence.plan.md` §2)**: 이 절이 전제한 **"저장 지점 = 인메모리뿐 · 재시작 시 목록 전체 소실 · 동시 1개"가 바뀐다**(① · ③ · 말미 "잡 이력 영속화는 하지 않는다"의 개정 — 아래 문단들은 S22 확정 당시 원문으로 두고 이 추기가 우선한다). ⓘ 잡 메타가 **`jobs` 테이블**(마스터 §6.2)에 기록되고, 재시작 뒤 대기 잡은 재투입 · 실행 중이던 잡은 `interrupted`로 닫힌다 ⓙ 목록 항목 `status`에 **`'interrupted'` 값 1종 가산**(목록 전용 · 종료 묶음에 정렬 · `error_info` 채움) · 항목 **`lane: 'bulk'|'interactive'` 가산** ⓚ 큐 = **레인 2개 × 레인당 동시 1**(`queue.concurrency` 값 1 유지 — 의미 = 레인당) · 일시정지 = 두 레인 공통 · 취소·지우기의 상태 코드·문구 무변(`interrupted` 잡의 취소 = 409 · 지우기 = 가능) ⓛ 목록 노출 창 = **종전 TTL 1시간 그대로**(조회는 여전히 메모리 파생 — 폴링의 DB 접근 0 · 취소·지우기·등록은 DB 쓰기 1회가 붙는다) ⓜ 일시정지 플래그는 여전히 재시작 시 해제 ⓝ ⓑ "재시작 버튼을 두지 않는다"는 `interrupted`에도 그대로 적용. **신규 엔드포인트 0 · 잡 kind 0.**
 
 **착수 전 결정 ①~⑥ 확정 (2026-08-03)**
 
@@ -1145,7 +1147,7 @@ backend/services/fetchers/
 
 **구현 앵커 (2026-08-03 — 파일 수준. 행 번호는 구현 시 실측)**
 
-- 백엔드: `backend/services/convert_service.py`(잡 레코드·큐·워커가 수렴된 파일 — 목록 파생·취소 전이·paused 플래그·label 합성이 여기 얹힌다. `_JOBS` 구조는 구현 실측) · `backend/services/llm_engine_service.py`(`assert_engine_selectable` 확장 — model 규칙 (a)(b)) · `backend/routers/llm.py`(신규 4 엔드포인트) · 각 시작 라우터 8곳(`model?` 파라미터 통과만 — 개별 검증 금지).
+- 백엔드: `backend/services/convert_service.py`(잡 레코드·큐·워커가 수렴된 파일 — 목록 파생·취소 전이·paused 플래그·label 합성이 여기 얹힌다. `_JOBS` 구조는 구현 실측 — **[S70] 포인터 정정(2026-12-08 · FB-56ⓒ)**: stage-69 이후 잡 레지스트리·큐·워커·취소·지우기·일시정지·목록 파생 = **`backend/services/job_runner.py`** · `convert_service.py`에는 잡 레코드 모양(`_new_job_base`)·label 합성·kind별 핸들러와 같은 이름의 재수출·어댑터가 남는다(제거 = V3-07) · 영속 = `job_store.py`·복구 = `job_recovery.py`(§4.37 — stage-70 신설 예정)) · `backend/services/llm_engine_service.py`(`assert_engine_selectable` 확장 — model 규칙 (a)(b)) · `backend/routers/llm.py`(신규 4 엔드포인트) · 각 시작 라우터 8곳(`model?` 파라미터 통과만 — 개별 검증 금지).
 - 프론트: 신설 `components/JobCenterPanel.tsx`(이름 구현 재량 — 전역 패널·배지 버튼) · 공용 복원 훅 1개(`api/` 훅 — 이름 구현 재량) + 적용 화면 6곳(ⓓ 표) · `components/EngineSelect.tsx`(모델 소목록 select 확장 — 사용처 7곳 자동 반영) · `api/types.ts`(잡 목록 타입·`'cancelled'` 상태 값).
 
 
@@ -1976,5 +1978,45 @@ backend/services/fetchers/
 **구현 실측(2026-12-06 — 신설 파일)**: `alembic/versions/f3a7c9e2b815_s63_exam_ref.py`(down_revision `e8b3c5d1f402` · 빈 DB 왕복 성공 · 각 단계 FTS 트리거 3개 존재) · `services/doc_identity.py` · `services/title_cleanup_service.py` · `schemas/title_cleanup.py` · 프론트 `components/settings/TitleCleanupSection.tsx` · `utils/examRef.ts` · 테스트 `test_doc_identity.py`·`test_import_dedupe.py`·`test_title_cleanup.py`. 위 "구현 앵커"의 행 번호는 편성 시점 값(구현 뒤 밀렸다).
 
 **말미 확인**: **DDL 1(컬럼 1 + 인덱스 1 · §6.2 등재 · Alembic 1 · R51) · 신규 엔드포인트 3 · 기존 스키마 순수 가산 7 · 반입 JSON 선택 필드 3 · settings 키 1 · 관계 값 1(DDL 0) · 잡 kind 0 · LLM 호출 경로 0 · 신규 의존 0 · 파일 조작 0 · 문서 본문 변경 0 · 물리 삭제 0.**
+
+### 4.37 잡 영속화 — `jobs` 테이블·기동 복구·2레인·보존 (S70 — V3-06 · M44 · 게이트 G1. **편성 2026-12-08 · Design v1.89 · 착수 전** · 사용자 확정 대기 2(비차단 — `interrupted` 화면 표현 U1 · 재시작 뒤 자동 실행 U2 · 권고안이 기본값) · 그 밖 = 위임 확정(이견 시 변경) · 지시서 `stage-70-v3-job-persistence.plan.md` §2 정본 · 리스크 R52)
+
+> 원칙: **잡 실행·진행 계약(§4.10·§4.11)과 kind별 시작·상태·적용 엔드포인트의 요청·응답 모양은 무변** — 이 절은 §4.24의 조회·제어 계층 아래에 "잡 메타의 영속"을 깐다. 응답은 종전대로 **메모리 레코드에서 파생**하고(폴링 DB 0), DB는 재시작을 넘기는 근거로만 쓴다. `payload_json`·`result_json`(프롬프트·LLM 산출 포함 가능)은 **어떤 응답에도 그대로 싣지 않는다**(불변 규칙 1 · §4.24 "목록 항목에 산출 원문 0"). 신규 엔드포인트 0 · 에러 규약 §3.
+
+**① 저장 — `[S70]`**: 테이블 `jobs`(DDL 정본 = 마스터 §6.2 · Alembic 1). 쓰기 4시점 — 등록(`queued` + payload · 큐 투입 전) · 시작(`queued → running` · **핸들러 호출 전 커밋 확인**) · 종료(`done|error|cancelled` + result/error) · 지우기(행 삭제). 전부 조건부 UPDATE(종료된 행은 되돌리지 않는다) · 잡 락 밖 · 단문 트랜잭션. 진행 정보(`progress`)·ETA 표본·일시정지 플래그는 영속하지 않는다.
+
+**② 상태 — `[S70]`**: DB 상태 6종 `queued|running|done|error|cancelled|interrupted`. **`interrupted` = 서버 재시작(또는 백업 복원)으로 중단된 잡**(종료 상태 · 재실행 없음). 응답 노출:
+
+| 응답 | 표현 | 계약 영향 |
+|---|---|---|
+| `GET /api/llm/jobs` 항목 | `status: 'interrupted'` + `error_info` 채움 + 정렬 = 종료 묶음(최신순) | **값 1종 가산**(목록 전용 — `queued`와 같은 성격) |
+| 같은 항목 | `lane: 'bulk' \| 'interactive'` | **필드 1개 가산** |
+| kind별 상태 조회(§4.10 등 전 kind) | `status: 'error'` + `error_info.kind: 'interrupted'` | `status` 값 집합 무변 · **§4.11 `error_info.kind` 값 1종 가산**(`message`·`action` = 서버 완성 문장 — 권고 기본값 "서버가 다시 시작되어 작업이 중단됐습니다." / "같은 화면에서 다시 시작하세요." · U1) |
+| 취소 · 지우기 | `interrupted` = 종료 상태 → 취소 409(기존 문구) · 지우기 가능 | 무변 |
+
+세션 의존 kind(`answer_key`·`applied_exam`·`improve_proposal`·`improve_regression`)의 재시작 뒤 항목은 `ref`의 id 값이 `null`이다(가리킬 세션이 없다 — 이동 링크 미노출).
+
+**③ 기동 복구 — `[S70]`**(lifespan 1회 · best-effort): `running` 행 → **전부 `interrupted`**(어떤 kind도 재실행하지 않는다 — LLM 중복 호출 방지) · `queued` 행 → **재투입**(같은 `job_id` · 레인별 등록순) 또는 `interrupted`:
+
+| kind | `queued` 재투입 |
+|---|---|
+| `convert`(파일 — 임시 원본 파일이 있을 때만) · `convert`(URL) · `fetch` · `split_analyze` · `regenerate` · `explain` · `explain_extra` | 가능 |
+| `answer_key` · `applied_exam` · `improve_proposal` · `improve_regression` | 불가(인메모리 세션 소실 → `interrupted`) |
+
+불변식 = **DB에 `queued`로 남은 잡은 LLM 호출이 시작된 적이 없다**(①의 "시작" 커밋 확인). 등록 7일이 지난 `queued` 행은 재투입하지 않는다. 종료 행 중 종료 1시간 안인 것은 목록에 다시 오른다(재생성·풀이 초안의 [적용]이 재시작을 넘긴다). `jobs` 테이블이 없는 DB(마이그레이션 전)에서는 영속을 끄고 종전 동작으로 폴백한다.
+
+**④ 반입 건(§4.34 ③ 기동 정리)과의 연결 — `[S70]`**: "진행 상태 run 전부 `expired`"(R48 ②)를 **"살아 있는(`queued`) 잡이 없는 진행 상태 run만 `expired`"**로 바꾼다 — 재투입된 잡의 run은 닫히지 않는다. 분할 run의 중단된 조각 = 조각 실패 누적 + 타임라인 `job_failed`(`detail.error_kind:'interrupted'`). run 상태값·이벤트 type 추가 0 · `import_run_events` DDL 무변. 중단은 실패 사례 수집(§4.22 ①) 대상이 아니다.
+
+**⑤ 2레인 — `[S70]`**: bulk(`convert`·`fetch`·`split_analyze`·`improve_regression`) / interactive(`regenerate`·`explain`·`explain_extra`·`answer_key`·`applied_exam`·`improve_proposal`). 레인당 동시 1(전체 최대 2). 목록 정렬 = 실행 중(최대 2 · 시작순) → 대기(전 레인 통산 등록순) → 종료(최신순). 일시정지 = 두 레인 공통 · ETA = kind별 그대로.
+
+**⑥ 보존 — `[S70]`**: 목록 노출 창 = 종전 1시간(§4.24 ①). DB 행 = 종료 후 **7일** 뒤 삭제(기동 시 + 24시간에 1회 이하) · [목록에서 지우기] = 즉시 삭제. **자동 삭제 대상은 `jobs` 행뿐** — 문서·반입 건·`sources/`·미리보기 보존분 무접촉(불변 규칙 3·4 무관).
+
+**⑦ 백업·복원(§4.10 백업) — `[S70]`**: 백업은 `jobs`를 **포함**한다(`VACUUM INTO` — 코드 0). 복원 직후 복원본의 `queued`·`running` 행은 **전부 `interrupted`**(재투입 0) · 진행 상태 run은 `expired` · 복원 응답 계약 무변.
+
+**⑧ 임시 파일 — `[S70]`**: 기동 시 `convert_tmp/` 직속의 미참조 파일(재투입 잡의 원본이 아닌 것)을 지운다 — 삭제 지점은 기존 1곳(`convert_service._cleanup_job_tmp`) · `sources/` 무접촉(불변 규칙 4).
+
+구현 앵커(편성 시점): `services/job_runner.py`(`submit`·`worker_loop`·`process_job`·`cancel`·`dismiss`·`list_overview`·`register_handler`) · `services/job_store.py`·`services/job_recovery.py`(신설) · `services/convert_service.py`(핸들러 등록 메타·레코드 재구성) · `services/import_run_service.py`(`_on_job_event`·정리) · `services/backup_service.py`(`restore_backup` 끝) · `main.py` lifespan · `schemas/llm.py` `JobListItem`.
+
+**말미 확인**: **DDL 1(테이블 1 · 인덱스 0 · §6.2 등재 · Alembic 1 · R52) · 신규 엔드포인트 0 · 기존 응답 순수 가산 3(목록 `status` 값 1 · 목록 `lane` 필드 1 · `error_info.kind` 값 1) · 잡 kind 0 · settings 키 0 · 신규 의존 0 · 파일 삭제 = `convert_tmp/` 직속 한정(기존 삭제 지점 재사용) · 자동 삭제 = `jobs` 행 한정 · 응답에 프롬프트·산출 원문 0.**
 
 
