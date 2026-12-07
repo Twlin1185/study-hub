@@ -440,4 +440,4 @@ class Job(Base):
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, nullable=False)
     started_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
     finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
-    updated_at: Mapped[dt.datetime] = mapped_column(DateTime, nullable=False, onupdate=dt.datetime.now)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime, nullable=False)  # 앱이 넣는다(job_store의 모든 INSERT·UPDATE가 명시)

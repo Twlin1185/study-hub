@@ -728,3 +728,67 @@ def test_interrupted_job_cannot_be_cancelled_but_can_be_dismissed(paused):
     dismiss = http.delete(f"/api/llm/jobs/{jid}")
     assert dismiss.status_code == 200
     assert paused.row(jid) is None  # 지우기 = 행 삭제
+
+
+# ===========================================================================
+# 검토 중요 1 — 복원 뒤 큐 잔재로 `interrupted` 잡이 실행되지 않는다
+# ===========================================================================
+def test_restore_never_runs_interrupted_jobs_left_in_the_lane_queues(jr):
+    cs.pause_queue()  # 대기 잡 X·Y (워커는 하나를 집은 채 보류 · 나머지는 큐에 남는다)
+    x = _jid("zz_explain")
+    y = _jid("zz_explain")
+    for jid in (x, y):
+        job_runner.submit(jid, _record("explain", document_id=1), wake=cs._ensure_worker)
+    cs.cancel_job(x)
+    cs.cancel_job(y)  # 메모리·DB `cancelled` · id는 큐에 남는다
+    with jr.factory() as db:  # 복원본 = 백업 시점의 DB: 두 잡이 `queued`
+        for jid in (x, y):
+            row = db.get(models.Job, jid)
+            row.status, row.finished_at, row.error_json = "queued", None, None
+        db.commit()
+
+    summary = job_recovery.after_restore()
+
+    assert summary["interrupted"] == 2
+    assert job_runner.QUEUE.empty() and job_runner.IQUEUE.empty()  # (ⓑ) 두 레인 큐의 잔재 제거
+    job_runner.IQUEUE.put(x)  # (ⓐ) 그래도 남은 잔재가 있었다면 — 종료 상태 레코드는 워커가 건너뛴다
+    cs.resume_queue()
+    time.sleep(0.3)
+    assert jr.fake.calls == []  # 재개 뒤에도 핸들러 호출 0
+    for jid in (x, y):
+        with cs._JOBS_LOCK:
+            rec = cs._JOBS[jid]
+        assert rec["status"] == "error" and rec["_interrupted"] is True  # 메모리 `interrupted` 유지
+        assert jr.row(jid)["status"] == "interrupted"  # DB도 유지
+
+
+# ===========================================================================
+# 검토 경미 1 — 등록 INSERT 전에 도착한 취소가 DB `queued` 행으로 남지 않는다
+# ===========================================================================
+def test_cancel_arriving_before_the_insert_still_ends_as_cancelled_in_the_db(jr, monkeypatch):
+    real = jr.store.record_submitted
+    in_insert, proceed = threading.Event(), threading.Event()
+
+    def slow_insert(job_id, job):
+        in_insert.set()
+        assert proceed.wait(10)
+        return real(job_id, job)
+
+    monkeypatch.setattr(jr.store, "record_submitted", slow_insert)
+    jid = _jid("zz_explain")
+    t = threading.Thread(
+        target=lambda: job_runner.submit(jid, _record("explain", document_id=1), wake=lambda: None), daemon=True
+    )
+    t.start()
+    assert in_insert.wait(5)
+    cs.cancel_job(jid)  # 레지스트리엔 있고 행은 아직 없다 → 종료 기록 0행
+    proceed.set()
+    t.join(5)
+    assert not t.is_alive()
+    row = jr.row(jid)
+    assert row["status"] == "cancelled" and row["finished_at"] is not None  # INSERT 뒤 종료 기록 재시도
+    # 사망 모사 + 기동 복구 — 재투입·실행 0
+    jr.die()
+    summary = job_recovery.recover_on_startup()
+    assert jid not in summary["requeued"] and jr.fake.calls == []
+    assert jr.row(jid)["status"] == "cancelled"

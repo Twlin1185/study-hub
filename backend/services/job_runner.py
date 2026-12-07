@@ -8,7 +8,7 @@
   훅 호출과 파일·프로세스 IO는 락 밖.
 - kind 분기는 `register_handler(kind, fn)`로 등록된 핸들러 조회로 대체됐다(`_job_ref`의 kind→참조 표는 순수 매핑).
 - 실패 분류(`classify_failure`)와 임시 파일 정리(`cleanup`)는 `configure(...)`로 주입된다.
-- 잡 이벤트(`started`·`done`·`failed`·`cancelled`)는 `on_event(fn)` 구독자가 `fn(event, snap)`로 받는다(PR-C).
+- 잡 이벤트(`started`·`done`·`failed`·`cancelled`·`interrupted`)는 `on_event(fn)` 구독자가 `fn(event, snap)`로 받는다(PR-C).
 """
 from __future__ import annotations
 
@@ -233,8 +233,8 @@ def _record_started(job_id: str, dequeued_at: dt.datetime) -> bool:
     return False
 
 
-# kind 메타(레인·재투입 가능 여부) — `register_handler(..., lane=, requeue=)`가 채운다. 레인 동작(큐·워커 분리)은 아직 없다
-# (PR-D) — 지금은 메타만 보관한다. 미지정 = bulk · 재투입 안 함(안전 쪽).
+# kind 메타(레인·재투입 가능 여부) — `register_handler(..., lane=, requeue=)`가 채운다. 레인별 큐·워커 분배는 `submit`·
+# `requeue_existing`이 이 메타(`kind_lane`)로 한다. 미지정 = bulk · 재투입 안 함(안전 쪽).
 LANES = ("bulk", "interactive")
 _KIND_META: Dict[str, Dict[str, Any]] = {}
 
@@ -295,6 +295,17 @@ def submit(job_id: str, job: dict, *, wake: Optional[Callable[[], None]] = None)
         snapshot = dict(job) if _STORE is not None else None
     if snapshot is not None:
         _store_call("record_submitted", job_id, snapshot)  # 등록 뒤 · 큐 투입 전(동기 · 락 밖)
+        # 등록~INSERT 사이에 취소가 도착했다면 그 종료 기록은 행이 없어 0행이었다 — INSERT 뒤 메모리 상태를 다시 읽어
+        # 이미 종료 상태면 종료 기록을 한 번 더 남긴다(값은 락 아래에서 스냅숏 · DB 호출은 락 밖).
+        with JOBS_LOCK:
+            cur = JOBS.get(job_id)
+            closed = None
+            if cur is not None and cur.get("status") in TERMINAL_JOB_STATES:
+                closed = (cur["status"], cur.get("_finished_at"), cur.get("result"), cur.get("error"), cur.get("_error_info"))
+        if closed is not None:
+            _store_call(
+                "record_finished", job_id, closed[0], closed[1], result=closed[2], error=closed[3], error_info=closed[4]
+            )
     (wake or ensure_worker)()
     _lane_queue(kind_lane(job.get("kind"))).put(job_id)  # 레인 분배는 여기서만
 
@@ -332,9 +343,16 @@ def emit_interrupted(job_id: str) -> None:
 
 
 def reset_registry() -> None:
-    """레지스트리를 비운다(백업 복원 직후 — 같은 dict 객체를 유지한다)."""
+    """레지스트리와 두 레인 큐의 잔재를 비운다(백업 복원 직후 — 같은 dict·큐 객체를 유지한다)."""
     with JOBS_LOCK:
         JOBS.clear()
+    for lane in LANES:
+        q = _lane_queue(lane)
+        while True:
+            try:
+                q.get_nowait()
+            except queue.Empty:
+                break
 
 
 def active_tmp_paths() -> List[str]:
@@ -651,7 +669,8 @@ def worker_loop(lane: str = "bulk") -> None:
         QUEUE_RESUME_EVENT.wait()
         with JOBS_LOCK:
             job = JOBS.get(job_id)
-            if job is None or job.get("status") == "cancelled":
+            if job is None or job.get("status") in TERMINAL_JOB_STATES:
+                # (종료 상태 전체 — 복원 뒤 큐 잔재가 `interrupted`·종료 잡을 실행하지 않게. 대기 잡의 내부 literal은 'running'.)
                 # TTL 만료로 이미 지워졌거나, 대기 중(큐 제거 대상) 취소가 먼저 확정된 잡 —
                 # 조용히 건너뛴다(§4.24 ②: queued → cancelled = 큐 제거, LLM 0).
                 continue
@@ -915,8 +934,8 @@ def dismiss(job_id: str) -> dict:
 
     **종료(done·error·cancelled) 잡만** 지울 수 있다 — running/queued을 지우면 진행 중인
     작업의 진행률·결과 연결(`ref`)을 잃어버리게 되므로 409. 미존재·TTL 만료는 404.
-    잡은 애초에 인메모리뿐이라(§4.24 ① — 서버 재시작 시 소실) 이 삭제도 영속화하지
-    않는다(이 단계 "하지 않는 것" — 잡 삭제의 서버 영속화)."""
+    메모리 레지스트리에서 지운 뒤 `jobs` 행도 즉시 삭제한다(stage-70 — `_store_call("record_dismissed")`, 락 밖 ·
+    실패 = 경고 로그)."""
     purge_expired()
     with JOBS_LOCK:
         job = JOBS.get(job_id)
