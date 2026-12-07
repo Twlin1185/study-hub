@@ -10,14 +10,15 @@ import type { LlmJobItem, LlmJobKind, LlmJobRef } from '../api/types'
 const JOB_KIND_ROUTES: Partial<Record<LlmJobKind, (ref: LlmJobRef) => string | null>> = {
   convert: () => '/import',
   fetch: () => '/import',
-  answer_key: () => '/import?mode=answer_key',
+  // S70(§4.37) — 세션 의존 4종은 서버 재시작 뒤 ref id가 null이다 → 이동처 없음(링크 미렌더).
+  answer_key: (ref) => (ref.key_id != null ? '/import?mode=answer_key' : null),
   regenerate: (ref) => (ref.document_id != null ? `/docs/${ref.document_id}` : null),
   explain: (ref) => (ref.document_id != null ? `/docs/${ref.document_id}` : null),
   // S59(§4.35 ③) — 추가 해설 잡은 해설 표면 어디서든 시작되지만 이동처는 문서 상세 1곳.
   explain_extra: (ref) => (ref.document_id != null ? `/docs/${ref.document_id}` : null),
-  applied_exam: () => '/exam?mode=applied',
-  improve_proposal: () => '/suggestions?tab=improve',
-  improve_regression: () => '/suggestions?tab=improve',
+  applied_exam: (ref) => (ref.gen_id != null ? '/exam?mode=applied' : null),
+  improve_proposal: (ref) => (ref.gen_id != null ? '/suggestions?tab=improve' : null),
+  improve_regression: (ref) => (ref.reg_id != null ? '/suggestions?tab=improve' : null),
   // S23(§4.25, F49) — split_id가 있으면 딥링크로 곧장 붙이고(위저드가 GET으로 상태를 이어
   // 받는다), 없어도 answer_key와 같은 kind-only 복원 관례로 화면은 연다(위저드 내부
   // useJobRecovery가 kind만으로 매칭해 splitId를 스스로 찾는다).

@@ -30,12 +30,19 @@ function statusLabel(status: LlmJobItem['status'], queuePosition: number | null)
       return '실패'
     case 'cancelled':
       return '취소됨'
+    case 'interrupted':
+      return '중단됨'
     default:
       return status
   }
 }
 
-// 취소됨 = 중립 토큰(오류 색 아님, §5.14).
+// 종료 상태(지우기 가능) — S70: interrupted 포함.
+function isTerminal(status: LlmJobItem['status']): boolean {
+  return status === 'done' || status === 'error' || status === 'cancelled' || status === 'interrupted'
+}
+
+// 중단됨 = 경고 토큰(오류 색도 취소의 중립색도 아님). 취소됨 = 중립 토큰(오류 색 아님, §5.14).
 function statusBadgeClass(status: LlmJobItem['status']): string {
   switch (status) {
     case 'running':
@@ -48,6 +55,8 @@ function statusBadgeClass(status: LlmJobItem['status']): string {
       return 'bg-wrong text-on-accent'
     case 'cancelled':
       return 'border border-border text-muted'
+    case 'interrupted':
+      return 'border border-warning text-warning'
     default:
       return 'bg-surface text-muted'
   }
@@ -82,10 +91,15 @@ export default function JobCenterPanel({ open, onClose }: JobCenterPanelProps) {
   const items = jobsQuery.data?.items ?? []
   const paused = jobsQuery.data?.queue.paused ?? false
 
-  // 대기 순번 = 그룹화 전 전역 순번.
+  // 대기 순번 = 그룹화 전, 같은 lane 안의 순번(S70 — 통산 순번 금지).
   const queuePos = new Map<string, number>()
-  let qn = 0
-  for (const it of items) if (it.status === 'queued') queuePos.set(it.job_id, ++qn)
+  const laneCount = new Map<string, number>()
+  for (const it of items) {
+    if (it.status !== 'queued') continue
+    const n = (laneCount.get(it.lane) ?? 0) + 1
+    laneCount.set(it.lane, n)
+    queuePos.set(it.job_id, n)
+  }
 
   function toggleRun(runId: number) {
     setCollapsedRuns((prev) => {
@@ -143,7 +157,7 @@ export default function JobCenterPanel({ open, onClose }: JobCenterPanelProps) {
 
   function dismissAll(group: LlmJobItem[]) {
     const ids = group
-      .filter((i) => i.status === 'done' || i.status === 'error' || i.status === 'cancelled')
+      .filter((i) => isTerminal(i.status))
       .map((i) => i.job_id)
     void runSequential(ids, (id) => dismissMutation.mutateAsync(id), '목록에서 지우지 못했습니다.')
   }
@@ -151,7 +165,7 @@ export default function JobCenterPanel({ open, onClose }: JobCenterPanelProps) {
   function renderRow(item: LlmJobItem, inGroup: boolean) {
     const route = inGroup ? null : jobCenterRoute(item)
     const cancellable = item.status === 'running' || item.status === 'queued'
-    const dismissible = item.status === 'done' || item.status === 'error' || item.status === 'cancelled'
+    const dismissible = isTerminal(item.status)
     return (
       <li key={item.job_id} className="rounded-lg border border-border bg-surface p-3">
         <div className="mb-1.5 flex flex-wrap items-center gap-2">
@@ -174,6 +188,14 @@ export default function JobCenterPanel({ open, onClose }: JobCenterPanelProps) {
 
         {item.status === 'error' && item.error_info?.message && (
           <p className="mb-2 text-xs text-wrong">{item.error_info.message}</p>
+        )}
+
+        {/* S70 — 중단됨: message·action 서버 값 그대로(경고 색). 재시작 버튼 없음. */}
+        {item.status === 'interrupted' && item.error_info && (
+          <div className="mb-2 text-xs text-warning">
+            <p>{item.error_info.message}</p>
+            <p>{item.error_info.action}</p>
+          </div>
         )}
 
         <div className="flex flex-wrap gap-2">
