@@ -57,7 +57,9 @@ description: >
 3. `stage-index.md` 해당 행: 상태 완료 · 완료일 · 산출 버전.
 4. **`backlog.md`**: 편성됐던 행 → 상태 `종결(stage-<n> · 날짜)`로 §4 이동 · 범위 밖에서 새로 발견한 항목은
    `/backlog` 절차로 등재(출처 행 + 등록부 행). 출처(별지 §13 FB / §10 D) 배정 셀에 `← 완료(stage-<n> · 날짜)` 추기.
-5. `scripts/backlog-scan.ps1` → PASS 확인(DRIFT면 여기서 잡는다).
+5. `scripts/backlog-scan.ps1` → PASS 확인(DRIFT면 여기서 잡는다). **`HYGIENE` 줄도 DRIFT다** — 계획·설계 머리말은
+   현재 판 + 직전 2건만(넘친 줄은 archive changelog로 원문 이동), `backlog.md`에 경과 서사 추기 금지(행 상태·비고만 ·
+   경위는 stage 문서 "완료 기록"과 CHANGELOG).
 6. 매뉴얼(`docs/manual/user-manual.html`)은 사용자 대면 기능 변경 시 갱신.
 7. **뒷정리**: 머지 후 작업 브랜치(로컬)·워크트리를 그 자리에서 제거(정션은 `cmd /c rmdir`로 먼저). 발행(VERSION·tag)까지
    끝난 stage 문서는 release PR에서 `git mv docs/01-plan/stage-<n>-*.plan.md docs/04-archive/stages/`.

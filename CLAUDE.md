@@ -82,7 +82,8 @@
 - **stage 완료 절차**: CHANGELOG 1항목 + (발행 시) `VERSION` 갱신 + `stage-index.md` 1행 + `backlog.md`
   편성 행 종결 이동(+출처 FB/D 행 `← 완료` 추기). CLAUDE.md는 **머리의 버전 줄 1곳만** — 경위는 stage 문서에만.
 - 잔여·현황: `powershell -ExecutionPolicy Bypass -File scripts/backlog-scan.ps1`(stage 집계 + 미종결 M/F/D/R/FB
-  ↔ `backlog.md` 대조 → PASS/DRIFT · `-Detail`로 닫힌 행까지). 문서 5곳을 직접 grep하지 않는다.
+  ↔ `backlog.md` 대조 + `[HYGIENE]` 문서 위생(머리말 = 현재 판 + 직전 2건 · 넘치면 archive로 원문 이동 · backlog에
+  경과 서사 금지) → PASS/DRIFT · `-Detail`로 닫힌 행까지). 문서 5곳을 직접 grep하지 않는다.
 - 백엔드: `uvicorn main:app --host 0.0.0.0 --port 8000`(backend/) — 접속 PC `localhost:8000` ·
   폰 `<PC-IP>:8000` · **외부 포트포워딩 금지(R12)**.
 - 프론트: `npm run dev` / 배포 `npm run build` → FastAPI가 dist 서빙 · 시작 스크립트가
