@@ -17,6 +17,9 @@ et-xmlfile==2.0.0
 fastapi==0.139.2
 greenlet==3.5.3
 h11==0.16.0
+# stage-68(FB-54) — `httpx`의 전이 의존(HTTP 전송 계층, BSD-3-Clause)이다. 직접 고정한 `httpx`와 같은 이유로
+# 버전을 명시해, 신규 설치(CI 포함)에서 `httpx`·`h11` 사이 해석 버전이 흔들리지 않게 한다.
+httpcore==1.0.9
 httptools==0.8.0
 # stage-67(FB-53) — FastAPI `TestClient`(테스트 전부)와 CI `backend` 잡이 쓴다. `anthropic` 전이 의존으로도
 # 들어오지만 빠지면 테스트가 전부 깨지므로 직접 고정한다.

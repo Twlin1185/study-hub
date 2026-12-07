@@ -544,3 +544,51 @@ def test_regression_ignores_cancel_flag(rig, monkeypatch):
     convert_service._regression_run_case(JOB_ID, job, record)
 
     assert rig.engines_called() == [CODEX]
+
+
+# ---------------------------------------------------------------------------
+# stage-68 V-1 (FB-54 ⓑ) — cp949 재인코딩 tmp는 **CLI 분기에서만 지연 생성**된다.
+# ---------------------------------------------------------------------------
+CP949_BUILDERS = ["convert", "answer_key"]
+
+
+@pytest.mark.parametrize("engine", [CODEX, API])
+@pytest.mark.parametrize("name", CP949_BUILDERS)
+def test_cp949_non_cli_engine_creates_no_recoded_tmp(name, engine, rig, tmp_path, monkeypatch):
+    """convert·answer_key × {codex, API} × cp949 단발 — CLI가 아니면 재인코딩 tmp·정리 목록이 비어 있다."""
+    job, invoke, _check = _build(name, engine, None, tmp_path, monkeypatch, "cp949")
+
+    _run(invoke)
+
+    assert rig.engines_called() == [engine]
+    assert job.get("_cli_recoded_path") is None
+    assert job["_extra_tmp_paths"] == []
+
+
+@pytest.mark.parametrize("src", [CODEX, API])
+@pytest.mark.parametrize("name", CP949_BUILDERS)
+def test_cp949_recoded_tmp_created_only_at_fallback_to_cli(name, src, rig, tmp_path, monkeypatch):
+    """convert·answer_key × 전환 {codex→CLI, API→CLI} × cp949 — 첫 실패 처리 시점에는 재인코딩 tmp가 없고,
+    폴백 뒤(CLI 호출)에 지연 생성되어 utf-8 본 · 정리 목록 등록 · CLI 프롬프트가 그 경로를 싣는다."""
+    job, invoke, _check = _build(name, src, None, tmp_path, monkeypatch, "cp949")
+    rig.script[src] = [_exc_for(src)]
+    rig.handle_script = [("switch", CLI, None)]
+    seen_at_failure: list = []
+    inner_handle = convert_service._handle_engine_failure  # rig가 패치한 가짜
+
+    def observing_handle(job_id, job_, engine, exc, attempted_fallback):
+        seen_at_failure.append((job_.get("_cli_recoded_path"), list(job_["_extra_tmp_paths"])))
+        return inner_handle(job_id, job_, engine, exc, attempted_fallback)
+
+    monkeypatch.setattr(convert_service, "_handle_engine_failure", observing_handle)
+
+    _run(invoke)
+
+    assert rig.engines_called() == [src, CLI]
+    assert seen_at_failure == [(None, [])]  # 첫 실패 처리 시점 — tmp 없음
+    recoded = job.get("_cli_recoded_path")
+    assert recoded, "폴백 뒤에는 CLI용 재인코딩 tmp가 있어야 한다"
+    assert Path(recoded).read_bytes().decode("utf-8") == SRC_TEXT  # utf-8 재인코딩 본
+    assert job["_extra_tmp_paths"] == [recoded]
+    assert str(Path(recoded).resolve()) in rig.calls[1]["prompt"]
+    assert MARKER not in rig.calls[1]["prompt"]
