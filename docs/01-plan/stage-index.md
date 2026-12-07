@@ -5,7 +5,7 @@
 > 새 stage 편성 시 이 표에 1행 추가가 의무다(버전 영향 핵심/사소 명기 포함 — CHANGELOG 머리 규약 참조).
 > **다음 stage는 여기가 아니라 잔여 등록부 `backlog.md`에서 고른다**(stage = 할 일을 정한 뒤 쓰는 산출물 · 편성 = `/stage-plan` · 2026-09-03).
 
-경로: **발행 완료분 = `docs/04-archive/stages/`**(2026-11-10 이동 — stage 1~53·55·56 · 2026-12-06 이동 — stage 57~64 · 2026-12-07 이동 — stage 65·66·67) · **미완료·발행 대기분 = `docs/01-plan/`**(현재 54). 발행(VERSION·tag)이 끝난 stage 문서는 release PR에서 `git mv`로 archive에 옮긴다(이동만 — 재작성 금지). 버전 영향(핵심/사소)은 v2.00.1 이후 편성분부터 기재(소급 판정 금지 — CHANGELOG 규약 ③).
+경로: **발행 완료분 = `docs/04-archive/stages/`**(2026-11-10 이동 — stage 1~53·55·56 · 2026-12-06 이동 — stage 57~64 · 2026-12-07 이동 — stage 65·66·67) · **미완료·발행 대기분 = `docs/01-plan/`**(현재 54·68). 발행(VERSION·tag)이 끝난 stage 문서는 release PR에서 `git mv`로 archive에 옮긴다(이동만 — 재작성 금지). 버전 영향(핵심/사소)은 v2.00.1 이후 편성분부터 기재(소급 판정 금지 — CHANGELOG 규약 ③).
 
 | # | 제목 | 버전대 | 상태 | 완료일 | 버전 영향 | 산출 버전 | 파일 |
 |---|---|---|---|---|---|---|---|
@@ -76,5 +76,6 @@
 | 65 | V3-01 테스트 기반: conftest 공용 픽스처(`migrated_db`·`db_session`·`client`) · 파일 시스템 격리 autouse(5개 디렉터리) · 코어 API 스모크 8라우터 · 쿼리 수 상한 단언 + 사소 결함 동승 — Alembic downgrade 2건 FTS 트리거 보존 · 공용 `ui/Icon` 안쪽 노드 교체 수정 · 환경 의존 테스트 2건 밀폐 (V3-P1 V3-01 · FB-40ⓓ · FB-42 · FB-51 · DDL 0 · API 0 · 운영 백엔드 코드 0 · 신규 의존 0) | v2.0.x | 완료 | 2026-12-07 | 사소 | v2.07.3→v2.07.4 (2026-12-07 · 65+66 한 발행 단위 · 합류) | stage-65-v3-test-foundation.plan.md |
 | 66 | V3-02 CI·품질 게이트: GitHub Actions 2잡(백엔드 pytest · invariant-scan / 프론트 typecheck · lint · verify · dist 신선도 · build) · 프론트 `typecheck`·`verify`·`lint:ci` 스크립트 · `strict` 명시 · `exhaustive-deps` warn 기준선 · 전이 의존 명시 (V3-P1 V3-02 · G4 · V-R5 · 선행 = stage-65 · DDL 0 · API 0 · 운영 코드 0 · 사용자 조작 1 = main 필수 체크 등록) | v2.0.x | 완료 (사용자 조작 1 = main 필수 체크 등록 대기) | 2026-12-07 | 사소 | v2.07.4 (2026-12-07 · 65+66 한 발행 단위) | stage-66-v3-ci-quality-gate.plan.md |
 | 67 | V3-03 LLM 호출 단일화: 엔진 디스패치·폴백 루프 10묶음(9함수) → 공용 함수 1곳 · 실행기 3종 본체 `llm_runner.py` 이동(잡 결합은 콜백 · `convert_service`에는 같은 이름의 얇은 어댑터로 테스트 패치 지점 유지) · CLI 인자 조립 `claude_cli_adapter` 1곳 + 진단 ping 도구 제한 편입 + 사소 정비 동승 — 테스트 격리 autouse 3상수 · `httpx` 직접 고정 (V3-P2 V3-03 · G2 첫 조각 · FB-40ⓑ · FB-52 · FB-53 · R49 ① · 동작 무변(의도된 변경 1 = ping 인자) · DDL 0 · API 0 · 프론트 0 · 설계 무변) | v2.0.x | 완료 | 2026-12-07 | 사소 | v2.07.5 (2026-12-07 · 단독 발행) | stage-67-v3-llm-runner.plan.md |
+| 68 | V3-04 프롬프트 파일화: 코드 인라인 프롬프트 8종(`v3.plan` 6종 + 실측 추가 2 — 해설 규격 블록 · 추가 해설) → `prompts/*.md` 26개 · 신규 잎 모듈 `prompt_store.py`(`read_text` · 캐시 없음 · `{{key}}` 1회 치환) · 엔진별 빌더 10개 = "지시문 + 첨부 꼬리" 2단(조립 함수 1곳 · 엔진×판별군 결정표 1곳 — 빌더 이름·시그니처 유지) · 이동 전 골든 스냅숏으로 바이트 동일 증명 + 사소 정비 동승 — `httpcore` 직접 고정 · 특성 테스트 cp949 tmp 단언 (V3-P2 V3-04 · G2 둘째 조각 · FB-54ⓐⓑ · R7 문구 무변 · 동작 무변(의도된 변경 0) · DDL 0 · API 0 · 프론트 0 · 설계 무변) | v2.0.x | 착수 전 | — | 사소 | v2.07.6 예정 | stage-68-v3-prompt-files.plan.md |
 
 버전대 경계: stage 1~7 = v1(MVP M1~M7) · 8~30 = v1.x(→ v1.90.1, 2026-08-15) · 31~38 = v2.00.0(에디터 v2, 2026-08-22 발행) · 39~ = v2.0.x. stage 39~42의 산출 버전 "(소급 항목)" = 새 버전 규약 발효(v2.00.1) 전 완료분 — CHANGELOG에 소급 항목만 있고 번호 재부여 없음(규약 ②).
