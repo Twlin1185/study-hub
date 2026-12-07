@@ -220,5 +220,36 @@ if ($registryMissing) {
     }
 }
 
-if ($drift -eq 0) { Write-Output "RESULT: PASS (registry consistent)" } else { Write-Output "RESULT: DRIFT (see UNREGISTERED / CHECK-CLOSED / MISSING above)" }
+# ---------------------------------------------------------------- 5. document hygiene
+# Live documents hold the CURRENT state only; history belongs in docs/04-archive (moved verbatim).
+#  - plan/design header: the current "status" line + at most 2 previous "(vX.Y: ...)" lines.
+#  - backlog.md: no running narrative outside the rule block and the tables.
+# A HYGIENE line is drift: rotate the oldest header lines into the archive changelog (move only).
+$hygiene = @()
+$headerDocs = @(
+    @{ Path = (Join-Path $planDir 'study-app.plan.md'); Archive = 'docs/04-archive/plan-changelog.md' },
+    @{ Path = (Join-Path $root 'docs\02-design\study-app.design.md'); Archive = 'docs/04-archive/design-changelog.md' }
+)
+foreach ($d in $headerDocs) {
+    if (-not (Test-Path -LiteralPath $d.Path)) { continue }
+    $prev = @(ReadLines $d.Path | Select-Object -First 60 | Where-Object { $_ -match '^> \(v\d+\.\d+: ' })
+    if ($prev.Count -gt 2) {
+        $hygiene += ("{0}: {1} previous-version header lines (max 2) -> move the oldest {2} to {3}" -f (Split-Path -Leaf $d.Path), $prev.Count, ($prev.Count - 2), $d.Archive)
+    }
+}
+if (-not $registryMissing) {
+    $ln = 0
+    foreach ($l in (ReadLines (Join-Path $planDir 'backlog.md'))) {
+        $ln++
+        if ($l.Length -gt 600 -and $l -notmatch '^(\||>|#)') {
+            $hygiene += ("backlog.md line {0}: {1}-char narrative outside tables -> move to docs/04-archive/backlog-history.md" -f $ln, $l.Length)
+        }
+    }
+}
+if ($hygiene.Count -eq 0) { Write-Output "[HYGIENE] ok" } else {
+    Write-Output ("[HYGIENE] {0} issue(s)" -f $hygiene.Count)
+    foreach ($h in $hygiene) { Write-Output ("  HYGIENE " + $h); $drift = 1 }
+}
+
+if ($drift -eq 0) { Write-Output "RESULT: PASS (registry consistent)" } else { Write-Output "RESULT: DRIFT (see UNREGISTERED / CHECK-CLOSED / MISSING / HYGIENE above)" }
 exit $drift
