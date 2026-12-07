@@ -1,6 +1,6 @@
 # Stage 69 — V3-05 잡 러너 추출: 잡 레지스트리·워커·취소·일시정지·ETA → `job_runner.py` · 이벤트 구독 · 세션 저장소 `TtlStore` · `_source_bytes` 제거 · 워커 사망 복구 + 사소 정비 동승(FB-40ⓐⓔ · FB-55ⓐ~ⓓ) (v2.0.x · 사소)
 
-> 상태: **착수 전** — 편성 2026-12-07 · 번호 69 · 선행 = V3-01(stage-65)·V3-03(stage-67) **충족** · V3-04(stage-68 · v2.07.6 발행) 뒤 · 진행 중 stage 0 · **사용자 확정 대기 0**(§2는 위임 판정 = 권고안 확정 · 이견 시 해당 규약만 교체 — 특히 §2 G의 `synchronous=NORMAL`과 §2 B의 테스트 정정 1줄) · **사용자 확인 항목 0**(§5).
+> 상태: **완료(2026-12-07)** — 구현 PR #152~#157 머지(PR-A~F) + 문서 PR-G · Opus 조건부 통과 → 경미 4건 수정 → 재검토 통과(치명 0 · 중요 0 · 미수정 3건 = FB-56 등재) · 전체 테스트 1226 → 1407 passed · 특성 테스트 85건 diff 0 · 의도된 동작 변경 5건(§2 A) · **v2.07.7 발행 대기(단독 — release PR)** · 경위 = §7 · 편성 2026-12-07 · 번호 69 · 선행 = V3-01(stage-65)·V3-03(stage-67) **충족** · V3-04(stage-68 · v2.07.6 발행) 뒤 · 진행 중 stage 0 · **사용자 확정 대기 0**(§2는 위임 판정 = 권고안 확정 · 이견 시 해당 규약만 교체 — 특히 §2 G의 `synchronous=NORMAL`과 §2 B의 테스트 정정 1줄) · **사용자 확인 항목 0**(§5).
 > **버전 영향: 사소**(CHANGELOG 머리 규약 ③ — "버그픽스·다듬기·문서·운영 정비"): 내부 구조 이동 + 운영 정비. 새 기능 표면 0 · DDL 0 · API 0 · 응답 스키마 0 · settings 키 0 · 기능 퇴역 0 · 프론트 0 · 사용자 대면 화면 변경 0. `v3.plan.md`가 V3-05를 "(사소 · 동작 무변)"으로 명기. **의도된 동작 변경 5건은 §2 A에 전수 열거**(그 밖은 동작 무변 — 테스트로 증명). → 산출 버전 = 규약 ② PP+1 = **v2.07.7 예정**(완료 순서로 확정). 마스터 §14 M 행 · §5 F 행 **추가 없음**(사소) · R 신설 0.
 > 생성 경위: `backlog.md` §1 **V3-P2**(정본 `v3.plan.md` §4 P2 **V3-05** 101~111행 — 게이트 **G2**의 셋째 조각 · 마감 아님) + 동승 **FB-40 ⓐⓔ**(별지 §13 — V3-05 단계 3·5가 곧 이것) + **FB-55 ⓐⓑⓒⓓ**(별지 §13 — stage-68 검토 범위 밖 발견). 잔여로 남기는 것: FB-40 ⓒⓕ · FB-55 ⓔ(§2 K) · V3-P2의 V3-06·07.
 > 정본 포인터: 범위·순서 = `v3.plan.md` V3-05 · 원칙 = 같은 문서 §1("옮기되 다시 쓰지 않는다" · "동작 무변을 테스트로 증명") · 패치 지점 = `v3.plan.md` §8 **V-R1·V-R4**(어댑터·재수출 단계 유지 → V3-07 일괄 이전) · 잡 계약 = 설계 `.api.md` §4.24(잡 목록·취소·일시정지)·§4.34(반입 건 훅) — **설계 3분할 무변 · DDL 0 · API 0**(설계가 적는 것은 "저장 지점 = 인메모리 `_JOBS`"와 응답 계약뿐이고 둘 다 그대로다 — `.api.md` 1067·1144·1148행 · B-0 ⑨에서 재확인) · 불변 규칙 2·4·9·10 · D10/R40(신규 의존 0).
@@ -170,17 +170,17 @@ FB-55 ⓒ 세칙: 기존 단언(`test_prompt_snapshots.py:333`)은 고치지 않
 - [x] V-2(PR-D) 새 동작 테스트 — 연결 잡 진행 중 항목은 TTL이 지나도 남는다 · 잡 종료 + TTL 뒤 만료 · 연결 잡 없는 항목은 생성 기준(5곳 각각 또는 `TtlStore` 단위 + 적용 확인).
 - [x] V-3(PR-E) 새 동작 테스트 — 완료·실패·실행 중 취소·**대기 중 취소** 4경로 뒤 격리 `convert_tmp` 파일 0 · `CONVERT_TMP_DIR` 밖 경로는 지우지 않는다 · 실패 수집이 tmp에서 읽은 바이트 = 원본 · 잡 레코드에 `_source_bytes` 키 없음 · 엔진 연결의 `PRAGMA busy_timeout` = 5000·`synchronous` = 1.
 - [x] V-4(PR-F) 새 동작 테스트 — 핸들러가 `BaseException` 계열을 던져 워커가 죽은 뒤: 다음 투입(또는 목록 조회)에서 재기동 · 죽을 때 처리 중이던 잡 = `error` + `failed` 이벤트 1회 · 대기 잡은 등록순 실행 · 구독자가 예외를 던져도 다음 잡 처리.
-- [ ] V-5 PR별 게이트 기록(§2 J) — 전체 테스트 수 · 특성 테스트 diff 0 · 골든 diff 0을 §7 표로.
-- [ ] V-6 `scripts/invariant-scan.ps1` PASS(신규 위반 0 — 기준선 갱신 금지).
-- [ ] V-7 Grep 판정(§5 DoD 2~4의 패턴) 수치를 §7에.
-- [ ] V-8 프로세스 내 스모크(메인 세션 1회 · 서버 미구동 · LLM 호출 0): 격리 디렉터리에서 가짜 핸들러로 잡 1건 완료 → 목록 응답 모양 = 기존 스키마 · `convert_tmp` 0 · 리스너 신설 0.
-- [ ] V-9 CI: PR-A~G 각각 `backend`·`frontend` 2잡 통과.
+- [x] V-5 PR별 게이트 기록(§2 J) — 전체 테스트 수 · 특성 테스트 diff 0 · 골든 diff 0을 §7 표로.
+- [x] V-6 `scripts/invariant-scan.ps1` PASS(신규 위반 0 — 기준선 갱신 금지).
+- [x] V-7 Grep 판정(§5 DoD 2~4의 패턴) 수치를 §7에.
+- [x] V-8 프로세스 내 스모크(메인 세션 1회 · 서버 미구동 · LLM 호출 0): 격리 디렉터리에서 가짜 핸들러로 잡 1건 완료 → 목록 응답 모양 = 기존 스키마 · `convert_tmp` 0 · 리스너 신설 0.
+- [x] V-9 CI: PR-A~G 각각 `backend`·`frontend` 2잡 통과. (PR-A~F 통과 · PR-G는 머지 시 확인)
 
 ### 묶음 D — 문서
 
-- [ ] D-1 이 문서 체크박스 `[x]` · §7 완료 기록(커밋·PR · B-0 실측 · 게이트 표 · N1·N2 · 지연 import 전후 · 줄 수 전후 · 어댑터·임시 이음매 목록(V3-07 인계) · 변이 확인 · 스모크 · 검토 결과).
-- [ ] D-2 `v3.plan.md` — V3-05 절 `← 완료(날짜): stage-69` 1줄(실측 = 10 kind · 훅 4종 · 지연 import 12 → N · 테스트 정정 1줄 + DoD 해석 포함) · §2 G2 행에 "V3-05 조각 완료" 추기 · §8 V-R4 행에 이 stage의 이음매 추기.
-- [ ] D-3 설계 3분할 · 마스터 계획 · 매뉴얼 · `frontend/**` · `prompts/**` · `routers/**` **무접촉** 확인(diff 0).
+- [x] D-1 이 문서 체크박스 `[x]` · §7 완료 기록(커밋·PR · B-0 실측 · 게이트 표 · N1·N2 · 지연 import 전후 · 줄 수 전후 · 어댑터·임시 이음매 목록(V3-07 인계) · 변이 확인 · 스모크 · 검토 결과).
+- [x] D-2 `v3.plan.md` — V3-05 절 `← 완료(날짜): stage-69` 1줄(실측 = 10 kind · 훅 4종 · 지연 import 12 → N · 테스트 정정 1줄 + DoD 해석 포함) · §2 G2 행에 "V3-05 조각 완료" 추기 · §8 V-R4 행에 이 stage의 이음매 추기.
+- [x] D-3 설계 3분할 · 마스터 계획 · 매뉴얼 · `frontend/**` · `prompts/**` · `routers/**` **무접촉** 확인(diff 0).
 
 ## 4. 이 단계에서 하지 않는 것 (불변 규칙 9 — 이 절이 우선)
 
@@ -225,6 +225,19 @@ FB-55 ⓒ 세칙: 기존 단언(`test_prompt_snapshots.py:333`)은 고치지 않
 8. 다음 = backlog V3-P2의 V3-06(잡 영속화 — 핵심 · DDL · G1 · 착수 전 결정 = 멱등성 V-R2) 편성(`/stage-plan`).
 
 ## 7. 완료 기록
+
+### 커밋·PR (전부 2026-12-07 · main 머지)
+
+| PR | 번호 | 내용 | 머지 커밋 | CI(`backend`·`frontend`) |
+|---|---|---|---|---|
+| 편성 | #151 | 이 지시서 · index 행 · backlog 상태 · 출처 추기 | — | — |
+| PR-A | #152 | 특성 테스트 85 + FB-55ⓐ 스모크 40 + FB-55ⓑⓒ(운영 코드 0줄) | `68e99db` | 통과 |
+| PR-B | #153 | 단계 1 — `job_runner.py` 신설·기계적 이동 | `f44d679` | 통과 |
+| PR-C | #154 | 단계 2 — `on_event` 구독 · `is_active` · 지연 import 축소 + FB-55ⓓ | `a5ec968` | 통과 |
+| PR-D | #155 | 단계 3 — `ttl_store.py` · 5곳 적용 | `9805aea` | 통과 |
+| PR-E | #156 | 단계 4 — `_source_bytes` 제거 · tmp 정리 · PRAGMA 2줄 | `4c09872` | 통과 |
+| PR-F | #157 | 단계 5 — 워커 사망 감지·재기동 + 검토 반영 커밋 `457a645` | `9208a63` | 통과 |
+| PR-G | — | 완료 절차 문서(이 기록 · 코드 0) | — | 머지 시 확인 |
 
 ### B-0 착수 실측 (2026-12-07)
 
@@ -293,3 +306,61 @@ FB-55 ⓒ 세칙: 기존 단언(`test_prompt_snapshots.py:333`)은 고치지 않
 ### V-8 프로세스 내 스모크 (메인 세션 · 2026-12-07)
 
 - 격리 디렉터리 + 가짜 `_do_convert`로 잡 1건: `done` · 핸들러가 `_read_job_source`로 tmp 원본 바이트 수신 · 이벤트 `started → done` · 목록 응답 = `{items, queue}` · 항목 키 14개가 `schemas/llm.py`의 잡 목록 항목과 일치 · 격리 `convert_tmp` 잔류 0 · `_source_bytes` 키 없음 · 서버·리스너·`study.db` 생성 0.
+
+### 게이트 표 (V-5 · V-6)
+
+| PR | 전체 테스트(`run-tests.ps1 -Full` · 실패 0) | 특성 테스트 파일 diff | stage-68 골든·`prompts/**` diff | `invariant-scan` | CI 2잡 |
+|---|---|---|---|---|---|
+| (기준선) | 1226 passed | — | — | — | — |
+| PR-A | **1351 passed**(+N1 85 · +N2 40) | (생성) | 0 | PASS | 통과 |
+| PR-B | 1351 passed | 0 | 0 | PASS | 통과 |
+| PR-C | 1351 passed | 0 | 0 | PASS | 통과 |
+| PR-D | 1381 passed(+새 동작 30) | 0 | 0 | PASS | 통과 |
+| PR-E | 1392 passed(+11) | 0 | 0 | PASS | 통과 |
+| PR-F | 1403 passed(+11) | 0 | 0 | PASS | 통과 |
+| PR-F 검토 반영 | **1407 passed**(+4 · 3회 연속) | 0 | 0 | PASS | 통과 |
+
+- 최종 = 기준선 1226 + N1 85 + N2 40 + 새 동작 56(`test_job_runner.py`) = **1407** · `invariant-scan` 기준선 갱신 0(전 PR).
+- 기존 테스트 파일의 변경 = §3 묶음 V 허용분뿐(`test_llm_dispatch.py` 추가 · `test_prompt_snapshots.py` ⓑ 1줄 삭제·ⓒ 단언 1줄 추가 · `test_split_import.py:349` 1줄).
+
+### Grep 판정 (V-7 — `backend/services` · 테스트 제외)
+
+| 패턴(DoD) | 기대 | 실측 |
+|---|---|---|
+| `job_runner.py`의 금지 import(DoD 2) | 0 | **0** |
+| `services`의 `convert_service\._JOBS`(DoD 2) | 0 | **0** |
+| `convert_service.py`의 `hook_job_`·`collect_job_failure`(DoD 2) | 0 | **0** |
+| `register_handler(` 호출(DoD 3) | 10 | **10** |
+| `convert_service.py`의 `^\s{4,}(from\|import) `(DoD 4) | 6 이하(기준선 12) | **4**(`fetchers.registry` 2 · `split_service` 2) |
+| 잡 키 `_source_bytes`(DoD 5 — 해석은 PR-E 절) | 0 | **0**(무관한 `preview_store.read_source_bytes` 제외) |
+| `ttl_store.TtlStore(`(DoD 7) | 5 | **5** |
+
+### 줄 수 전후
+
+- `convert_service.py` 3797 → **3354**(PR-B 직후 3374) · `job_runner.py` 신설 **774**(PR-B 직후 688) · `ttl_store.py` 신설 · `import_run_service.py` 1194 → 1230.
+
+### DoD 판정
+
+1. 외부 계약 무변 — **충족**: 기준선 1226건이 허용분 외 무수정 통과 · 특성 테스트 85건이 PR-A(운영 코드 0줄)에서 통과한 뒤 PR-B~F 내내 파일 diff 0 · 라우터·스키마 무접촉(검토 확인).
+2. 단방향 의존 — **충족**: Grep 3패턴 0건.
+3. 핸들러 등록 — **충족**: `register_handler(` 10(kind 10 전부 명시 등록).
+4. 지연 import 절반 이하 — **충족**: 12 → 4.
+5. `_source_bytes` 제거 — **충족**: 잡 키 참조 0건(Grep 해석 = PR-E 절).
+6. `convert_tmp/` 잔류 0 — **충족**: V-3의 4경로 + V-8 스모크 0 · `CONVERT_TMP_DIR` 밖 삭제 0(경로 확인 테스트) · 검토에서 나온 "실행 중 취소 → [지우기]" 경로도 폐쇄. 남은 누수 1경로(fetch 파일 모드 판별 예외 — stage-69 이전부터)는 미수정 등재(FB-56ⓐ).
+7. FB-40 — **충족**: ⓐ V-2 통과 · `TtlStore(` 5 ⓔ V-4 통과.
+8. FB-55 — **충족**: ⓐ N2 40건(판별군 4 × 묶음 3 × 엔진 3 + `_skip_source_save` 4 · 덮지 못한 조합 0) ⓑ `_B` 0건 ⓒ 변이에서 실패 관찰 후 원복 ⓓ 주석 이동.
+9. PRAGMA — **충족**: 엔진 연결 `busy_timeout` 5000 · `synchronous` 1(종전 2) · `journal_mode` wal · `foreign_keys` 1(V-3 단언).
+10. 종합 게이트 — **충족**(PR-G CI만 머지 시 확인): 1407 passed · 실패 0 · `invariant-scan` PASS(기준선 갱신 0) · CI 2잡 #152~#157 통과 · 골든 diff 0 · 프론트·설계 3분할·마스터 계획·매뉴얼·`prompts/**`·`alembic/**` 무접촉.
+
+### V3-07 인계 (임시 이음매 — V-R4)
+
+- 정본 목록 = 위 "PR-B" 절의 **V-R4 임시 이음매** 항(같은 객체 재수출 10 · 함수 어댑터 23 · `jobs` 인자 2 · 모듈 속성 위임 `_CURRENT_JOB_ID`).
+- 그 목록 밖(PR-B의 주입 2종 + PR-C~F에서 늘어난 것): ⓘ `_run_hook_snapshot` 어댑터 — `job_runner.event_snapshot`에서 기존 훅 키만 골라 돌려준다(테스트 `test_import_runs.py`가 직접 호출) ⓙ `convert_service._cleanup_job_tmp` + `job_runner.configure(cleanup=…)` 주입 — 삭제 호출을 `convert_service`에 남긴 이유는 불변 검사 fs-mutate 기준선(파일 단위)이고, V3-07에서 `CONVERT_TMP_DIR`와 함께 옮기려면 기준선 갱신 여부를 그 편성에서 먼저 정한다 ⓚ `tests/test_llm_dispatch.py`의 죽은 `job["_source_bytes"] = …` 대입(§2 B — 무해 · 일괄 정리 대상) ⓛ `configure(classify_failure=…)` 주입(실패 분류 함수가 `convert_service`에 남아 있다).
+- 이 stage가 없애지 않은 역방향 지연 import(다른 서비스 → `convert_service` — 편성 실측 11줄 중 `import_run_service` 1줄만 제거 · 현재 수는 V3-07 편성 때 재실측)와 `convert_service.py`의 잔여 4줄도 V3-07 몫(G2 판정 = 5곳 이하).
+
+### 남은 것
+
+- **발행**: v2.07.7 — release PR에서 `VERSION`·tag·CLAUDE.md 버전 줄·이 문서의 archive 이동.
+- **등재(미수정)**: 별지 §13 **FB-56** ⓐ fetch 파일 모드 판별 예외 시 tmp 잔류(권고 V3-07) ⓑ 워커 사망 복구가 CLI 하위 프로세스를 종료하지 않음(권고 V3-06) ⓒ 설계 `.api.md` 잡 저장 지점 포인터 드리프트(권고 V3-06 설계 갱신).
+- **잔여(행 미종결)**: FB-40 ⓒⓕ · FB-55 ⓔ · V3-P2의 V3-06·07.
+- 다음 = V3-06 잡 영속화 편성(`/stage-plan` — 핵심 · DDL · G1 · 착수 전 결정 = 멱등성 V-R2).
