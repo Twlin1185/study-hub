@@ -27,6 +27,7 @@ _LOGGER = logging.getLogger(__name__)
 
 STATUS_QUEUED = "queued"
 STATUS_RUNNING = "running"
+STATUS_INTERRUPTED = "interrupted"
 UNFINISHED = (STATUS_QUEUED, STATUS_RUNNING)
 
 # 잡 레코드에서 payload로 **옮기지 않는** 런타임 키(지시서 §2 E — 키 집합은 이 상수 1곳). `_run_id`는 컬럼으로 간다.
@@ -156,6 +157,41 @@ class JobStore:
         """지우기 — 그 행 즉시 삭제(`jobs` 행뿐 · 문서·run·파일 무접촉)."""
         with database.SessionLocal() as db:
             res = db.execute(delete(models.Job).where(models.Job.id == job_id))
+            db.commit()
+            return res.rowcount
+
+    def mark_interrupted(self, job_id: str, error_info: Any, finished_at: Optional[dt.datetime] = None) -> int:
+        """기동 복구 — `UPDATE … SET status='interrupted', finished_at, error_json WHERE id=? AND status IN ('queued','running')`.
+        이미 닫힌 행은 건드리지 않는다(0행)."""
+        now = dt.datetime.now()
+        with database.SessionLocal() as db:
+            res = db.execute(
+                update(models.Job)
+                .where(models.Job.id == job_id, models.Job.status.in_(UNFINISHED))
+                .values(
+                    status=STATUS_INTERRUPTED,
+                    finished_at=finished_at or now,
+                    error_json=serialize_error(None, error_info),
+                    updated_at=now,
+                )
+            )
+            db.commit()
+            return res.rowcount
+
+    def mark_unfinished_interrupted(self, error_info: Any, finished_at: Optional[dt.datetime] = None) -> int:
+        """백업 복원 직후 — 미종료(`queued`·`running`) 행 **전부** `interrupted`(재투입 0). 반환 = 갱신 행 수."""
+        now = dt.datetime.now()
+        with database.SessionLocal() as db:
+            res = db.execute(
+                update(models.Job)
+                .where(models.Job.status.in_(UNFINISHED))
+                .values(
+                    status=STATUS_INTERRUPTED,
+                    finished_at=finished_at or now,
+                    error_json=serialize_error(None, error_info),
+                    updated_at=now,
+                )
+            )
             db.commit()
             return res.rowcount
 

@@ -752,6 +752,37 @@ def hook_job_cancelled(run_id: int, *, job_id: str, job_kind: str, is_split_piec
     _run_hook("job_cancelled", _do)
 
 
+def hook_job_interrupted(
+    run_id: int,
+    *,
+    job_id: str,
+    job_kind: str,
+    error_message: Optional[str],
+    is_split_piece: bool,
+) -> None:
+    """stage-70 — 재시작·복원으로 중단된 잡. **분할 조각 잡만** 조각 실패 누적 + 타임라인 `job_failed`
+    (`detail.error_kind = "interrupted"`). 그 밖은 아무것도 하지 않는다(진행 상태 run은 기동 정리가 닫는다)."""
+    if not is_split_piece:
+        return
+
+    def _do(db: Session) -> None:
+        run = db.get(models.ImportRun, run_id)
+        if run is None:
+            return
+        human = error_message or "서버가 다시 시작되어 작업이 중단됐습니다."
+        _split_piece_ended(run, "failed")
+        record_event(
+            db,
+            run_id,
+            "job_failed",
+            f"작업이 실패했습니다 — {human}",
+            {"job_id": job_id, "error_kind": "interrupted", "message": human},
+            run=run,
+        )
+
+    _run_hook("job_interrupted", _do)
+
+
 # ---------------------------------------------------------------------------
 # 기동 정리(B-7) — 잡 재발견 0
 # ---------------------------------------------------------------------------
@@ -776,6 +807,37 @@ def expire_stale_runs(db: Optional[Session] = None) -> int:
             )
         session.commit()
         return len(runs)
+    finally:
+        if own:
+            session.close()
+
+
+def expire_runs_without_live_jobs(live_run_ids: Iterable[int], db: Optional[Session] = None) -> int:
+    """stage-70(§4.37 ④) — 진행 상태(`queued|converting|splitting|committing`) run 중 **살아 있는 잡이 없는 것만**
+    `expired`로 닫는다(문구·`detail`·이벤트는 `expire_stale_runs`와 같다). `live_run_ids` = 재투입된(대기) 잡이 가리키는 run id."""
+    live = set(live_run_ids)
+    own = db is None
+    session = _new_session() if own else db
+    try:
+        runs = session.scalars(
+            select(models.ImportRun).where(models.ImportRun.status.in_(IN_PROGRESS_STATUSES))
+        ).all()
+        closed = 0
+        for run in runs:
+            if run.id in live:
+                continue
+            run.status = "expired"
+            record_event(
+                session,
+                run.id,
+                "expired",
+                "서버가 다시 시작되어 진행이 중단됐습니다 — 다시 시도하세요",
+                {"reason": "server_restart"},
+                run=run,
+            )
+            closed += 1
+        session.commit()
+        return closed
     finally:
         if own:
             session.close()
@@ -1224,6 +1286,14 @@ def _on_job_event(event: str, snap: dict) -> None:
     elif event == "cancelled":
         hook_job_cancelled(
             run_id, job_id=snap["job_id"], job_kind=snap["kind"], is_split_piece=snap["is_split_piece"]
+        )
+    elif event == "interrupted":
+        hook_job_interrupted(
+            run_id,
+            job_id=snap["job_id"],
+            job_kind=snap["kind"],
+            error_message=snap["error_message"],
+            is_split_piece=snap["is_split_piece"],
         )
 
 

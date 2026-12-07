@@ -87,7 +87,8 @@ class LoginEngineResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # S22(F48, 설계 §4.24) — LLM 작업 센터: 전역 잡 목록·취소·대기열 일시정지
 # ---------------------------------------------------------------------------
-JobListStatus = Literal["running", "queued", "done", "error", "cancelled"]
+# stage-70: `interrupted` = 서버 재시작·백업 복원으로 중단된 잡(목록 전용 값 — kind별 상태 응답은 `error` 그대로).
+JobListStatus = Literal["running", "queued", "done", "error", "cancelled", "interrupted"]
 
 
 class JobQueueInfo(BaseModel):

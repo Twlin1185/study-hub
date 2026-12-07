@@ -1203,6 +1203,81 @@ def _read_job_source(job: dict) -> Optional[bytes]:
     return Path(tmp_path).read_bytes()
 
 
+def _loads_json(text: Optional[str]) -> Any:
+    if not text:
+        return None
+    try:
+        return json.loads(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def rebuild_job_record(row: Dict[str, Any]) -> dict:
+    """stage-70(§2 B) — `jobs` 행(dict) → 잡 레코드. `_new_job_base`가 만든 기본 모양에 payload·컬럼 값을 덮어쓴다(레코드 키
+    추가·개명 0 — 추가 = `_interrupted` 1개). `queued` 행 = 재투입용 대기 레코드(내부 literal `status='running'`) ·
+    종료 행 = `done|error|cancelled`(`interrupted` 행은 내부 `status='error'` + `_interrupted=True`). 호출자(`job_recovery`)가
+    행 선별·`interrupted`의 `_error_info` 값·세션 의존 kind의 ref 비우기를 맡는다."""
+    payload = _loads_json(row.get("payload_json"))
+    payload = payload if isinstance(payload, dict) else {}
+    engine = payload.get("_engine")
+    job = _new_job_base(
+        row["kind"],
+        resolved_engine=engine,
+        requested_engine=payload.get("_engine_requested") or engine,
+        model=payload.get("_model"),
+    )
+    job.update(payload)
+    job["kind"] = row["kind"]
+    job["created_at"] = row["created_at"]
+    job["_run_id"] = row.get("run_id")
+    job["_dequeued_at"] = row.get("started_at")
+    status = row.get("status")
+    if status == "queued":
+        return job  # 대기 레코드 — 내부 literal 'running'(대기·실행 공용)
+    job["_started_at"] = row.get("started_at") or row["created_at"]
+    job["_finished_at"] = row.get("finished_at")
+    err = _loads_json(row.get("error_json"))
+    err = err if isinstance(err, dict) else {}
+    if status == "done":
+        job["status"] = "done"
+        job["result"] = _loads_json(row.get("result_json"))
+    elif status == "cancelled":
+        job["status"] = "cancelled"
+    else:  # error · interrupted
+        job["status"] = "error"
+        job["error"] = err.get("error")
+        job["_error_info"] = err.get("error_info")
+        if status == "interrupted":
+            job["_interrupted"] = True
+    return job
+
+
+def sweep_convert_tmp(keep_paths: Sequence[str]) -> int:
+    """stage-70(§2 L) — 기동 청소: `CONVERT_TMP_DIR` **직속 정규 파일** 중 `keep_paths`(재투입·진행 중 잡의 파일)가 아닌 것을
+    정리한다. 하위 디렉터리·디렉터리 밖 = 무접촉. 삭제는 `_cleanup_job_tmp`(주입 콜백 — 이 모듈의 유일한 삭제 지점)에
+    경로 목록을 넘겨서만 한다(실패분은 재시도 목록으로). 반환 = 정리를 시도한 파일 수."""
+    base = CONVERT_TMP_DIR
+    if not base.is_dir():
+        return 0
+    keep = set()
+    for p in keep_paths:
+        try:
+            keep.add(Path(p).resolve())
+        except OSError:
+            continue
+    orphans: List[str] = []
+    for entry in base.iterdir():
+        try:
+            if entry.is_symlink() or not entry.is_file():
+                continue
+            if entry.resolve() in keep:
+                continue
+        except OSError:
+            continue
+        orphans.append(str(entry))
+    return job_runner.release_paths(orphans)
+
+
 # 실패 분류·임시 파일 정리 주입. 잡 이벤트 구독자(반입 건 훅·실패 수집)는 각 서비스 모듈이 import 시 등록한다.
 job_runner.configure(
     cleanup=_cleanup_job_tmp,

@@ -308,7 +308,7 @@ def test_store_write_failure_is_only_a_warning_and_the_job_still_runs(persistent
         raise RuntimeError("db locked")
 
     monkeypatch.setattr(persistent_jobs, "record_submitted", broken)
-    monkeypatch.setattr(persistent_jobs, "record_started", broken)
+    # stage-70 PR-C(B-4): 시작 기록 실패는 더 이상 경고가 아니라 잡 `error` 확정이다(test_job_recovery V-2) — 여기선 제외.
     monkeypatch.setattr(persistent_jobs, "record_finished", broken)
     monkeypatch.setattr(cs, "_do_explain_job", lambda job_id, job: {"ok": 1})
     jid = _submit("explain", jobs_cleanup, document_id=5)

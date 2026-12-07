@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import re
 import shutil
 import sqlite3
@@ -16,7 +17,7 @@ from sqlalchemy import text
 
 from database import BASE_DIR, DB_PATH, engine
 from exceptions import ConflictError, NotFoundError, ValidationAppError
-from services import convert_service
+from services import convert_service, job_recovery
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")  # stage-58 규약 B
 
@@ -167,5 +168,12 @@ def restore_backup(backup_id: str, confirm: str) -> Dict:
     engine.dispose()
     with engine.connect() as verify_conn:
         verify_conn.execute(text("SELECT COUNT(*) FROM categories"))
+
+    # stage-70(설계 §4.37 ⑦) — 복원본의 미종료 잡 행은 `interrupted`로 닫고(재투입 0) 메모리 레지스트리·반입 건을 맞춘다.
+    # 실패해도 복원 응답은 성공(다음 기동의 연령 가드가 2차 방어).
+    try:
+        job_recovery.after_restore()
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).warning("백업 복원 후 잡 정리 실패(복원은 성공)", exc_info=True)
 
     return {"restored_from": backup_id, "pre_restore_backup": pre_restore["id"]}
