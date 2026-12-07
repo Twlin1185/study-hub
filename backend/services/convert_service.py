@@ -1618,14 +1618,30 @@ def list_jobs_overview() -> dict:
 # ---------------------------------------------------------------------------
 # 변환(F23·F34·F35-1) — 파일 업로드/URL → LLM 엔진 → 반입 preview로 자동 연결
 # ---------------------------------------------------------------------------
+def _assemble_source_prompt(instructions: str, attach: str) -> str:
+    """원본 첨부 프롬프트 조립 1곳 — `지시문 + 구분자 + 첨부 꼬리`(꼬리 = `prompts/attach.*.md`)."""
+    return f"{instructions}\n\n---\n\n{attach}"
+
+
+def _api_text_block(filename: str, text: str) -> List[dict]:
+    """API 엔진용 텍스트 첨부 블록(임베드 텍스트를 content block으로) — convert·답지 공용."""
+    return [{"type": "text", "text": f"\n\n## 원본 파일 내용 ({filename})\n\n{text}\n"}]
+
+
+def _source_attach_mode(engine: str, group: str) -> str:
+    """엔진 × 판별군 → 원본 첨부 방식(순수 결정표 — 파일·잡 접근 0). 반환 = `cli_path`·`codex_extract`·
+    `api_file`·`embedded`·`embedded_api`(= `prompts/attach.*.<mode>.md` 꼬리 종류).
+    B군(docx/xlsx)은 3엔진 모두 추출 텍스트 삽입, text는 CLI만 경로 전달(codex·API는 텍스트 삽입)."""
+    if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
+        return "embedded" if group in ("docx", "xlsx") else "cli_path"
+    if engine == llm_engine_service.ENGINE_CODEX_CLI:
+        return "embedded" if group in ("text", "docx", "xlsx") else "codex_extract"
+    return "embedded_api" if group in ("text", "docx", "xlsx") else "api_file"
+
+
 def _build_convert_prompt_cli(convert_md: str, tmp_path: Path) -> str:
-    return (
-        f"{convert_md}\n\n---\n\n"
-        "## 이번 변환 대상\n"
-        f"다음 경로의 원본 파일을 위 지시(§0~§8)에 따라 반입 JSON으로 변환하라.\n"
-        f"파일 경로: {tmp_path.resolve()}\n"
-        "Read 도구로 파일을 직접 읽어 내용을 파악하라(PDF·이미지 포함). "
-        "최종 출력은 설명 문장·코드펜스 없이 순수 JSON 객체 하나만 출력하라."
+    return _assemble_source_prompt(
+        convert_md, prompt_store.render("attach.convert.cli_path", file_path=str(tmp_path.resolve()))
     )
 
 
@@ -1635,13 +1651,8 @@ def _build_convert_prompt_api(
     """`group`·`file_type`은 판별 계층(§4.18 ①②③) 결과 — `_api_content_blocks_for_file`이
     확장자 재분기 없이 그대로 쓴다(pdf/image 전용 호출, 검토 적발 수정)."""
     blocks = _api_content_blocks_for_file(tmp_path, group=group, file_type=file_type)
-    prompt_text = (
-        f"{convert_md}\n\n---\n\n"
-        "## 이번 변환 대상\n"
-        f"원본 파일명: {tmp_path.name}\n"
-        "이 메시지에 원본 파일 내용을 함께 첨부했다(도구 호출 없이 첨부 내용만으로 판단하라). "
-        "위 지시(§0~§8)에 따라 반입 JSON으로 변환하라. "
-        "최종 출력은 설명 문장·코드펜스 없이 순수 JSON 객체 하나만 출력하라."
+    prompt_text = _assemble_source_prompt(
+        convert_md, prompt_store.render("attach.convert.api_file", file_name=tmp_path.name)
     )
     return prompt_text, blocks
 
@@ -1654,16 +1665,9 @@ def _build_convert_prompt_codex(convert_md: str, tmp_path: Path, *, group: Optio
     `group`은 판별 계층(§4.18 ①②③) 결과 — 지정되면 확장자 재분기 없이 pdf/image 여부를
     가른다(검토 적발 수정). 미지정이면 `build_text_for_prompt`가 확장자로 판별한다."""
     extracted = codex_adapter.build_text_for_prompt(tmp_path, group=group)
-    return (
-        f"{convert_md}\n\n---\n\n"
-        "## 이번 변환 대상 — 추출된 원본 텍스트\n"
-        f"원본 파일명: {tmp_path.name}\n"
-        "아래는 원본에서 추출한 텍스트다(PDF는 페이지 구분자 '--- page N ---' 포함 — 추출 "
-        "과정에서 레이아웃이 깨졌을 수 있으니 문맥으로 보정해 읽어라). 파일을 직접 열지 말고 "
-        "이 텍스트만으로 판단하라.\n\n"
-        f"{extracted}\n\n"
-        "위 지시(§0~§8)에 따라 반입 JSON으로 변환하라. "
-        "최종 출력은 설명 문장·코드펜스 없이 순수 JSON 객체 하나만 출력하라."
+    return _assemble_source_prompt(
+        convert_md,
+        prompt_store.render("attach.convert.codex_extract", file_name=tmp_path.name, extracted=extracted),
     )
 
 
@@ -1692,28 +1696,16 @@ def _run_codex_streaming(
 # Read는 docx/xlsx를 못 읽고, cp949는 Read가 utf-8 전제라 그대로 넘기면 깨진다).
 # ---------------------------------------------------------------------------
 def _build_embedded_text_prompt(convert_md: str, filename: str, text: str) -> str:
-    return (
-        f"{convert_md}\n\n---\n\n"
-        "## 이번 변환 대상 — 추출된 원본 텍스트\n"
-        f"원본 파일명: {filename}\n"
-        "아래는 원본에서 그대로 추출·디코드한 텍스트다. 파일을 직접 열지 말고 "
-        "이 텍스트만으로 판단하라.\n\n"
-        f"{text}\n\n"
-        "위 지시(§0~§8)에 따라 반입 JSON으로 변환하라. "
-        "최종 출력은 설명 문장·코드펜스 없이 순수 JSON 객체 하나만 출력하라."
+    return _assemble_source_prompt(
+        convert_md, prompt_store.render("attach.convert.embedded", file_name=filename, text=text)
     )
 
 
 def _build_embedded_text_prompt_api(convert_md: str, filename: str, text: str) -> Tuple[str, List[dict]]:
-    prompt_text = (
-        f"{convert_md}\n\n---\n\n"
-        "## 이번 변환 대상\n"
-        f"원본 파일명: {filename}\n"
-        "이 메시지에 원본에서 그대로 추출·디코드한 텍스트를 함께 첨부했다(도구 호출 없이 "
-        "첨부 내용만으로 판단하라). 위 지시(§0~§8)에 따라 반입 JSON으로 변환하라. "
-        "최종 출력은 설명 문장·코드펜스 없이 순수 JSON 객체 하나만 출력하라."
+    prompt_text = _assemble_source_prompt(
+        convert_md, prompt_store.render("attach.convert.embedded_api", file_name=filename)
     )
-    blocks = [{"type": "text", "text": f"\n\n## 원본 파일 내용 ({filename})\n\n{text}\n"}]
+    blocks = _api_text_block(filename, text)
     return prompt_text, blocks
 
 
@@ -1778,34 +1770,27 @@ def _do_convert(job_id: str, job: dict) -> dict:
     suffix = f"\n\n{directives}" if directives else ""
 
     def _build_prompt(engine: str) -> Tuple[str, Optional[List[dict]]]:
-        if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
+        mode = _source_attach_mode(engine, detected.group)
+        if mode == "cli_path":
             # B군(docx/xlsx)은 Read 도구로 못 읽으므로 3엔진 공통으로 추출 텍스트를
-            # 프롬프트에 직접 삽입한다(§4.18 ④) — A군은 기존대로 파일 경로 전달.
-            if detected.group in ("docx", "xlsx"):
-                prompt = _build_embedded_text_prompt(convert_md, source_filename, detected.text) + suffix
-            else:
-                # cp949 재인코딩 tmp는 CLI가 **실제로 선택됐을 때만** 만든다(codex·api는
-                # detected.text를 직접 쓰므로 불필요 — S16 검토 9, 지연 생성 + 캐시).
-                cli_path = tmp_path
-                if detected.group == "text" and detected.encoding == "cp949":
-                    cli_path = _ensure_cli_recoded_tmp(job_id, job, source_filename, detected.text)
-                prompt = _build_convert_prompt_cli(convert_md, cli_path) + suffix
-            return prompt, None
-        elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-            # codex는 A·B군 모두 판별된 텍스트를 그대로 삽입한다(pdf만 기존 pypdf 경로).
-            if detected.group in ("text", "docx", "xlsx"):
-                prompt = _build_embedded_text_prompt(convert_md, source_filename, detected.text) + suffix
-            else:
-                prompt = _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group) + suffix
-            return prompt, None
-        else:
-            if detected.group in ("text", "docx", "xlsx"):
-                prompt_text, blocks = _build_embedded_text_prompt_api(convert_md, source_filename, detected.text)
-            else:
-                prompt_text, blocks = _build_convert_prompt_api(
-                    convert_md, tmp_path, group=detected.group, file_type=detected.file_type
-                )
-            return prompt_text + suffix, blocks
+            # 프롬프트에 직접 삽입한다(§4.18 ④ — 결정표가 embedded로 보낸다) — A군은 기존대로 파일 경로 전달.
+            # cp949 재인코딩 tmp는 CLI가 **실제로 선택됐을 때만** 만든다(codex·api는
+            # detected.text를 직접 쓰므로 불필요 — S16 검토 9, 지연 생성 + 캐시).
+            cli_path = tmp_path
+            if detected.group == "text" and detected.encoding == "cp949":
+                cli_path = _ensure_cli_recoded_tmp(job_id, job, source_filename, detected.text)
+            return _build_convert_prompt_cli(convert_md, cli_path) + suffix, None
+        if mode == "codex_extract":
+            return _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group) + suffix, None
+        if mode == "embedded":
+            return _build_embedded_text_prompt(convert_md, source_filename, detected.text) + suffix, None
+        if mode == "embedded_api":
+            prompt_text, blocks = _build_embedded_text_prompt_api(convert_md, source_filename, detected.text)
+        else:  # api_file
+            prompt_text, blocks = _build_convert_prompt_api(
+                convert_md, tmp_path, group=detected.group, file_type=detected.file_type
+            )
+        return prompt_text + suffix, blocks
 
     text_result = _run_llm_with_fallback(job_id, job, _build_prompt)
 
@@ -2689,26 +2674,17 @@ def _answer_key_instructions() -> str:
 
 
 def _build_answer_key_prompt_cli(tmp_path: Path, filename: str) -> str:
-    return (
-        f"{_answer_key_instructions()}\n\n---\n\n"
-        "## 이번 대상 — 답지·해설지 원본\n"
-        f"파일 경로: {tmp_path.resolve()}\n"
-        f"원본 파일명: {filename}\n"
-        "Read 도구로 파일을 직접 읽어 내용을 파악하라(PDF·이미지 포함). "
-        "최종 출력은 설명 문장·코드펜스 없이 순수 JSON 객체 하나만 출력하라."
+    return _assemble_source_prompt(
+        _answer_key_instructions(),
+        prompt_store.render("attach.answer_key.cli_path", file_path=str(tmp_path.resolve()), file_name=filename),
     )
 
 
 def _build_answer_key_prompt_codex(tmp_path: Path, filename: str, *, group: Optional[str] = None) -> str:
     extracted = codex_adapter.build_text_for_prompt(tmp_path, group=group)
-    return (
-        f"{_answer_key_instructions()}\n\n---\n\n"
-        "## 이번 대상 — 추출된 답지·해설지 원본 텍스트\n"
-        f"원본 파일명: {filename}\n"
-        "아래는 원본에서 추출한 텍스트다(PDF는 페이지 구분자 포함 — 레이아웃이 깨졌을 수 있으니 "
-        "문맥으로 보정해 읽어라). 파일을 직접 열지 말고 이 텍스트만으로 판단하라.\n\n"
-        f"{extracted}\n\n"
-        "최종 출력은 설명 문장·코드펜스 없이 순수 JSON 객체 하나만 출력하라."
+    return _assemble_source_prompt(
+        _answer_key_instructions(),
+        prompt_store.render("attach.answer_key.codex_extract", file_name=filename, extracted=extracted),
     )
 
 
@@ -2716,38 +2692,24 @@ def _build_answer_key_prompt_api(
     tmp_path: Path, filename: str, *, group: str, file_type: str
 ) -> Tuple[str, List[dict]]:
     blocks = _api_content_blocks_for_file(tmp_path, group=group, file_type=file_type)
-    prompt_text = (
-        f"{_answer_key_instructions()}\n\n---\n\n"
-        "## 이번 대상 — 답지·해설지 원본\n"
-        f"원본 파일명: {filename}\n"
-        "이 메시지에 원본 파일 내용을 함께 첨부했다(도구 호출 없이 첨부 내용만으로 판단하라). "
-        "최종 출력은 설명 문장·코드펜스 없이 순수 JSON 객체 하나만 출력하라."
+    prompt_text = _assemble_source_prompt(
+        _answer_key_instructions(), prompt_store.render("attach.answer_key.api_file", file_name=filename)
     )
     return prompt_text, blocks
 
 
 def _build_answer_key_embedded_prompt(filename: str, text: str) -> str:
-    return (
-        f"{_answer_key_instructions()}\n\n---\n\n"
-        "## 이번 대상 — 추출된 답지·해설지 원본 텍스트\n"
-        f"원본 파일명: {filename}\n"
-        "아래는 원본에서 그대로 추출·디코드한 텍스트다. 파일을 직접 열지 말고 "
-        "이 텍스트만으로 판단하라.\n\n"
-        f"{text}\n\n"
-        "최종 출력은 설명 문장·코드펜스 없이 순수 JSON 객체 하나만 출력하라."
+    return _assemble_source_prompt(
+        _answer_key_instructions(),
+        prompt_store.render("attach.answer_key.embedded", file_name=filename, text=text),
     )
 
 
 def _build_answer_key_embedded_prompt_api(filename: str, text: str) -> Tuple[str, List[dict]]:
-    prompt_text = (
-        f"{_answer_key_instructions()}\n\n---\n\n"
-        "## 이번 대상 — 답지·해설지 원본\n"
-        f"원본 파일명: {filename}\n"
-        "이 메시지에 원본에서 그대로 추출·디코드한 텍스트를 함께 첨부했다(도구 호출 없이 "
-        "첨부 내용만으로 판단하라). 최종 출력은 설명 문장·코드펜스 없이 순수 JSON 객체 하나만 "
-        "출력하라."
+    prompt_text = _assemble_source_prompt(
+        _answer_key_instructions(), prompt_store.render("attach.answer_key.embedded_api", file_name=filename)
     )
-    blocks = [{"type": "text", "text": f"\n\n## 원본 파일 내용 ({filename})\n\n{text}\n"}]
+    blocks = _api_text_block(filename, text)
     return prompt_text, blocks
 
 
@@ -2788,29 +2750,21 @@ def _do_answer_key_job(job_id: str, job: dict) -> dict:
     detected = _detect_import_format(source_filename, source_bytes)
 
     def _build_prompt(engine: str) -> Tuple[str, Optional[List[dict]]]:
-        if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-            if detected.group in ("docx", "xlsx"):
-                prompt = _build_answer_key_embedded_prompt(source_filename, detected.text)
-            else:
-                cli_path = tmp_path
-                if detected.group == "text" and detected.encoding == "cp949":
-                    cli_path = _ensure_cli_recoded_tmp(job_id, job, source_filename, detected.text)
-                prompt = _build_answer_key_prompt_cli(cli_path, source_filename)
-            return prompt, None
-        elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-            if detected.group in ("text", "docx", "xlsx"):
-                prompt = _build_answer_key_embedded_prompt(source_filename, detected.text)
-            else:
-                prompt = _build_answer_key_prompt_codex(tmp_path, source_filename, group=detected.group)
-            return prompt, None
-        else:
-            if detected.group in ("text", "docx", "xlsx"):
-                prompt_text, blocks = _build_answer_key_embedded_prompt_api(source_filename, detected.text)
-            else:
-                prompt_text, blocks = _build_answer_key_prompt_api(
-                    tmp_path, source_filename, group=detected.group, file_type=detected.file_type
-                )
-            return prompt_text, blocks
+        mode = _source_attach_mode(engine, detected.group)
+        if mode == "cli_path":
+            cli_path = tmp_path
+            if detected.group == "text" and detected.encoding == "cp949":
+                cli_path = _ensure_cli_recoded_tmp(job_id, job, source_filename, detected.text)
+            return _build_answer_key_prompt_cli(cli_path, source_filename), None
+        if mode == "codex_extract":
+            return _build_answer_key_prompt_codex(tmp_path, source_filename, group=detected.group), None
+        if mode == "embedded":
+            return _build_answer_key_embedded_prompt(source_filename, detected.text), None
+        if mode == "embedded_api":
+            return _build_answer_key_embedded_prompt_api(source_filename, detected.text)
+        return _build_answer_key_prompt_api(
+            tmp_path, source_filename, group=detected.group, file_type=detected.file_type
+        )
 
     text_result = _run_llm_with_fallback(job_id, job, _build_prompt)
 
@@ -3603,32 +3557,24 @@ def _regression_run_case(job_id: str, job: dict, record: dict) -> Tuple[str, Opt
         return p
 
     def _build_prompt(engine: str) -> Tuple[str, Optional[List[dict]]]:
-        if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-            if detected.group in ("docx", "xlsx"):
-                prompt = _build_embedded_text_prompt(convert_md, filename, detected.text)
+        mode = _source_attach_mode(engine, detected.group)
+        if mode == "cli_path":
+            if detected.group == "text" and detected.encoding == "cp949":
+                cli_path = _tmp_for_case(f"utf8_{filename}", detected.text.encode("utf-8"))
             else:
-                if detected.group == "text" and detected.encoding == "cp949":
-                    cli_path = _tmp_for_case(f"utf8_{filename}", detected.text.encode("utf-8"))
-                else:
-                    cli_path = _tmp_for_case(filename, data)
-                prompt = _build_convert_prompt_cli(convert_md, cli_path)
-            return prompt, None
-        elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-            if detected.group in ("text", "docx", "xlsx"):
-                prompt = _build_embedded_text_prompt(convert_md, filename, detected.text)
-            else:
-                tmp_path = _tmp_for_case(filename, data)
-                prompt = _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group)
-            return prompt, None
-        else:
-            if detected.group in ("text", "docx", "xlsx"):
-                prompt_text, blocks = _build_embedded_text_prompt_api(convert_md, filename, detected.text)
-            else:
-                tmp_path = _tmp_for_case(filename, data)
-                prompt_text, blocks = _build_convert_prompt_api(
-                    convert_md, tmp_path, group=detected.group, file_type=detected.file_type
-                )
-            return prompt_text, blocks
+                cli_path = _tmp_for_case(filename, data)
+            return _build_convert_prompt_cli(convert_md, cli_path), None
+        if mode == "codex_extract":
+            tmp_path = _tmp_for_case(filename, data)
+            return _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group), None
+        if mode == "embedded":
+            return _build_embedded_text_prompt(convert_md, filename, detected.text), None
+        if mode == "embedded_api":
+            return _build_embedded_text_prompt_api(convert_md, filename, detected.text)
+        tmp_path = _tmp_for_case(filename, data)  # api_file
+        return _build_convert_prompt_api(
+            convert_md, tmp_path, group=detected.group, file_type=detected.file_type
+        )
 
     try:
         # 단발 호출(fallback=False) — 취소 체크·단계 표시·`_handle_engine_failure` 없음(현행 보존).
