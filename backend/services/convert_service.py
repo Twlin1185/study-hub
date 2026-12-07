@@ -1285,7 +1285,7 @@ job_runner.configure(
 )
 
 # 10 kind 전부 명시 등록(이동 전 `else` = explain 포함). 늦은 결합 — 테스트가 `cs._do_*`를 바꿔 끼운다.
-# stage-70(설계 §4.37) — 레인(bulk|interactive)·재투입 가능 여부(requeue)는 이 10줄이 유일한 정본이다(레인 동작은 PR-D).
+# stage-70(설계 §4.37) — 레인(bulk|interactive)·재투입 가능 여부(requeue)는 이 10줄이 유일한 정본이다(레인별 큐·워커 분배 = `job_runner.submit`).
 job_runner.register_handler("convert", lambda job_id, job: _do_convert(job_id, job), lane="bulk", requeue=True)
 job_runner.register_handler("fetch", lambda job_id, job: _do_fetch(job_id, job), lane="bulk", requeue=True)
 job_runner.register_handler("regenerate", lambda job_id, job: _do_regenerate(job_id, job), lane="interactive", requeue=True)

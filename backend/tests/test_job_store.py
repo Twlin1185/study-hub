@@ -363,3 +363,28 @@ def test_lifespan_installs_the_store_on_the_isolated_db_only(persistent_jobs, tm
 def test_store_injection_is_released_between_tests():
     """바로 위 lifespan 테스트가 주입한 저장소가 다음 테스트로 새지 않는다(conftest 자동 해제)."""
     assert not job_runner.has_store()
+
+
+# ===========================================================================
+# 검토 경미 3 — DoD 5: 백업 산출물(VACUUM INTO)에 `jobs` 표가 포함된다(코드 0 — 직접 단언)
+# ===========================================================================
+def test_create_backup_output_contains_the_jobs_table_and_rows(persistent_jobs, monkeypatch, tmp_path):
+    from pathlib import Path
+
+    from services import backup_service
+
+    jid = _jid("zz_bk")
+    persistent_jobs.record_submitted(jid, _record("explain", document_id=3))
+    monkeypatch.setattr(backup_service, "DB_PATH", Path(database.engine.url.database))  # 격리 DB(Alembic head)
+    monkeypatch.setattr(backup_service, "SOURCES_DIR", tmp_path / "no_sources")  # 실 sources/ 무접촉
+    # BACKUPS_DIR는 conftest 자동 격리(임시 디렉터리)
+    result = backup_service.create_backup(label="jobs_check")
+    db_file = backup_service._db_backup_path(result["id"])
+    assert db_file.exists() and db_file.resolve().is_relative_to(backup_service.BACKUPS_DIR.resolve())
+    conn = sqlite3.connect(str(db_file))
+    try:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert "jobs" in tables
+        assert conn.execute("SELECT status FROM jobs WHERE id=?", (jid,)).fetchone() == ("queued",)
+    finally:
+        conn.close()
