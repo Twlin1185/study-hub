@@ -6,8 +6,8 @@
 - 락 규율 무변: 잡 레코드 상태의 읽기·쓰기는 `JOBS_LOCK` 한 락 아래(설계 §4.24 ⓑ 취소-완료 레이스 직렬화) ·
   훅 호출과 파일·프로세스 IO는 락 밖.
 - kind 분기는 `register_handler(kind, fn)`로 등록된 핸들러 조회로 대체됐다(`_job_ref`의 kind→참조 표는 순수 매핑).
-- 실패 분류(`classify_failure`)와 훅·수집 콜백은 `configure(...)`로 주입된다.
-  **PR-B 한정 임시 수단**: 훅 4종·실패 수집 콜백(`hook_*`·`collect_failure`)은 PR-C에서 `on_event` 구독으로 대체된다.
+- 실패 분류(`classify_failure`)와 임시 파일 정리(`cleanup`)는 `configure(...)`로 주입된다.
+- 잡 이벤트(`started`·`done`·`failed`·`cancelled`)는 `on_event(fn)` 구독자가 `fn(event, snap)`로 받는다(PR-C).
 """
 from __future__ import annotations
 
@@ -56,45 +56,35 @@ def _default_classify_failure(exc: Exception, job: dict, job_id: str) -> dict:
 
 # 실패 분류 주입(`configure(classify_failure=…)`) — `fn(exc, job, job_id) -> {"error", "error_info", "raw_output"}`.
 _CLASSIFY_FAILURE: Callable[[Exception, dict, str], dict] = _default_classify_failure
-# PR-B 한정 임시 수단 — PR-C에서 `on_event` 구독(started·done·failed·cancelled)으로 대체된다.
-_HOOKS: Dict[str, Callable[..., None]] = {
-    "started": _noop,
-    "done": _noop,
-    "failed": _noop,
-    "cancelled": _noop,
-    "collect": _noop,
-}
-
-
 # 잡 종료 시 임시 파일 정리 콜백(`fn(job)`; `job`은 None일 수 있다) — 파일 변경 호출은 이 모듈에 두지 않는다.
 _CLEANUP: Callable[[Optional[dict]], None] = _noop
+
+# 이벤트 구독자(`fn(event, snap)`) — 등록 순서 = 호출 순서. 같은 함수 중복 등록은 무시한다.
+_SUBSCRIBERS: List[Callable[[str, dict], None]] = []
+
+
+def on_event(fn: Callable[[str, dict], None]) -> None:
+    """잡 이벤트 구독 — `event` ∈ {started, done, failed, cancelled}. `snap`은 `event_snapshot`의 키 전부."""
+    if fn not in _SUBSCRIBERS:
+        _SUBSCRIBERS.append(fn)
+
+
+def _emit(event: str, snap: dict) -> None:
+    for fn in list(_SUBSCRIBERS):
+        fn(event, snap)
 
 
 def configure(
     *,
     cleanup: Optional[Callable[[Optional[dict]], None]] = None,
     classify_failure: Optional[Callable[[Exception, dict, str], dict]] = None,
-    hook_started: Optional[Callable[..., None]] = None,
-    hook_done: Optional[Callable[..., None]] = None,
-    hook_failed: Optional[Callable[..., None]] = None,
-    hook_cancelled: Optional[Callable[..., None]] = None,
-    collect_failure: Optional[Callable[..., None]] = None,
 ) -> None:
-    """실패 분류 함수와(PR-B 임시) 훅·수집 콜백을 주입한다. `None`인 인자는 기존 값을 유지한다."""
+    """실패 분류 함수와 임시 파일 정리 콜백을 주입한다. `None`인 인자는 기존 값을 유지한다."""
     global _CLASSIFY_FAILURE, _CLEANUP
     if cleanup is not None:
         _CLEANUP = cleanup
     if classify_failure is not None:
         _CLASSIFY_FAILURE = classify_failure
-    for name, fn in (
-        ("started", hook_started),
-        ("done", hook_done),
-        ("failed", hook_failed),
-        ("cancelled", hook_cancelled),
-        ("collect", collect_failure),
-    ):
-        if fn is not None:
-            _HOOKS[name] = fn
 
 
 def register_handler(kind: str, fn: Callable[[str, dict], Any]) -> None:
@@ -291,15 +281,9 @@ def worker_loop() -> None:
                 continue
             job["_dequeued_at"] = dt.datetime.now()
             CURRENT_JOB_ID = job_id
-            started_snapshot = run_hook_snapshot(job_id, job)
-        # S56(F63, 설계 §4.34 ③) — 반입 건 `job_started` 훅(락 밖 · best-effort · 잡 무영향).
-        if started_snapshot is not None:
-            _HOOKS["started"](
-                started_snapshot["run_id"],
-                job_id=job_id,
-                job_kind=started_snapshot["kind"],
-                is_split_piece=started_snapshot["is_split_piece"],
-            )
+            started_snapshot = event_snapshot(job_id, job)
+        # S56(F63, 설계 §4.34 ③) — `started` 이벤트(락 밖 · 구독자가 `_run_id` 없는 잡을 건너뛴다).
+        _emit("started", started_snapshot)
         try:
             process_job(job_id)
         finally:
@@ -331,6 +315,25 @@ def run_hook_snapshot(job_id: str, job: dict) -> Optional[dict]:
     }
 
 
+def event_snapshot(job_id: str, job: dict, *, raw_output: Optional[str] = None) -> dict:
+    """이벤트 구독자에 넘기는 스냅샷(`JOBS_LOCK` 아래에서 호출) — `run_hook_snapshot`의 키 전부 + 실패 수집이 쓰던
+    값. `_run_id`가 없는 잡도 만든다(`run_id` = None — 구독자가 스스로 건너뛴다).
+    `source_bytes`는 현행 값 그대로(잡의 `_source_bytes`) — PR-E에서 `tmp_path` 파일 읽기로 바뀐다."""
+    base = run_hook_snapshot(job_id, job)
+    if base is None:
+        base = run_hook_snapshot(job_id, {**job, "_run_id": -1})
+        base["run_id"] = None
+    return {
+        **base,
+        "engine": job.get("_engine"),
+        "source_filename": job.get("_source_filename"),
+        "tmp_path": job.get("_tmp_path"),
+        "error_info": job.get("_error_info"),
+        "raw_output": raw_output,
+        "source_bytes": job.get("_source_bytes"),
+    }
+
+
 def process_job(job_id: str) -> None:
     with JOBS_LOCK:
         job = JOBS.get(job_id)
@@ -358,30 +361,16 @@ def process_job(job_id: str) -> None:
                 record_eta_sample(
                     job["kind"], job.get("_input_size") or 0, int((now - started).total_seconds() * 1000)
                 )
-                done_snapshot = run_hook_snapshot(job_id, job)
-        # S56(F63, 설계 §4.34 ③) — 완료 훅(convert·fetch → preview_ready · answer_key →
-        # preview_ready · split_analyze → split_analyzed). 락 밖 · best-effort · 잡 무영향.
+                done_snapshot = event_snapshot(job_id, job)
+        # S56(F63, 설계 §4.34 ③) — `done` 이벤트(convert·fetch → preview_ready · answer_key →
+        # preview_ready · split_analyze → split_analyzed). 락 밖. 취소가 이긴 경우는 발화하지 않는다.
         if done_snapshot is not None:
-            _HOOKS["done"](
-                done_snapshot["run_id"],
-                job_id=job_id,
-                job_kind=done_snapshot["kind"],
-                preview_id=done_snapshot["preview_id"],
-                chunk_index=done_snapshot["chunk_index"],
-                chunks=done_snapshot["chunks"],
-            )
+            _emit("done", done_snapshot)
     except JobCancelled:
         # S22(F48 ②) — 취소 확정 후 조기 종료 신호. 잡 상태는 `cancel_job`이 이미
         # 'cancelled'로 확정해 두었다 — 여기서는 아무 것도 기록하지 않는다(오류 아님).
         pass
     except Exception as exc:  # noqa: BLE001 - 잡 실패를 기록하고 워커는 계속 돈다
-        collect_job_kind: Optional[str] = None
-        collect_error_info: Optional[dict] = None
-        collect_engine: Optional[str] = None
-        collect_source_filename: Optional[str] = None
-        collect_source_bytes: Optional[bytes] = None
-        collect_raw_output: Optional[str] = None
-        collect_run_id: Optional[int] = None
         failed_snapshot: Optional[dict] = None
         with JOBS_LOCK:
             job = JOBS.get(job_id)
@@ -397,41 +386,13 @@ def process_job(job_id: str) -> None:
                 classified = _CLASSIFY_FAILURE(exc, job, job_id)
                 job["error"] = classified["error"]
                 job["_error_info"] = classified["error_info"]
-                # S20(F46, 설계 §4.22 ① — 수집 훅 지점 1) — convert·fetch 잡 실패만 수집
-                # 대상(대상 kind는 improve_service가 필터). best-effort — 값만 여기서
-                # 스냅샷하고 실제 IO는 락 밖에서 수행한다(cases 파일 IO를 잡 락 아래
-                # 두지 않는다). S23(F49 ㉳, §4.22 수집 지점 확장) — split_analyze 잡 실패도
-                # 같은 규칙(대상 kind는 invalid_output 등 3종, too_large·환경 실패 제외)으로
-                # 수집한다.
-                failed_snapshot = run_hook_snapshot(job_id, job)
-                # PR-B 임시 — kind 필터(convert·fetch·split_analyze)는 주입된 수집 콜백 쪽에 있다.
-                collect_job_kind = job.get("kind")
-                collect_run_id = job.get("_run_id")  # S56(FB-31) — 사례 ↔ 반입 건 연결
-                collect_error_info = job.get("_error_info")
-                collect_engine = job.get("_engine")
-                collect_source_filename = job.get("_source_filename")
-                collect_source_bytes = job.get("_source_bytes")
-                collect_raw_output = classified["raw_output"]
-        if collect_job_kind is not None:
-            _HOOKS["collect"](
-                collect_job_kind,
-                collect_error_info,
-                engine=collect_engine,
-                source_filename=collect_source_filename,
-                source_bytes=collect_source_bytes,
-                output_text=collect_raw_output,
-                run_id=collect_run_id,
-            )
-        # S56(F63, 설계 §4.34 ③) — `job_failed {error_kind, message}` 훅(락 밖 · best-effort).
+                # S20(F46, 설계 §4.22 ①) 실패 사례 수집·S56(F63) `job_failed` 훅은 모두 `failed` 이벤트
+                # 구독자의 몫이다(수집 대상 kind 필터도 구독자 쪽). best-effort — 값만 여기서 스냅샷하고
+                # 실제 IO는 락 밖에서 수행한다(cases 파일 IO를 잡 락 아래 두지 않는다).
+                failed_snapshot = event_snapshot(job_id, job, raw_output=classified["raw_output"])
+        # `failed` 이벤트(락 밖) — 임시 파일 삭제(`finally`)보다 먼저. 구독자 호출 순서 = 수집 → 반입 건 훅.
         if failed_snapshot is not None:
-            _HOOKS["failed"](
-                failed_snapshot["run_id"],
-                job_id=job_id,
-                job_kind=failed_snapshot["kind"],
-                error_kind=failed_snapshot["error_kind"],
-                error_message=failed_snapshot["error_message"],
-                is_split_piece=failed_snapshot["is_split_piece"],
-            )
+            _emit("failed", failed_snapshot)
     finally:
         # 임시 파일 정리는 주입된 콜백이 맡는다(`configure(cleanup=…)` — 같은 위치·같은 시점).
         _CLEANUP(job)
@@ -521,7 +482,7 @@ def cancel(job_id: str) -> dict:
         if job_id == CURRENT_JOB_ID:
             proc_to_kill = job.get("_proc")
             stream_to_close = job.get("_api_stream")
-        cancelled_snapshot = run_hook_snapshot(job_id, job)
+        cancelled_snapshot = event_snapshot(job_id, job)
 
     if proc_to_kill is not None:
         terminate_process_tree(proc_to_kill)
@@ -531,14 +492,8 @@ def cancel(job_id: str) -> dict:
         except Exception:  # noqa: BLE001 - 스트림 종료 실패는 취소 확정에 영향 없음
             _LOGGER.warning("API 엔진 스트림 종료 중 오류(취소는 이미 확정됨)", exc_info=True)
 
-    # S56(F63, 설계 §4.34 ③) — `job_cancelled` 훅(취소 확정 후 · best-effort).
-    if cancelled_snapshot is not None:
-        _HOOKS["cancelled"](
-            cancelled_snapshot["run_id"],
-            job_id=job_id,
-            job_kind=cancelled_snapshot["kind"],
-            is_split_piece=cancelled_snapshot["is_split_piece"],
-        )
+    # S56(F63, 설계 §4.34 ③) — `cancelled` 이벤트(취소 확정 후).
+    _emit("cancelled", cancelled_snapshot)
 
     return {"status": "cancelled", "usage": usage_snapshot}
 

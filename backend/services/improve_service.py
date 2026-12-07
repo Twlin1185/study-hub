@@ -38,7 +38,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from database import BASE_DIR
 from exceptions import ConflictError, NotFoundError, ValidationAppError
-from services import preview_store, prompt_store, source_match
+from services import job_runner, preview_store, prompt_store, source_match
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1008,3 +1008,27 @@ def get_reg_status(reg_id: str) -> dict:
         "progress": job.get("progress"),
         "results": result.get("results", []),
     }
+
+
+# ---------------------------------------------------------------------------
+# 잡 이벤트 구독(stage-69 V3-05) — 실패한 잡만 사례로 수집한다(이동 전 `_process_job`의 수집 훅 지점).
+# ---------------------------------------------------------------------------
+_COLLECT_JOB_KINDS = ("convert", "fetch", "split_analyze")  # 수집 대상 잡 kind(이동 전 `_process_job`의 필터)
+
+
+def _on_job_event(event: str, snap: dict) -> None:
+    if event != "failed" or snap.get("kind") not in _COLLECT_JOB_KINDS:
+        return
+    # 모듈 전역을 호출 시점에 찾는다(테스트가 `collect_job_failure`를 바꿔 끼운다).
+    collect_job_failure(
+        snap["kind"],
+        snap.get("error_info"),
+        engine=snap.get("engine"),
+        source_filename=snap.get("source_filename"),
+        source_bytes=snap.get("source_bytes"),  # PR-E에서 `snap["tmp_path"]` 파일 읽기로 바뀐다(`_source_bytes` 제거)
+        output_text=snap.get("raw_output"),
+        run_id=snap.get("run_id"),
+    )
+
+
+job_runner.on_event(_on_job_event)  # 등록 1회 — `failed` 호출 순서: 이 구독자(수집)가 반입 건 훅보다 먼저

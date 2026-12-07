@@ -43,11 +43,13 @@ from database import BASE_DIR, SessionLocal
 from exceptions import AppError, ConflictError, NotFoundError, ValidationAppError
 from schemas.import_schema import PreviewResponse
 from services import (
+    applied_exam_service,
     claude_cli_adapter,
     codex_adapter,
     doc_extract,
     document_service,
     fetch_service,
+    improve_service,  # import_run_service보다 먼저 — 이벤트 구독 등록 순서(수집 → 반입 건 훅) 고정
     import_run_service,
     import_service,
     job_runner,
@@ -57,6 +59,7 @@ from services import (
     preview_store,
     prompt_store,
     settings_service,
+    source_match,
     tag_rule_service,
 )
 from services.llm_runner import ClaudeCliError  # 재수출 — 같은 클래스 객체(`except` 절 동일성 유지)
@@ -1173,31 +1176,6 @@ def list_jobs_overview() -> dict:
 # ---------------------------------------------------------------------------
 # job_runner 배선 — 실패 분류 주입 · 핸들러 등록(늦은 결합) · 훅 콜백(PR-B 임시)
 # ---------------------------------------------------------------------------
-def _hook_started_cb(*args: Any, **kwargs: Any) -> None:
-    import_run_service.hook_job_started(*args, **kwargs)  # 호출 시점에 모듈 속성 조회(테스트 패치 지점)
-
-
-def _hook_done_cb(*args: Any, **kwargs: Any) -> None:
-    import_run_service.hook_job_done(*args, **kwargs)
-
-
-def _hook_failed_cb(*args: Any, **kwargs: Any) -> None:
-    import_run_service.hook_job_failed(*args, **kwargs)
-
-
-def _hook_cancelled_cb(*args: Any, **kwargs: Any) -> None:
-    import_run_service.hook_job_cancelled(*args, **kwargs)
-
-
-def _collect_failure_cb(job_kind: str, error_info: Optional[dict], **kwargs: Any) -> None:
-    # 수집 대상 kind 필터(이동 전 `_process_job`의 `kind in (...)` 조건 그대로) — PR-C에서 구독자 쪽으로 간다.
-    if job_kind not in ("convert", "fetch", "split_analyze"):
-        return
-    from services import improve_service
-
-    improve_service.collect_job_failure(job_kind, error_info, **kwargs)
-
-
 def _cleanup_job_tmp(job: Optional[dict]) -> None:
     """잡 종료 시 임시 파일 정리(이동 전 `_process_job`의 `finally` 본문 그대로) — `CONVERT_TMP_DIR`이 이
     모듈에 있어 PR-E의 직속 경로 확인·재시도도 여기서 맡는다."""
@@ -1209,15 +1187,10 @@ def _cleanup_job_tmp(job: Optional[dict]) -> None:
         Path(extra).unlink(missing_ok=True)
 
 
-# PR-B 한정 임시 수단: 훅·수집 콜백 주입(PR-C에서 `job_runner.on_event` 구독으로 대체된다).
+# 실패 분류·임시 파일 정리 주입. 잡 이벤트 구독자(반입 건 훅·실패 수집)는 각 서비스 모듈이 import 시 등록한다.
 job_runner.configure(
     cleanup=_cleanup_job_tmp,
     classify_failure=_classify_job_failure,
-    hook_started=_hook_started_cb,
-    hook_done=_hook_done_cb,
-    hook_failed=_hook_failed_cb,
-    hook_cancelled=_hook_cancelled_cb,
-    collect_failure=_collect_failure_cb,
 )
 
 # 10 kind 전부 명시 등록(이동 전 `else` = explain 포함). 늦은 결합 — 테스트가 `cs._do_*`를 바꿔 끼운다.
@@ -1362,8 +1335,6 @@ def _do_convert(job_id: str, job: dict) -> dict:
     _set_phase(job_id, "preparing")
     # S20(F46, 설계 §4.22 ③ "사례집 주입") — convert.md 전문 + (있으면) convert.cases.md
     # "부속 사례집" 섹션. convert·fetch 공통 경로 1곳(중복 구현 금지).
-    from services import improve_service
-
     convert_md = improve_service.load_convert_prompt_with_casebook()
     tmp_path = Path(job["_tmp_path"]) if job.get("_tmp_path") else None
     if tmp_path is None:
@@ -1392,8 +1363,6 @@ def _do_convert(job_id: str, job: dict) -> dict:
     def _build_prompt(engine: str) -> Tuple[str, Optional[List[dict]]]:
         mode = _source_attach_mode(engine, detected.group)
         if mode == "cli_path":
-            # B군(docx/xlsx)은 Read 도구로 못 읽으므로 3엔진 공통으로 추출 텍스트를
-            # 프롬프트에 직접 삽입한다(§4.18 ④ — 결정표가 embedded로 보낸다) — A군은 기존대로 파일 경로 전달.
             # cp949 재인코딩 tmp는 CLI가 **실제로 선택됐을 때만** 만든다(codex·api는
             # detected.text를 직접 쓰므로 불필요 — S16 검토 9, 지연 생성 + 캐시).
             cli_path = tmp_path
@@ -1403,6 +1372,8 @@ def _do_convert(job_id: str, job: dict) -> dict:
         if mode == "codex_extract":
             return _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group) + suffix, None
         if mode == "embedded":
+            # B군(docx/xlsx)은 Read 도구로 못 읽으므로 3엔진 공통으로 추출 텍스트를
+            # 프롬프트에 직접 삽입한다(§4.18 ④ — 결정표가 embedded로 보낸다) — A군은 기존대로 파일 경로 전달.
             return _build_embedded_text_prompt(convert_md, source_filename, detected.text) + suffix, None
         if mode == "embedded_api":
             prompt_text, blocks = _build_embedded_text_prompt_api(convert_md, source_filename, detected.text)
@@ -1672,8 +1643,6 @@ def _do_fetch(job_id: str, job: dict) -> dict:
 
     # S20(F46, 설계 §4.22 ③ "사례집 주입") — convert.md 전문 + (있으면) convert.cases.md
     # "부속 사례집" 섹션. convert·fetch 공통 경로 1곳(중복 구현 금지).
-    from services import improve_service
-
     convert_md = improve_service.load_convert_prompt_with_casebook()
 
     if isinstance(fetched, FetchedFile):
@@ -2158,8 +2127,6 @@ def start_regenerate_job(
     # 비용 0, best-effort 부수 기록). F30 요청·응답·플로우는 무변경 — 수집 실패가 신고를
     # 막지 않는다.
     try:
-        from services import improve_service
-
         improve_service.collect_report_case(
             document_id=document.id,
             doc_no=document.doc_no,
@@ -2908,8 +2875,6 @@ def _do_applied_exam_job(job_id: str, job: dict) -> dict:
 
     # 검증 게이트 + 저장(잡 말미 한 트랜잭션) — 지연 import로 순환 의존을 피한다
     # (applied_exam_service가 모듈 최상단에서 이 모듈을 import하므로 역방향은 지연시킨다).
-    from services import applied_exam_service
-
     # S22(검토 반영 — 취소 확정과 저장 사이의 창 봉합) — LLM 반환 후에도 취소가 확정될 수
     # 있으므로, DB 쓰기(finalize_generation) 직전에 다시 한 번 확인한다. 창을 "LLM 반환~
     # 저장"에서 "이 체크~저장"으로 좁힌다(완전한 원자성은 요구되지 않음 — 완료 승리 계약은
@@ -3001,8 +2966,6 @@ def _do_improve_proposal_job(job_id: str, job: dict) -> dict:
         raise InvalidLlmOutputError(
             "생성 결과가 지정된 JSON 스키마({\"proposals\": [...]})가 아닙니다", truncated=False
         )
-
-    from services import improve_service
 
     passed, discard_counts = improve_service.validate_proposals(
         payload["proposals"], job["_case_ids"]
@@ -3123,8 +3086,6 @@ def _regression_run_case(job_id: str, job: dict, record: dict) -> Tuple[str, Opt
     # import_service는 이 모듈 top-level에서 이미 import됨(순수 함수 `_validate_item`·
     # `_item_warnings` 재사용 — DB 인자 없음, 중복 구현 금지). improve_service·source_match는
     # 지연 import(순환 회피).
-    from services import improve_service, source_match
-
     source = record.get("source") or {}
     hash12 = source.get("hash12")
     data = preview_store.read_source_bytes(hash12) if hash12 else None
@@ -3223,8 +3184,6 @@ def _regression_run_case(job_id: str, job: dict, record: dict) -> Tuple[str, Opt
 
 
 def _do_improve_regression_job(job_id: str, job: dict) -> dict:
-    from services import improve_service
-
     results: List[dict] = []
     case_ids: List[str] = job["_case_ids"]
     for i, case_id in enumerate(case_ids, start=1):

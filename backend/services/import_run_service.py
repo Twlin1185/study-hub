@@ -27,6 +27,9 @@ from sqlalchemy.orm import Session
 
 import models
 from exceptions import ConflictError, NotFoundError
+# `improve_service`를 먼저 import해 그 구독자(실패 수집)가 이 모듈의 구독자(반입 건 훅)보다 먼저 등록되게 한다
+# — 구독자 호출 순서(= 등록 순서)가 import 순서와 무관하게 "수집 → 반입 건 훅"으로 고정된다.
+from services import improve_service, job_runner  # noqa: F401
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1031,13 +1034,7 @@ def get_detail(db: Session, run_id: int) -> dict:
 
 def _has_active_job(job_id: Optional[str]) -> bool:
     """인메모리 잡 레코드가 있고 종료 전(목록 파생 상태 queued|running — 내부 literal 'running')."""
-    if not job_id:
-        return False
-    from services import convert_service
-
-    with convert_service._JOBS_LOCK:
-        job = convert_service._JOBS.get(job_id)
-        return job is not None and job.get("status") not in ("done", "error", "cancelled")
+    return job_runner.is_active(job_id)
 
 
 def dismiss_run(db: Session, run_id: int) -> dict:
@@ -1192,3 +1189,42 @@ def fetch_summary(
             "exam_key": exam_key,
         },
     }
+
+
+# ---------------------------------------------------------------------------
+# 잡 이벤트 구독(stage-69 V3-05) — 이동 전 `_process_job`·`cancel_job`이 부르던 훅 4종을 그대로(인자 무변) 호출한다.
+# ---------------------------------------------------------------------------
+def _on_job_event(event: str, snap: dict) -> None:
+    run_id = snap.get("run_id")
+    if run_id is None:  # 반입 건 없는 잡 — 훅 생략(DB 접근 0)
+        return
+    # 훅 함수는 모듈 전역을 호출 시점에 찾는다(테스트가 바꿔 끼운다).
+    if event == "started":
+        hook_job_started(
+            run_id, job_id=snap["job_id"], job_kind=snap["kind"], is_split_piece=snap["is_split_piece"]
+        )
+    elif event == "done":
+        hook_job_done(
+            run_id,
+            job_id=snap["job_id"],
+            job_kind=snap["kind"],
+            preview_id=snap["preview_id"],
+            chunk_index=snap["chunk_index"],
+            chunks=snap["chunks"],
+        )
+    elif event == "failed":
+        hook_job_failed(
+            run_id,
+            job_id=snap["job_id"],
+            job_kind=snap["kind"],
+            error_kind=snap["error_kind"],
+            error_message=snap["error_message"],
+            is_split_piece=snap["is_split_piece"],
+        )
+    elif event == "cancelled":
+        hook_job_cancelled(
+            run_id, job_id=snap["job_id"], job_kind=snap["kind"], is_split_piece=snap["is_split_piece"]
+        )
+
+
+job_runner.on_event(_on_job_event)  # 등록 1회(같은 함수 중복 등록은 무시)
