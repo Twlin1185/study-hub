@@ -264,10 +264,13 @@ def simulate_process_death():
             job_runner.JOBS.clear()
             job_runner.CURRENT_JOB_ID = None
             job_runner._CURRENT_RECORD = None
-        while True:
-            try:
-                job_runner.QUEUE.get_nowait()
-            except _queue.Empty:
-                break
+            job_runner.ICURRENT_JOB_ID = None  # stage-70 PR-D — interactive 레인 표지
+            job_runner._ICURRENT_RECORD = None
+        for lane_queue in (job_runner.QUEUE, job_runner.IQUEUE):  # 레인 큐 전부
+            while True:
+                try:
+                    lane_queue.get_nowait()
+                except _queue.Empty:
+                    break
 
     return _die
