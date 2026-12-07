@@ -44,6 +44,7 @@ from schemas.applied_exam import (
 from schemas.exam import ExamCut, ExamHistorySubject, ExamSubjectReport, ExamSubmitRequest, ExamTotal
 from services import attempt_service, category_service, exam_scoring, llm_engine_service, settings_service, srs_service
 from services import doc_identity, document_service, exam_service, source_match, tag_rule_service, tree_utils
+from services import ttl_store
 from services.document_service import _generate_doc_no
 
 # ---------------------------------------------------------------------------
@@ -89,19 +90,16 @@ def _format_discard_summary(discard_counts: Dict[str, int]) -> str:
     ]
     return "·".join(parts)
 
-_GENS: Dict[str, dict] = {}
-_GENS_LOCK = threading.Lock()
+_GENS_STORE = ttl_store.TtlStore(GEN_TTL)
+_GENS: Dict[str, dict] = _GENS_STORE.items  # 같은 dict·락 객체(테스트가 직접 조작)
+_GENS_LOCK = _GENS_STORE.lock
 
 
 # ---------------------------------------------------------------------------
 # gen 상태 (인메모리 TTL 1시간 — prepare 캐시 관례, answer_key_service._KEYS 전례)
 # ---------------------------------------------------------------------------
 def _purge_expired() -> None:
-    now = dt.datetime.now()
-    with _GENS_LOCK:
-        stale = [gid for gid, state in _GENS.items() if now - state["created_at"] > GEN_TTL]
-        for gid in stale:
-            _GENS.pop(gid, None)
+    _GENS_STORE.purge()
 
 
 def _get_gen_or_404(gen_id: str) -> dict:
