@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session
 
 from database import BASE_DIR
 from exceptions import ConflictError, NotFoundError, ValidationAppError
-from services import convert_service, doc_extract, import_run_service, import_service, preview_store, prompt_store
+from services import convert_service, doc_extract, import_run_service, import_service, preview_store, prompt_store, ttl_store
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,23 +58,16 @@ STATE_TTL = dt.timedelta(hours=1)  # 인메모리 TTL — 만료 후 GET은 디�
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")  # stage-58 규약 B
 
-_STATE: Dict[str, dict] = {}
-_STATE_LOCK = threading.Lock()
+_STATE_STORE = ttl_store.TtlStore(STATE_TTL, stamp_key="_mem_since", job_key="analyze_job_id")
+_STATE: Dict[str, dict] = _STATE_STORE.items  # 같은 dict·락 객체(테스트가 직접 조작)
+_STATE_LOCK = _STATE_STORE.lock
 
 
 # ---------------------------------------------------------------------------
 # 상태 보존 — 인메모리 TTL + `import/split/` JSON(최근 20건)
 # ---------------------------------------------------------------------------
 def _purge_expired() -> None:
-    now = dt.datetime.now()
-    with _STATE_LOCK:
-        stale = [
-            sid
-            for sid, state in _STATE.items()
-            if now - state.get("_mem_since", now) > STATE_TTL
-        ]
-        for sid in stale:
-            _STATE.pop(sid, None)
+    _STATE_STORE.purge()
 
 
 def _remember_state(state: dict) -> None:

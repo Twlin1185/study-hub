@@ -38,7 +38,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from database import BASE_DIR
 from exceptions import ConflictError, NotFoundError, ValidationAppError
-from services import job_runner, preview_store, prompt_store, source_match
+from services import job_runner, preview_store, prompt_store, source_match, ttl_store
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,10 +87,12 @@ def discard_label(reason: str) -> str:
     return _DISCARD_LABELS.get(reason, reason)
 
 
-_GENS: Dict[str, dict] = {}
-_GENS_LOCK = threading.Lock()
-_REGS: Dict[str, dict] = {}
-_REGS_LOCK = threading.Lock()
+_GENS_STORE = ttl_store.TtlStore(GEN_TTL)
+_GENS: Dict[str, dict] = _GENS_STORE.items  # 같은 dict·락 객체(테스트가 직접 조작)
+_GENS_LOCK = _GENS_STORE.lock
+_REGS_STORE = ttl_store.TtlStore(REG_TTL)
+_REGS: Dict[str, dict] = _REGS_STORE.items
+_REGS_LOCK = _REGS_STORE.lock
 
 
 # ---------------------------------------------------------------------------
@@ -814,11 +816,7 @@ def _estimate_usage(total_chars: int, *, assumed: bool = False) -> dict:
 
 
 def _purge_gen() -> None:
-    now = dt.datetime.now()
-    with _GENS_LOCK:
-        stale = [gid for gid, state in _GENS.items() if now - state["created_at"] > GEN_TTL]
-        for gid in stale:
-            _GENS.pop(gid, None)
+    _GENS_STORE.purge()
 
 
 def _get_gen_or_404(gen_id: str) -> dict:
@@ -911,11 +909,7 @@ def get_gen_status(gen_id: str) -> dict:
 # 회귀 재검증 — prepare(LLM 0) (설계 §4.22 ④-1)
 # ---------------------------------------------------------------------------
 def _purge_reg() -> None:
-    now = dt.datetime.now()
-    with _REGS_LOCK:
-        stale = [rid for rid, state in _REGS.items() if now - state["created_at"] > REG_TTL]
-        for rid in stale:
-            _REGS.pop(rid, None)
+    _REGS_STORE.purge()
 
 
 def _get_reg_or_404(reg_id: str) -> dict:

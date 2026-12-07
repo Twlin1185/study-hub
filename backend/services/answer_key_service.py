@@ -39,20 +39,18 @@ from services import (
     import_service,
     source_match,
     tree_utils,
+    ttl_store,
 )
 
 KEY_TTL = dt.timedelta(hours=1)
 
-_KEYS: Dict[str, dict] = {}
-_KEYS_LOCK = threading.Lock()
+_KEYS_STORE = ttl_store.TtlStore(KEY_TTL)
+_KEYS: Dict[str, dict] = _KEYS_STORE.items  # 같은 dict·락 객체(테스트가 직접 조작)
+_KEYS_LOCK = _KEYS_STORE.lock
 
 
 def _purge_expired() -> None:
-    now = dt.datetime.now()
-    with _KEYS_LOCK:
-        stale = [kid for kid, state in _KEYS.items() if now - state["created_at"] > KEY_TTL]
-        for kid in stale:
-            _KEYS.pop(kid, None)
+    _KEYS_STORE.purge()
 
 
 def _get_key_or_404(key_id: str) -> dict:

@@ -106,6 +106,15 @@ def is_active(job_id: Optional[str]) -> bool:
         return job is not None and job.get("status") not in TERMINAL_JOB_STATES
 
 
+def finished_at(job_id: Optional[str]) -> Optional[dt.datetime]:
+    """레지스트리에 남아 있는 잡의 종료 시각(`_finished_at`) — 없거나 아직 종료 전이면 None(락 아래 읽기)."""
+    if not job_id:
+        return None
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        return job.get("_finished_at") if job is not None else None
+
+
 def submit(job_id: str, job: dict, *, wake: Optional[Callable[[], None]] = None) -> None:
     """등록 + 워커 확인 + 큐 투입(현행 `start_*`가 하던 3줄과 같은 순서).
     `wake`로 `convert_service._ensure_worker` 어댑터를 받아 쓴다(테스트가 무력화하는 패치 지점)."""
