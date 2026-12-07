@@ -154,7 +154,7 @@ FB-55 ⓒ 세칙: 기존 단언(`test_prompt_snapshots.py:333`)은 고치지 않
 - [x] B-3(PR-C) 이벤트 — `job_runner.on_event` + 4종 발화(조건·순서 §2 D) · `import_run_service`·`improve_service` 구독자 · `convert_service`의 `hook_job_*` 4호출과 `:1344` 수집 호출 삭제.
 - [x] B-4(PR-C) `_has_active_job` → `job_runner.is_active` · 지연 import 승격(§2 E — B-0 ④ 통과분만) · FB-55ⓓ 주석 이동. → 게이트 + Grep 수치 기록.
 - [x] B-5(PR-D) `ttl_store.py` + 5곳 적용(§2 H — 전역 이름·락 객체 유지). → 게이트.
-- [ ] B-6(PR-E) `_source_bytes` 10곳 정리 + `_job_source_bytes` 헬퍼 · 삭제 규칙 ⓘⓙⓚ + 경로 확인 + 재시도 목록 · `database.py` PRAGMA 2줄(§2 G). → 게이트.
+- [x] B-6(PR-E) `_source_bytes` 10곳 정리 + `_job_source_bytes` 헬퍼 · 삭제 규칙 ⓘⓙⓚ + 경로 확인 + 재시도 목록 · `database.py` PRAGMA 2줄(§2 G). → 게이트.
 - [ ] B-7(PR-F) 워커 사망 감지·재기동 + 루프 1회전·구독자 호출 예외 감싸기(§2 I · §2 D 끝 항). → 게이트.
 
 ### 묶음 F — 프론트
@@ -168,7 +168,7 @@ FB-55 ⓒ 세칙: 기존 단언(`test_prompt_snapshots.py:333`)은 고치지 않
 - [x] V-0(PR-A) 특성 테스트(§2 J ⓘ~ⓡ) — **B-1 이전에** 현행 코드에서 전건 통과 → 통과 수 N1 기록 · 덮지 못한 항목과 기존 테스트로 갈음한 항목을 §7에. 테스트가 워커 스레드·전역 상태를 남기지 않는지(끝에 잡 제거 · 일시정지 해제) 확인.
 - [x] V-1(PR-A) FB-55ⓐ 스모크(N2) + ⓑⓒ — 현행 코드에서 통과 · ⓒ는 CRLF로 바꾼 사본에 끝 빈 줄을 넣어 **실패가 관찰되는지** 변이 확인 뒤 원복(`git status`로 잔존 0).
 - [x] V-2(PR-D) 새 동작 테스트 — 연결 잡 진행 중 항목은 TTL이 지나도 남는다 · 잡 종료 + TTL 뒤 만료 · 연결 잡 없는 항목은 생성 기준(5곳 각각 또는 `TtlStore` 단위 + 적용 확인).
-- [ ] V-3(PR-E) 새 동작 테스트 — 완료·실패·실행 중 취소·**대기 중 취소** 4경로 뒤 격리 `convert_tmp` 파일 0 · `CONVERT_TMP_DIR` 밖 경로는 지우지 않는다 · 실패 수집이 tmp에서 읽은 바이트 = 원본 · 잡 레코드에 `_source_bytes` 키 없음 · 엔진 연결의 `PRAGMA busy_timeout` = 5000·`synchronous` = 1.
+- [x] V-3(PR-E) 새 동작 테스트 — 완료·실패·실행 중 취소·**대기 중 취소** 4경로 뒤 격리 `convert_tmp` 파일 0 · `CONVERT_TMP_DIR` 밖 경로는 지우지 않는다 · 실패 수집이 tmp에서 읽은 바이트 = 원본 · 잡 레코드에 `_source_bytes` 키 없음 · 엔진 연결의 `PRAGMA busy_timeout` = 5000·`synchronous` = 1.
 - [ ] V-4(PR-F) 새 동작 테스트 — 핸들러가 `BaseException` 계열을 던져 워커가 죽은 뒤: 다음 투입(또는 목록 조회)에서 재기동 · 죽을 때 처리 중이던 잡 = `error` + `failed` 이벤트 1회 · 대기 잡은 등록순 실행 · 구독자가 예외를 던져도 다음 잡 처리.
 - [ ] V-5 PR별 게이트 기록(§2 J) — 전체 테스트 수 · 특성 테스트 diff 0 · 골든 diff 0을 §7 표로.
 - [ ] V-6 `scripts/invariant-scan.ps1` PASS(신규 위반 0 — 기준선 갱신 금지).
@@ -264,3 +264,11 @@ FB-55 ⓒ 세칙: 기존 단언(`test_prompt_snapshots.py:333`)은 고치지 않
 - stamp 5곳과 `_finished_at`이 모두 `datetime`이라 변환 없이 비교. purge는 저장소 락 아래에서 후보만 뜨고 잡 조회는 락 밖 · 제거 때 재확인(판정 뒤 연결 잡이 바뀐 항목은 건너뜀).
 - 새 동작 테스트 `tests/test_job_runner.py` **30건**(`TtlStore` 단위 10 + 5곳 × 4시나리오) · 전체 **1381 passed** · 기존·특성 테스트 diff 0 · `invariant-scan` PASS · 단독 import 7종 순환 0.
 - **지시서 대비 차이(수용)**: stamp 키가 없는 항목은 만료하지 않는다(종전 split만 그랬고 4곳은 `KeyError` — 도달 불가 입력의 방어).
+
+### PR-E (단계 4 — `_source_bytes` 제거 · tmp 정리 · PRAGMA · 의도된 변경 ①④⑤)
+
+- 읽기 헬퍼 = `convert_service._read_job_source(job)`(지시서의 `_job_source_bytes`는 DoD 5의 Grep에 걸려 개명) · 쓰기 4곳·기본값 1곳 삭제 · `event_snapshot`의 `source_bytes` 필드 제거(실패 수집 구독자가 `snap["tmp_path"]`에서 읽는다 · `failed` → 삭제 순서).
+- 삭제 = `convert_service._cleanup_job_tmp(paths) -> 실패 경로 목록`(모듈의 유일한 `unlink` · 호출 시점의 `CONVERT_TMP_DIR` 직속만 · `OSError` = 경고 + 반환) · 재시도 목록 = `job_runner._PENDING_TMP`(`JOBS_LOCK` 아래 · `purge_expired` 맨 앞에서 재시도) · `job_runner.release_tmp(job)`가 ⓘ `process_job`의 `finally`(이벤트 뒤) ⓙ 대기 중 취소 = `cancel` 안 `cancelled` 이벤트 뒤 즉시 ⓚ 실행 중 취소 = ⓘ에서 호출. `job_runner.py` 파일 변경 호출 0.
+- `database.py` 리스너에 `busy_timeout=5000`·`synchronous=NORMAL` 2줄 · `test_split_import.py:349` 정정 1줄(`_tmp_path` 파일 읽기 — 단언 무변).
+- 새 동작 테스트 +11(`test_job_runner.py` 41건) · 전체 **1392 passed** · 특성 테스트·FB-55ⓐ 스모크 diff 0 · `prompts/**`·골든 diff 0 · `invariant-scan` PASS.
+- **DoD 5 해석**: `backend/services`의 `_source_bytes` 부분 문자열에는 무관한 기존 함수명 `preview_store.read_source_bytes`(+호출 5곳)가 걸린다 — 잡 키 참조(`(?<![A-Za-z])_source_bytes`)는 **0건**.

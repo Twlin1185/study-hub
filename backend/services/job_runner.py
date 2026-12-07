@@ -57,7 +57,40 @@ def _default_classify_failure(exc: Exception, job: dict, job_id: str) -> dict:
 # 실패 분류 주입(`configure(classify_failure=…)`) — `fn(exc, job, job_id) -> {"error", "error_info", "raw_output"}`.
 _CLASSIFY_FAILURE: Callable[[Exception, dict, str], dict] = _default_classify_failure
 # 잡 종료 시 임시 파일 정리 콜백(`fn(job)`; `job`은 None일 수 있다) — 파일 변경 호출은 이 모듈에 두지 않는다.
-_CLEANUP: Callable[[Optional[dict]], None] = _noop
+_CLEANUP: Callable[[List[str]], Optional[List[str]]] = _noop
+# 삭제에 실패한 임시 파일 경로(재시도 목록) — `purge_expired` 때 같은 콜백으로 다시 시도한다(`JOBS_LOCK` 아래 접근).
+_PENDING_TMP: List[str] = []
+
+
+def _job_tmp_paths(job: Optional[dict]) -> List[str]:
+    if not job:
+        return []
+    paths = [job["_tmp_path"]] if job.get("_tmp_path") else []
+    # S16(F42 §4.18 ③): cp949 CLI 재인코딩 tmp 등 부가 파생물도 함께.
+    return paths + [p for p in (job.get("_extra_tmp_paths") or [])]
+
+
+def release_tmp(job: Optional[dict]) -> None:
+    """잡이 종료 3상태로 확정된 뒤 그 잡의 임시 파일(`_tmp_path` + `_extra_tmp_paths`)을 정리한다 — 삭제는 주입된
+    콜백이 맡고(이 모듈은 파일을 바꾸지 않는다), 실패한 경로는 재시도 목록에 넣는다. 락 밖에서 호출한다."""
+    paths = _job_tmp_paths(job)
+    if not paths:
+        return
+    failed = _CLEANUP(paths) or []
+    if failed:
+        with JOBS_LOCK:
+            _PENDING_TMP.extend(p for p in failed if p not in _PENDING_TMP)
+
+
+def _retry_pending_tmp() -> None:
+    with JOBS_LOCK:
+        paths = list(_PENDING_TMP)
+        _PENDING_TMP.clear()
+    if paths:
+        failed = _CLEANUP(paths) or []
+        if failed:
+            with JOBS_LOCK:
+                _PENDING_TMP.extend(p for p in failed if p not in _PENDING_TMP)
 
 # 이벤트 구독자(`fn(event, snap)`) — 등록 순서 = 호출 순서. 같은 함수 중복 등록은 무시한다.
 _SUBSCRIBERS: List[Callable[[str, dict], None]] = []
@@ -76,10 +109,10 @@ def _emit(event: str, snap: dict) -> None:
 
 def configure(
     *,
-    cleanup: Optional[Callable[[Optional[dict]], None]] = None,
+    cleanup: Optional[Callable[[List[str]], Optional[List[str]]]] = None,
     classify_failure: Optional[Callable[[Exception, dict, str], dict]] = None,
 ) -> None:
-    """실패 분류 함수와 임시 파일 정리 콜백을 주입한다. `None`인 인자는 기존 값을 유지한다."""
+    """실패 분류 함수와 임시 파일 삭제 콜백(`fn(paths) -> 삭제에 실패한 경로 목록`)을 주입한다. `None`인 인자는 기존 값을 유지한다."""
     global _CLASSIFY_FAILURE, _CLEANUP
     if cleanup is not None:
         _CLEANUP = cleanup
@@ -244,6 +277,7 @@ def purge_expired(jobs: Optional[Dict[str, dict]] = None) -> None:
     자기 모듈 전역 `_JOBS`를 넘긴다(테스트가 그 이름을 새 dict로 바꿔 끼운다)."""
     if jobs is None:
         jobs = JOBS
+    _retry_pending_tmp()  # 이전에 삭제에 실패한 임시 파일 재시도
     now = dt.datetime.now()
     with JOBS_LOCK:
         stale = [
@@ -327,7 +361,7 @@ def run_hook_snapshot(job_id: str, job: dict) -> Optional[dict]:
 def event_snapshot(job_id: str, job: dict, *, raw_output: Optional[str] = None) -> dict:
     """이벤트 구독자에 넘기는 스냅샷(`JOBS_LOCK` 아래에서 호출) — `run_hook_snapshot`의 키 전부 + 실패 수집이 쓰던
     값. `_run_id`가 없는 잡도 만든다(`run_id` = None — 구독자가 스스로 건너뛴다).
-    `source_bytes`는 현행 값 그대로(잡의 `_source_bytes`) — PR-E에서 `tmp_path` 파일 읽기로 바뀐다."""
+    원본 바이트는 싣지 않는다 — 구독자가 `tmp_path`에서 읽는다(`failed`는 임시 파일 삭제보다 먼저 발화)."""
     base = run_hook_snapshot(job_id, job)
     if base is None:
         base = run_hook_snapshot(job_id, {**job, "_run_id": -1})
@@ -339,7 +373,6 @@ def event_snapshot(job_id: str, job: dict, *, raw_output: Optional[str] = None) 
         "tmp_path": job.get("_tmp_path"),
         "error_info": job.get("_error_info"),
         "raw_output": raw_output,
-        "source_bytes": job.get("_source_bytes"),
     }
 
 
@@ -403,8 +436,8 @@ def process_job(job_id: str) -> None:
         if failed_snapshot is not None:
             _emit("failed", failed_snapshot)
     finally:
-        # 임시 파일 정리는 주입된 콜백이 맡는다(`configure(cleanup=…)` — 같은 위치·같은 시점).
-        _CLEANUP(job)
+        # 임시 파일 정리(이벤트 발화 뒤 — 같은 위치·같은 시점). 삭제는 주입된 콜백이 맡는다.
+        release_tmp(job)
 
 
 # ---------------------------------------------------------------------------
@@ -488,7 +521,8 @@ def cancel(job_id: str) -> dict:
                 "output_tokens": usage.get("output_tokens", 0),
                 "cost_usd": usage.get("cost_usd"),
             }
-        if job_id == CURRENT_JOB_ID:
+        was_running = job_id == CURRENT_JOB_ID
+        if was_running:
             proc_to_kill = job.get("_proc")
             stream_to_close = job.get("_api_stream")
         cancelled_snapshot = event_snapshot(job_id, job)
@@ -503,6 +537,10 @@ def cancel(job_id: str) -> dict:
 
     # S56(F63, 설계 §4.34 ③) — `cancelled` 이벤트(취소 확정 후).
     _emit("cancelled", cancelled_snapshot)
+    # 대기 중 취소 = 워커가 이 잡을 건너뛰어 `process_job`의 정리가 돌지 않는다 → 여기서 즉시 정리(이벤트 뒤).
+    # 실행 중 취소는 핸들러가 돌아온 뒤 `process_job`의 정리가 맡는다.
+    if not was_running:
+        release_tmp(job)
 
     return {"status": "cancelled", "usage": usage_snapshot}
 

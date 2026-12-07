@@ -1013,13 +1013,21 @@ _COLLECT_JOB_KINDS = ("convert", "fetch", "split_analyze")  # 수집 대상 잡 
 def _on_job_event(event: str, snap: dict) -> None:
     if event != "failed" or snap.get("kind") not in _COLLECT_JOB_KINDS:
         return
+    # 원본 바이트 = 잡 임시 파일(`tmp_path`)에서 읽는다 — `failed`는 임시 파일 삭제보다 먼저 발화한다. best-effort.
+    source_bytes = None
+    tmp_path = snap.get("tmp_path")
+    if tmp_path:
+        try:
+            source_bytes = Path(tmp_path).read_bytes()
+        except OSError:
+            source_bytes = None
     # 모듈 전역을 호출 시점에 찾는다(테스트가 `collect_job_failure`를 바꿔 끼운다).
     collect_job_failure(
         snap["kind"],
         snap.get("error_info"),
         engine=snap.get("engine"),
         source_filename=snap.get("source_filename"),
-        source_bytes=snap.get("source_bytes"),  # PR-E에서 `snap["tmp_path"]` 파일 읽기로 바뀐다(`_source_bytes` 제거)
+        source_bytes=source_bytes,
         output_text=snap.get("raw_output"),
         run_id=snap.get("run_id"),
     )
