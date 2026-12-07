@@ -2450,44 +2450,33 @@ def _build_regenerate_prompt(
     *,
     engine: str,
 ) -> str:
-    lines = [
-        "너는 Study Hub의 문서 재생성기다. 아래 기존 문서에 오류 신고가 접수되었다.",
-        "신고 사유를 반영해 문서를 다시 작성하라. 없는 정보를 지어내지 말고,",
-        "신고와 무관한 부분은 최대한 원래 내용을 보존하라(전면 재작성 금지).",
-        "",
-        "## 기존 문서",
-        f"- id: {document.id}, doc_no: {document.doc_no}, type: {document.type}",
-        f"- title: {document.title}",
-        f"- content:\n{document.content or '(없음)'}",
-        f"- choices: {json.dumps(choices, ensure_ascii=False) if choices else '(없음)'}",
-        f"- answer: {document.answer or '(없음)'}",
-        f"- explanation: {document.explanation or '(없음)'}",
-        f"- difficulty: {document.difficulty if document.difficulty is not None else '(없음)'}",
-        f"- tags: {', '.join(tags) if tags else '(없음)'}",
-        "",
-        "## 신고 사유",
-        reason,
-    ]
+    source_block = ""
     if source_note:
-        lines += ["", "## 원본 출처", source_note]
+        source_block = "\n\n## 원본 출처\n" + source_note
         if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-            lines.append("원본 파일이 프로젝트 안에 있으면 Read 도구로 직접 읽어 대조하라(R7 — 원본 대조).")
+            source_block += "\n" + prompt_store.load("shared.source_read_cli")
+    spec_block = ""
     if document.type in import_service.QUESTION_TYPES:  # S57(FB-35ⓐ) — 문제 타입만
-        lines += [
-            "",
-            "explanation을 새로 쓰거나 고쳐 쓰는 경우에만 아래 규격을 따른다. 신고 사유가 해설과 무관하면 기존 explanation을 그대로 둔다(규격에 맞추려고 다시 쓰지 않는다).",
-        ] + _explanation_spec_lines(choices)
-    lines += [
-        "",
-        "## 출력 형식(엄수)",
-        "코드펜스·설명 문장 없이, 아래 필드를 가진 JSON 객체 하나만 출력하라:",
-        '{"title": "...", "content": "...", "choices": ["...", ...] | null, '
-        '"answer": "..." | null, "explanation": "..." | null, "difficulty": 1~5 | null, '
-        '"tags": ["...", ...]}',
-        "개념(concept) 문서처럼 정답이 없는 타입이면 choices/answer는 null로 둔다.",
-        "type은 바꾸지 않는다 — 이 문서는 계속 같은 type이다.",
-    ]
-    return "\n".join(lines)
+        spec_block = (
+            "\n\n" + prompt_store.load("regenerate.spec_condition")
+            + "\n" + "\n".join(_explanation_spec_lines(choices))
+        )
+    return prompt_store.render(
+        "regenerate",
+        doc_id=str(document.id),
+        doc_no=str(document.doc_no),
+        doc_type=str(document.type),
+        title=str(document.title),
+        content=document.content or "(없음)",
+        choices=json.dumps(choices, ensure_ascii=False) if choices else "(없음)",
+        answer=document.answer or "(없음)",
+        explanation=document.explanation or "(없음)",
+        difficulty=str(document.difficulty) if document.difficulty is not None else "(없음)",
+        tags=", ".join(tags) if tags else "(없음)",
+        reason=reason,
+        source_block=source_block,
+        spec_block=spec_block,
+    )
 
 
 def _normalize_regenerate_draft(payload: dict) -> dict:
@@ -2901,25 +2890,10 @@ def get_answer_key_job(job_id: str) -> dict:
 # ---------------------------------------------------------------------------
 def _explanation_spec_lines(choices: Optional[List[str]]) -> List[str]:
     """S57(FB-35ⓐ) — 해설 작성 규격 블록(줄 목록). 보기 2개 이상 = 객관식 블록 · 그 외 = 단답·서술형.
-    문구는 stage-57 지시서 규약 D 정본 — 임의 수정 금지."""
+    문구 정본 = `prompts/explanation_spec.choice.md`·`prompts/explanation_spec.short.md`(stage-57 규약 D) — 임의 수정 금지."""
     if choices and len(choices) >= 2:
-        return [
-            "## 해설 작성 규격(explanation 필드 — Markdown · 엄수)",
-            "explanation은 아래 세 부분을 이 순서로 쓴다. 각 부분은 굵은 라벨 한 줄로 시작한다(라벨 문구 고정).",
-            "**정답 근거** — 정답 보기가 왜 맞는지를 2~4문장으로: 핵심 개념의 정의 + 이 문제의 조건이 그 정의에 어떻게 대응하는지.",
-            "**오답 보기** — 정답이 아닌 보기를 하나도 빠뜨리지 말고 보기 번호(1부터) 순서의 목록으로 쓴다. 보기마다 1~2문장: 그 보기가 가리키는 개념이 무엇인지 + 왜 이 문제의 답이 아닌지(정답과의 차이). 형식: \"- 1번(보기 내용 요약): 설명\"",
-            "**핵심 개념** — 이 문제에서 외울 포인트 한 줄.",
-            "분량: 전체 400~700자(보기가 5개 이상이면 900자까지). 그보다 짧게 끝내지 말고, 같은 말을 반복해 늘리지도 않는다.",
-            "창작 금지: 교과서·표준 정의 수준의 사실만 쓴다. 확신할 수 없는 보기는 추측하지 말고 \"근거 부족 — 원본 확인 필요\"라고만 적는다. 원본 자료에 해설이 있으면 그 내용을 우선하고 이 규격에 맞게 배열만 한다. 문제·보기에 없는 수치·출처·사례를 만들어 넣지 않는다.",
-        ]
-    return [
-        "## 해설 작성 규격(explanation 필드 — Markdown · 엄수)",
-        "explanation은 아래 두 부분을 이 순서로 쓴다. 각 부분은 굵은 라벨 한 줄로 시작한다(라벨 문구 고정).",
-        "**정답 근거** — 정답이 왜 그렇게 되는지를 3~5문장으로: 핵심 개념의 정의 + 풀이 과정(계산 문제는 단계별 식).",
-        "**핵심 개념** — 이 문제에서 외울 포인트 한 줄.",
-        "분량: 전체 200~400자. 그보다 짧게 끝내지 말고, 같은 말을 반복해 늘리지도 않는다.",
-        "창작 금지: 교과서·표준 정의 수준의 사실만 쓴다. 확신할 수 없는 내용은 추측하지 말고 \"근거 부족 — 원본 확인 필요\"라고만 적는다. 원본 자료에 해설이 있으면 그 내용을 우선하고 이 규격에 맞게 배열만 한다. 문제에 없는 수치·출처·사례를 만들어 넣지 않는다.",
-    ]
+        return prompt_store.load("explanation_spec.choice").split("\n")
+    return prompt_store.load("explanation_spec.short").split("\n")
 
 
 def _build_explain_prompt(
@@ -2929,32 +2903,23 @@ def _build_explain_prompt(
     *,
     engine: str,
 ) -> str:
-    lines = [
-        "너는 Study Hub의 문제 풀이 도우미다. 아래 문제에 대한 해설을 작성하라.",
-        "지어낸 사실을 넣지 말고, 근거가 부족하면 원리·개념 위주로 조심스럽게 서술하라.",
-        "",
-        "## 문제",
-        f"- id: {document.id}, doc_no: {document.doc_no}, type: {document.type}",
-        f"- title: {document.title}",
-        f"- content:\n{document.content or '(없음)'}",
-        f"- choices: {json.dumps(choices, ensure_ascii=False) if choices else '(없음)'}",
-        f"- answer: {document.answer or '(없음 — 정답도 함께 추론해 산출하라)'}",
-    ]
+    source_block = ""
     if source_note:
-        lines += ["", "## 원본 출처", source_note]
+        source_block = "\n\n## 원본 출처\n" + source_note
         if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-            lines.append("원본 파일이 프로젝트 안에 있으면 Read 도구로 직접 읽어 대조하라(R7 — 원본 대조).")
-    lines += [""] + _explanation_spec_lines(choices)  # S57(FB-35ⓐ) — 해설 구성·분량 규격
-    lines += [
-        "",
-        "## 출력 형식(엄수)",
-        "코드펜스·설명 문장 없이, 아래 필드를 가진 JSON 객체 하나만 출력하라:",
-        '{"explanation": "...", "answer": "..." | null}',
-        "answer는 위 '## 문제'에 이미 정답이 있으면(위 예시에 '없음'이 아니면) 반드시 null로 둔다"
-        "(기존 정답을 다시 채우지 않는다). 정답이 없을 때만 근거를 들어 정답을 산출하라"
-        "(객관식이면 보기 번호를 1부터 시작하는 문자열로 — 예: \"2\").",
-    ]
-    return "\n".join(lines)
+            source_block += "\n" + prompt_store.load("shared.source_read_cli")
+    return prompt_store.render(
+        "explain",
+        doc_id=str(document.id),
+        doc_no=str(document.doc_no),
+        doc_type=str(document.type),
+        title=str(document.title),
+        content=document.content or "(없음)",
+        choices=json.dumps(choices, ensure_ascii=False) if choices else "(없음)",
+        answer=document.answer or "(없음 — 정답도 함께 추론해 산출하라)",
+        source_block=source_block,
+        spec="\n".join(_explanation_spec_lines(choices)),  # S57(FB-35ⓐ) — 해설 구성·분량 규격
+    )
 
 
 def _normalize_explain_draft(payload: Any) -> dict:
@@ -3144,40 +3109,18 @@ def _strip_explain_marker(text: Optional[str]) -> str:
 
 
 def _build_explain_extra_prompt(document: models.Document, choices: Optional[List[str]]) -> str:
-    """S59 규약 E — 프롬프트 정본(문구 임의 수정 금지)."""
-    lines = [
-        "너는 Study Hub의 학습 도우미다. 아래 문제의 기존 해설을 읽고도 아직 이해하지 못한 학습자를 위해 '추가 해설'을 작성하라.",
-        "기존 해설을 되풀이하거나 요약하지 말고, 기존 해설이 건너뛴 '왜'를 채워라. 지어낸 사실을 넣지 않는다.",
-        "",
-        "## 문제",
-        f"- id: {document.id}, doc_no: {document.doc_no}, type: {document.type}",
-        f"- title: {document.title}",
-        f"- content:\n{document.content or '(없음)'}",
-        f"- choices: {json.dumps(choices, ensure_ascii=False) if choices else '(없음)'}",
-        f"- answer: {document.answer or '(없음)'}",
-        "",
-        "## 기존 해설(학습자가 이미 읽은 것 — 반복 금지)",
-        _strip_explain_marker(document.explanation),
-        "",
-        "## 추가 해설 작성 규격(explanation_extra 필드 — Markdown · 엄수)",
-        "옆자리에서 과외 선생님이 말로 풀어 주듯, 처음부터 끝까지 자연스럽게 이어지는 글로 쓴다. 소제목·굵은 라벨·번호 목록·글머리표·\"항목 — 설명\" 꼴의 메모식 나열로 토막 내지 않는다.",
-        "문단은 2~4개로 나누고, 앞 문단의 결론이 다음 문단의 출발점이 되도록 \"그래서\", \"그런데\", \"이 말은 곧\", \"그러면\"처럼 이어 주는 말로 문장과 문단을 연결한다. 문장은 \"~합니다\" 체의 설명하는 말투로 통일하고, 명사나 \"~함\", \"~이다\"로 끊어지는 요약체를 쓰지 않는다.",
-        "글은 다음 흐름을 따른다. 순서만 지키고, 아래 흐름의 이름이나 번호를 글에 드러내지 않는다.",
-        "먼저 풀이(또는 정답 판단)를 처음부터 따라가며 단계마다 \"무엇을 했는가\"가 아니라 \"왜 그렇게 해도 되는가\"를 설명한다. 기존 해설이 한 줄로 넘어간 조작(이항·약분·공식 대입·용어 적용 등)을 하나도 건너뛰지 않는다. 예: \"x+5=7에서 5를 넘기면 -5가 된다\"로 끝내지 않고 \"등식은 양쪽 무게가 같은 저울과 같아서, 양쪽에서 똑같이 5를 덜어내도 균형이 그대로 유지됩니다. 그래서 x+5-5=7-5라고 쓸 수 있고, 왼쪽에는 x만 남아 x=2가 됩니다. 우리가 흔히 '+5를 넘기면 -5가 된다'고 말하는 것은 사실 이 과정을 줄여 부르는 말입니다.\"처럼 쓴다.",
-        "이어서 방금 따라간 풀이에 쓰인 공식·정의·규칙의 이름을 밝히고, 그것이 왜 성립하는지(어디서 나오는지)를 그 풀이와 연결해 쉬운 말로 풀어 준다. 외울 문장만 던지지 않는다.",
-        "그다음 이 원리를 언제 꺼내 쓰는지로 자연스럽게 넘어간다. 문제에 어떤 조건·표현이 보이면 쓰는지와 적용 순서를 말하고, 같은 원리가 통하는 비슷한 상황을 1~2개 덧붙인다. 헷갈려서 잘못 쓰기 쉬운 경우가 있으면 하나 짚어 준다.",
-        "마지막 문장은 다음에 비슷한 문제를 만났을 때 떠올릴 한마디로 맺는다.",
-        "수준: 이 과목을 처음 배우는 사람이 읽는다고 가정한다. 전문 용어는 처음 나올 때 한 구절로 풀어 쓴다. 수식은 문장 사이에 한 줄에 한 단계씩 넣고, 수식 앞뒤 문장으로 그 단계의 이유를 이어 준다.",
-        "분량: 전체 600~1,200자. 채우려고 같은 말을 반복하지 않는다. 계산·절차가 없는 암기형 문제는 풀이 대신 \"정답이 그렇게 정해지는 이유\"부터 풀어 가도 되고 전체 400~800자로 한다.",
-        "창작 금지: 교과서·표준 정의 수준의 사실만 쓴다. 확신할 수 없는 내용은 추측하지 말고 \"근거 부족 — 원본 확인 필요\"라고만 적는다. 문제·기존 해설에 없는 수치·출처·실제 사례(사건·통계·법 조문 번호 등)를 만들어 넣지 않는다. 비슷한 상황의 예는 원리를 보여 주는 단순한 가상 예로만 든다.",
-        "기존 해설·정답이 틀렸다고 판단되면 고쳐 쓰지 말고 첫 줄에 \"기존 해설 확인 필요 — (이유 한 줄)\"만 적은 뒤 기존 정답 기준으로 설명한다.",
-        "형식 제한: 이미지·임베드(![[ ]])·링크를 새로 넣지 않는다. 기존 해설의 \"> [AI 생성 해설\" 인용구 줄은 옮겨 적지 않는다.",
-        "",
-        "## 출력 형식(엄수)",
-        "코드펜스·설명 문장 없이, 아래 필드를 가진 JSON 객체 하나만 출력하라:",
-        '{"explanation_extra": "..."}',
-    ]
-    return "\n".join(lines)
+    """S59 규약 E — 프롬프트 정본 = `prompts/explain_extra.md`(문구 임의 수정 금지)."""
+    return prompt_store.render(
+        "explain_extra",
+        doc_id=str(document.id),
+        doc_no=str(document.doc_no),
+        doc_type=str(document.type),
+        title=str(document.title),
+        content=document.content or "(없음)",
+        choices=json.dumps(choices, ensure_ascii=False) if choices else "(없음)",
+        answer=document.answer or "(없음)",
+        existing_explanation=_strip_explain_marker(document.explanation),
+    )
 
 
 def _normalize_explain_extra(payload: Any) -> str:
