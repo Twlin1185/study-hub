@@ -321,7 +321,7 @@ def test_get_status_existing_fields_and_top_level_unchanged(db, no_real_cli_diag
 #    누출되면 존재하지 않는 모델로 호출되는 사고가 난다)
 # ---------------------------------------------------------------------------
 def test_handle_engine_failure_auto_fallback_updates_model_for_new_engine(monkeypatch):
-    from services import convert_service
+    from services import llm_runner
 
     fallback_engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
     Base.metadata.create_all(fallback_engine)
@@ -340,11 +340,11 @@ def test_handle_engine_failure_auto_fallback_updates_model_for_new_engine(monkey
     finally:
         setup_db.close()
 
-    monkeypatch.setattr(convert_service, "SessionLocal", TestSessionLocal)
+    monkeypatch.setattr(llm_runner, "SessionLocal", TestSessionLocal)
     monkeypatch.setattr(engine_svc, "is_engine_available", lambda eid: True)
 
     job = {"_engine": "claude-cli", "_model": "opus", "_fallback_used": False}
-    retry = convert_service._handle_engine_failure(
+    retry = llm_runner._handle_engine_failure(
         "job_model_leak", job, "claude-cli", Exception("boom"), False
     )
 
@@ -357,7 +357,7 @@ def test_handle_engine_failure_auto_fallback_updates_model_for_new_engine(monkey
 
 def test_handle_engine_failure_no_fallback_leaves_model_untouched(monkeypatch):
     """폴백이 일어나지 않으면(ask/off 정책 등) `_model`도 건드리지 않는다."""
-    from services import convert_service
+    from services import llm_runner
 
     fallback_engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
     Base.metadata.create_all(fallback_engine)
@@ -369,11 +369,11 @@ def test_handle_engine_failure_no_fallback_leaves_model_untouched(monkeypatch):
     finally:
         setup_db.close()
 
-    monkeypatch.setattr(convert_service, "SessionLocal", TestSessionLocal)
+    monkeypatch.setattr(llm_runner, "SessionLocal", TestSessionLocal)
     monkeypatch.setattr(engine_svc, "is_engine_available", lambda eid: True)
 
     job = {"_engine": "claude-cli", "_model": "opus", "_fallback_used": False}
-    retry = convert_service._handle_engine_failure(
+    retry = llm_runner._handle_engine_failure(
         "job_no_fallback", job, "claude-cli", Exception("boom"), False
     )
 

@@ -16,7 +16,7 @@ import pytest
 from database import BASE_DIR
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import convert_service, import_service, improve_service, preview_store
-from services import llm_output, storage_paths
+from services import llm_output, llm_runner, storage_paths
 
 SAMPLE_CONVERT_MD = (
     "# 샘플 프롬프트\n\n"
@@ -594,7 +594,7 @@ def test_regression_gate_case_short_source_reports_unavailable_not_passed(tmp_pa
         ensure_ascii=False,
     )
     monkeypatch.setattr(
-        convert_service,
+        llm_runner,
         "_run_claude_cli_streaming",
         lambda prompt, *, timeout_seconds, job_id, model=None: fabricated_json,
     )

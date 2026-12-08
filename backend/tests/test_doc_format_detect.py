@@ -29,7 +29,7 @@ from docx import Document as DocxDocument
 from openpyxl import Workbook
 
 from services import codex_adapter, convert_service, doc_extract, import_service
-from services import fetch_source, format_detect, llm_output, storage_paths
+from services import fetch_source, format_detect, llm_output, llm_runner, storage_paths
 from services.fetchers.base import Adapter, FetchedFile
 
 _OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
@@ -719,7 +719,7 @@ def test_do_fetch_file_mode_routes_by_detected_group_not_extension(monkeypatch, 
     class _FakePreview:
         preview_id = "imp_fake"
 
-    monkeypatch.setattr(convert_service, "_run_api_streaming", _fake_run_api_streaming)
+    monkeypatch.setattr(llm_runner, "_run_api_streaming", _fake_run_api_streaming)
     monkeypatch.setattr(
         convert_service.import_service, "create_preview", lambda *a, **k: _FakePreview()
     )
