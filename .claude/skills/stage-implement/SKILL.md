@@ -63,5 +63,10 @@ description: >
 6. 매뉴얼(`docs/manual/user-manual.html`)은 사용자 대면 기능 변경 시 갱신.
 7. **뒷정리**: 머지 후 작업 브랜치(로컬)·워크트리를 그 자리에서 제거(정션은 `cmd /c rmdir`로 먼저). 발행(VERSION·tag)까지
    끝난 stage 문서는 release PR에서 `git mv docs/01-plan/stage-<n>-*.plan.md docs/04-archive/stages/`.
+8. **발행(상시 위임 — 2026-12-08 사용자 지시)**: 검토 통과(치명·중요 0) + 게이트(전체 테스트·불변 검사·CI) 통과면 사용자
+   회신을 기다리지 않고 같은 사이클에서 별도 release PR로 발행한다 — `VERSION` · CLAUDE.md 버전 줄 · CHANGELOG 발행 표기 ·
+   stage-index·backlog 표기 · stage 문서 archive 이동 · 머지 후 tag `v<버전>`. stage 문서에 "사용자 확인 뒤 발행"이 적혀
+   있어도 발행하되, 그 확인이 **미실시**였음을 CHANGELOG·stage 문서 상태 줄에 사실대로 적고 보고에 "발행 뒤 확인 항목"으로
+   넘긴다. 검토에 치명·중요 결함이 남았거나 게이트가 실패하면 발행하지 않고 보고한다.
 - 보고: DoD n/m · 검토 판정 · 남은 결함 · 사용자 직접 확인 항목(폰 실기기 등 자동 검증 불가) · 다음 행동
   (`/stage-status`). 사이클 종료 후 **새 세션 시작 안내**(토큰 규약 6).
