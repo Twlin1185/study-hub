@@ -1,7 +1,7 @@
 """통합 휴지통 — 고아 이미지 2단계 정리 (S52, 설계 §4.32, 지시서 규약 A·B·C).
 
 문서·노트 소프트 삭제 복원은 `services/document_service.py`(`restore_document`)와
-`routers/notes.py`(`_list_notes`의 `inactive_only`)가 담당한다 — 이 모듈은 고아 이미지
+`services/note_service.py`(`_list_notes`의 `inactive_only`)가 담당한다 — 이 모듈은 고아 이미지
 스캔·이동·되돌리기만 다룬다.
 
 **삭제 = `empty_trash` 1곳**(`os.remove` · `.trash/` 직속 정규 파일만 · 사용자 명시

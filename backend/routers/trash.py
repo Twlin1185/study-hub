@@ -21,8 +21,7 @@ from schemas.trash import (
     TrashMoveResult,
     TrashRestoreResult,
 )
-from services import document_service, trash_service
-from routers.notes import _list_notes
+from services import document_service, note_service, trash_service
 
 router = APIRouter(prefix="/api/trash", tags=["trash"])
 
@@ -45,7 +44,7 @@ def list_trash_notes(
     size: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
 ) -> Page[NoteListItem]:
-    items, total = _list_notes(
+    items, total = note_service._list_notes(
         db, q=None, include_inactive=False, inactive_only=True, page=page, size=size
     )
     return Page[NoteListItem](items=items, total=total, page=page, size=size)
