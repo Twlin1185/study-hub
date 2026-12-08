@@ -35,6 +35,7 @@ from schemas.answer_key import (
 from services import (
     convert_service,
     document_service,
+    format_detect,
     import_run_service,
     import_service,
     source_match,
@@ -121,11 +122,11 @@ def upload_answer_key(
     import_service.save_source_file(filename, data)
 
     try:
-        detected = convert_service._detect_import_format(filename, data)
+        detected = format_detect._detect_import_format(filename, data)
     except (
         convert_service.UnsupportedFormatError,
-        convert_service.DocParseFailedError,
-        convert_service.TooLargeError,
+        format_detect.DocParseFailedError,
+        format_detect.TooLargeError,
     ) as exc:
         # C군·판별 불가 = §3 에러(422) — §4.18 ⑥ 확정 문구 재사용(동기 에러라 error_info
         # 채널이 아니다).

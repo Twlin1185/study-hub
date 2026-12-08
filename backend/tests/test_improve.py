@@ -16,6 +16,7 @@ import pytest
 from database import BASE_DIR
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import convert_service, import_service, improve_service, preview_store
+from services import llm_output, storage_paths
 
 SAMPLE_CONVERT_MD = (
     "# 샘플 프롬프트\n\n"
@@ -535,8 +536,8 @@ def test_delete_case_removes_output_sidecar(isolated_dirs):
 def test_invalid_output_action_improve_proposal_branch_has_no_source_wording():
     """제안 생성엔 '원본'이 없다 — 반입(convert·fetch)용 "과목·회차 단위로 나눠 올리기"
     문구가 나오면 오안내(검토 지적 ③)."""
-    truncated_action = convert_service._invalid_output_action(truncated=True, job_kind="improve_proposal")
-    plain_action = convert_service._invalid_output_action(truncated=False, job_kind="improve_proposal")
+    truncated_action = llm_output._invalid_output_action(truncated=True, job_kind="improve_proposal")
+    plain_action = llm_output._invalid_output_action(truncated=False, job_kind="improve_proposal")
     assert "원본" not in truncated_action
     assert "원본" not in plain_action
     assert "사례" in truncated_action
@@ -544,7 +545,7 @@ def test_invalid_output_action_improve_proposal_branch_has_no_source_wording():
 
 
 def test_invalid_output_action_improve_regression_branch_has_no_source_wording():
-    action = convert_service._invalid_output_action(truncated=False, job_kind="improve_regression")
+    action = llm_output._invalid_output_action(truncated=False, job_kind="improve_regression")
     assert "원본" not in action
     assert "사례" in action
 
@@ -554,7 +555,7 @@ def test_fallback_error_info_improve_proposal_all_discarded_action_is_accurate()
     "잠시 후 다시 시도하세요"는 오안내(검토 지적 ③ 부수 지적). error_info 구조(kind 포함)는
     불변, action 문구만 사례 조정 안내로 바뀐다."""
     exc = ValidationAppError("생성된 제안 전체가 검증에서 폐기되었습니다 — 허용되지 않는 kind 1건.")
-    info = convert_service._fallback_error_info(exc, job_kind="improve_proposal")
+    info = llm_output._fallback_error_info(exc, job_kind="improve_proposal")
     assert info["kind"] == "other"  # §4.11 kind 집합 불변
     assert info["action"] != "잠시 후 다시 시도하세요."
     assert "사례" in info["action"]
@@ -563,7 +564,7 @@ def test_fallback_error_info_improve_proposal_all_discarded_action_is_accurate()
 def test_fallback_error_info_other_job_kinds_action_unchanged():
     """부수 지적 수정이 improve_proposal 외 잡 종류의 기존 문구를 건드리지 않았는지 확인."""
     exc = ValidationAppError("알 수 없는 오류")
-    info = convert_service._fallback_error_info(exc, job_kind="convert")
+    info = llm_output._fallback_error_info(exc, job_kind="convert")
     assert info["action"] == "잠시 후 다시 시도하세요."
 
 
@@ -572,7 +573,7 @@ def test_regression_gate_case_short_source_reports_unavailable_not_passed(tmp_pa
     """검토자 실측 재현: 정규화 <200자 원본(대조 불가) + 명백한 창작 산출 → 종전엔 `passed`
     ("창작 의심 재발 없음")로 잘못 기록됐다. 원문 대조를 시도조차 못 한 상태이므로
     `unavailable`로 정직하게 기록해야 한다(R23 ③ 회귀 수치 신뢰)."""
-    monkeypatch.setattr(convert_service, "CONVERT_TMP_DIR", tmp_path)
+    monkeypatch.setattr(storage_paths, "CONVERT_TMP_DIR", tmp_path)
 
     short_source_text = "가" * 150  # 정규화 150자 — MIN_SOURCE_NORM_CHARS(200) 미만
     short_source_bytes = short_source_text.encode("utf-8")

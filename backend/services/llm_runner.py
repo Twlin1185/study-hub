@@ -18,6 +18,13 @@ from typing import Any, Callable, Dict, List, Optional, Type
 from database import BASE_DIR
 from services import claude_cli_adapter, codex_adapter, llm_engine_service
 
+# API 엔진 출력 상한 — 이미 스트리밍(messages.stream)이라 장시간 응답 자체는 문제 없다.
+# 수십 문항짜리 실제 기출 PDF의 반입 JSON은 8192 토큰을 쉽게 넘어 잘림·파싱 실패를
+# 일으키므로, sonnet 계열 모델의 최대 출력 한도 내에서 넉넉히 32000으로 잡는다(초과
+# 모델이면 API가 400을 반환하므로 이 값이 안전 상한이다). CLI 경로는 별도 출력 상한이
+# 없어 이 상수로 엔진 간 비대칭도 없앤다.
+API_MAX_OUTPUT_TOKENS = 32000
+
 
 class ClaudeCliError(Exception):
     """claude CLI 실행 실패/부재 — llm_engine_service.classify_cli_failure로 사람이 읽는

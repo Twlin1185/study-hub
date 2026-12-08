@@ -44,24 +44,31 @@ from exceptions import AppError, ConflictError, NotFoundError, ValidationAppErro
 from schemas.import_schema import PreviewResponse
 from services import (
     applied_exam_service,
+    category_path as category_path_mod,  # 매개변수명 category_path와 충돌 방지
     claude_cli_adapter,
     codex_adapter,
     doc_extract,
     document_service,
     fetch_service,
+    fetch_source,
+    format_detect,
     improve_service,  # import_run_service보다 먼저 — 이벤트 구독 등록 순서(수집 → 반입 건 훅) 고정
     import_run_service,
     import_service,
     job_runner,
     llm_engine_service,
+    llm_output,
     llm_runner,
     net_safety,
     preview_store,
     prompt_store,
     settings_service,
     source_match,
+    storage_paths,
     tag_rule_service,
 )
+from services.format_detect import DocParseFailedError, TooLargeError
+from services.llm_output import InvalidLlmOutputError
 from services.llm_runner import ClaudeCliError  # 재수출 — 같은 클래스 객체(`except` 절 동일성 유지)
 from services.fetchers.base import (
     AdapterServiceError,
@@ -71,19 +78,11 @@ from services.fetchers.base import (
     UnsupportedFormatError,
 )
 
-PROMPTS_DIR = BASE_DIR / "prompts"
-CONVERT_PROMPT_PATH = PROMPTS_DIR / "convert.md"
-CONVERT_TMP_DIR = BASE_DIR / "convert_tmp"
 
 DEFAULT_TIMEOUT_SECONDS = 600  # 기본 10분 (지시서)
 JOB_TTL = job_runner.JOB_TTL  # V-R4 재수출(같은 값)
 
-# API 엔진 출력 상한 — 이미 스트리밍(messages.stream)이라 장시간 응답 자체는 문제 없다.
-# 수십 문항짜리 실제 기출 PDF의 반입 JSON은 8192 토큰을 쉽게 넘어 잘림·파싱 실패를
-# 일으키므로, sonnet 계열 모델의 최대 출력 한도 내에서 넉넉히 32000으로 잡는다(초과
-# 모델이면 API가 400을 반환하므로 이 값이 안전 상한이다). CLI 경로는 별도 출력 상한이
-# 없어 이 상수로 엔진 간 비대칭도 없앤다.
-API_MAX_OUTPUT_TOKENS = 32000
+API_MAX_OUTPUT_TOKENS = llm_runner.API_MAX_OUTPUT_TOKENS  # stage-71 다리 — 상수 정본 = llm_runner(PR-C에서 이 줄 삭제)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -117,446 +116,11 @@ def _raise_if_cancelled(job: dict) -> None:
     job_runner.raise_if_cancelled(job)
 
 
-# ---------------------------------------------------------------------------
-# SSRF 안전 URL 다운로드 (F35 1단계, 설계 §4.11)
-# ---------------------------------------------------------------------------
-MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024  # 50MB 상한
-DOWNLOAD_TIMEOUT_SECONDS = 30
-MAX_REDIRECTS = 5
-_ALLOWED_CONTENT_TYPES = {
-    "application/pdf": "pdf",
-    "text/html": "html",
-    "application/xhtml+xml": "html",
-    "text/markdown": "md",
-    "text/plain": "md",
-    "image/png": "image",
-    "image/jpeg": "image",
-    "image/gif": "image",
-    "image/webp": "image",
-    # S16(F42) — 설계 §4.18 ⑦ D2-⑤ 확정 5종. octet-stream은 계속 미허용(YAGNI, 파일 반입
-    # 폴백이 항상 살아 있다). 다운로드 성공 후에도 ①②③ 판별 계층을 동일하게 통과한다
-    # (content-type은 수신 허용 게이트일 뿐 판별 근거가 아니다 — 매직 바이트 우선).
-    "application/xml": "xml",
-    "text/xml": "xml",
-    "text/csv": "csv",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
-}
-
-
-def _assert_public_host(host: str) -> None:
-    """SSRF 검증 — 공용 `net_safety.assert_public_host`를 이 모듈의 ValidationAppError로 감싼다."""
-    try:
-        net_safety.assert_public_host(host)
-    except net_safety.HostResolveError as exc:
-        raise ValidationAppError(f"URL 호스트를 확인할 수 없습니다: {host}") from exc
-    except net_safety.UnsafeHostError as exc:
-        raise ValidationAppError(
-            "사설·루프백·링크로컬 등 로컬 네트워크 주소로의 반입은 허용되지 않습니다(SSRF 방지)",
-            detail={"host": host, "ip": exc.ip},
-        ) from exc
-
-
-def _filename_from_url(url: str, content_type: str) -> str:
-    parsed = urllib.parse.urlparse(url)
-    name = Path(urllib.parse.unquote(parsed.path)).name
-    if not name or "." not in name:
-        ext_map = {
-            "pdf": "pdf",
-            "html": "html",
-            "md": "md",
-            "image": "png",
-            "xml": "xml",
-            "csv": "csv",
-            "docx": "docx",
-            "xlsx": "xlsx",
-        }
-        kind = _ALLOWED_CONTENT_TYPES.get(content_type, "bin")
-        name = f"download.{ext_map.get(kind, 'bin')}"
-    return _safe_name(name)
-
-
-def _download_source_url(url: str, *, on_activity=None) -> Tuple[str, bytes, str]:
-    """안전장치: http/https만 허용, 매 리다이렉트 hop마다 호스트 DNS 재검증, 사설/루프백/
-    링크로컬 IP 차단, content-type 화이트리스트(pdf/html/이미지/md), 크기 상한(50MB), 타임아웃."""
-    current_url = url
-    opener = urllib.request.build_opener(net_safety.NoRedirectHandler(), net_safety.https_handler())
-
-    for _hop in range(MAX_REDIRECTS + 1):
-        parsed = urllib.parse.urlparse(current_url)
-        if parsed.scheme not in ("http", "https"):
-            raise ValidationAppError("http/https URL만 허용됩니다", detail={"url": current_url})
-        host = parsed.hostname
-        if not host:
-            raise ValidationAppError("URL에 호스트가 없습니다", detail={"url": current_url})
-        _assert_public_host(host)
-
-        req = urllib.request.Request(current_url, headers={"User-Agent": "StudyHub-Import/1.0"})
-        try:
-            resp = opener.open(req, timeout=DOWNLOAD_TIMEOUT_SECONDS)
-        except urllib.error.HTTPError as exc:
-            if exc.code in (301, 302, 303, 307, 308):
-                location = exc.headers.get("Location") if exc.headers else None
-                if not location:
-                    raise ValidationAppError(
-                        "리다이렉트 대상 URL이 없습니다", detail={"url": current_url}
-                    ) from exc
-                current_url = urllib.parse.urljoin(current_url, location)
-                if on_activity:
-                    on_activity()
-                continue
-            raise ValidationAppError(
-                f"다운로드에 실패했습니다(HTTP {exc.code})", detail={"url": current_url}
-            ) from exc
-        except (urllib.error.URLError, OSError, TimeoutError) as exc:
-            raise ValidationAppError(
-                f"다운로드 중 오류가 발생했습니다: {exc}", detail={"url": current_url}
-            ) from exc
-
-        with resp:
-            content_type_raw = resp.headers.get("Content-Type", "")
-            content_type = content_type_raw.split(";")[0].strip().lower()
-            if content_type not in _ALLOWED_CONTENT_TYPES:
-                raise ValidationAppError(
-                    "허용되지 않는 파일 형식입니다(pdf·html·이미지·md·xml·csv·docx·xlsx만 허용)",
-                    detail={"content_type": content_type_raw or None},
-                )
-            length_header = resp.headers.get("Content-Length")
-            if length_header:
-                try:
-                    if int(length_header) > MAX_DOWNLOAD_BYTES:
-                        raise ValidationAppError(
-                            "파일 크기가 상한(50MB)을 초과합니다",
-                            detail={"content_length": length_header},
-                        )
-                except ValueError:
-                    pass
-
-            chunks: List[bytes] = []
-            total = 0
-            while True:
-                chunk = resp.read(65536)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > MAX_DOWNLOAD_BYTES:
-                    raise ValidationAppError(
-                        "파일 크기가 상한(50MB)을 초과합니다", detail={"limit_bytes": MAX_DOWNLOAD_BYTES}
-                    )
-                chunks.append(chunk)
-                if on_activity:
-                    on_activity()
-            data = b"".join(chunks)
-
-        if not data:
-            raise ValidationAppError("다운로드한 파일 내용이 비어 있습니다", detail={"url": current_url})
-
-        return _filename_from_url(current_url, content_type), data, content_type
-
-    raise ValidationAppError("리다이렉트가 너무 많습니다(5회 초과)", detail={"url": url})
-
-
 def _write_tmp_file(job_id: str, filename: str, data: bytes) -> Path:
-    CONVERT_TMP_DIR.mkdir(exist_ok=True)
-    tmp_path = CONVERT_TMP_DIR / f"{job_id}_{_safe_name(filename)}"
+    storage_paths.CONVERT_TMP_DIR.mkdir(exist_ok=True)
+    tmp_path = storage_paths.CONVERT_TMP_DIR / f"{job_id}_{storage_paths._safe_name(filename)}"
     tmp_path.write_bytes(data)
     return tmp_path
-
-
-# ---------------------------------------------------------------------------
-# 반입 파일 판별 계층 (S16 — F42, 설계 §4.18 ①②③) — phase='preparing', LLM 호출 전 비용 0
-#
-# 우선순위: **매직 바이트 > 텍스트성 > 인코딩 > 확장자**(content-type은 URL 수신 허용
-# 게이트일 뿐 판별 근거가 아니다 — 사칭 방어). 미지원·판별 불가는 원본을 sources/에 저장한
-# 뒤 UnsupportedFormatError로 종료한다(조용한 스킵 금지 — qnet `_unsupported_message` 전례
-# 그대로 재사용). 판별을 거치지 않은 바이트가 API 엔진의 utf-8 강제 디코드 폴백에 닿는
-# 경로는 0이어야 한다 — 이 함수를 통과한 결과(ImportDetection)만 프롬프트 조립에 쓴다.
-# ---------------------------------------------------------------------------
-_PDF_MAGIC = b"%PDF"
-_ZIP_MAGIC = b"PK\x03\x04"
-_OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
-
-_TEXT_FILE_TYPE_MAP = {
-    "md": "md",
-    "markdown": "md",
-    "txt": "txt",
-    "html": "html",
-    "htm": "html",
-    "xhtml": "html",
-    "xml": "xml",
-    "csv": "csv",
-}
-
-# §4.18 ⑥ 확정 문안 — (message, action 뒷부분). action 앞머리 "원본은 sources/에
-# 저장했습니다."는 _unsupported_error가 고정으로 붙인다.
-_UNSUPPORTED_MESSAGES: Dict[str, Tuple[str, str]] = {
-    "hwp": ("한글(HWP) 문서는 자동 변환할 수 없습니다", "한글에서 PDF로 저장한 뒤 다시 반입하세요."),
-    "zip": ("압축 파일(ZIP)은 자동 변환할 수 없습니다", "압축을 풀어 PDF·이미지·문서 파일을 하나씩 반입하세요."),
-    "doc": ("구버전 워드(doc) 문서는 지원하지 않습니다", "워드에서 docx로 저장한 뒤 다시 반입하세요."),
-    "xls": ("구버전 엑셀(xls) 문서는 지원하지 않습니다", "엑셀에서 xlsx로 저장한 뒤 다시 반입하세요."),
-    "ole_unknown": ("구버전 오피스·한글 계열 문서로 보입니다", "PDF 또는 docx/xlsx로 저장한 뒤 다시 반입하세요."),
-    "undetected": (
-        "파일 형식을 판별할 수 없습니다(지원하지 않는 바이너리 또는 인코딩)",
-        "PDF·이미지 또는 UTF-8 텍스트로 저장한 뒤 다시 반입하세요.",
-    ),
-}
-
-
-class TooLargeError(Exception):
-    """추출·디코드 텍스트가 200,000자 상한을 초과(D2-⑥, §4.18 ⑤) — `error_info.kind`에
-    **`'too_large'` 신설**. LLM 호출 전 실행 전 종료(비용 0). `fallback_available=False`
-    (엔진을 바꿔도 같다). xlsx 시트/행/열 구조 상한 초과도 같은 kind다.
-
-    S23(F49 ㉲·㉳, §4.25): 원본은 이 예외로 종료할 때도 sources/에 저장한다(호출부
-    `_too_large_error`가 저장 후 이 예외를 만든다 — unsupported_format·parse_failed와
-    대칭). convert 잡 발생분은 `alternatives=['split_import']`([분할 반입] 버튼), fetch
-    잡 발생분은 기존대로 빈 배열."""
-
-    def __init__(self, message: str, *, action: Optional[str] = None) -> None:
-        super().__init__(message)
-        self.public_message = message
-        self.action = action or "원본을 과목·회차 단위로 나눠 개별 파일로 반입해 주세요."
-
-
-_DOC_PARSE_FAILED_ACTION = "원본은 sources/에 저장했습니다. 암호를 해제하거나 PDF로 저장한 뒤 다시 반입하세요."
-
-
-class DocParseFailedError(Exception):
-    """B군(docx/xlsx) 파서 예외 — 판별이 docx/xlsx로 **확정된 뒤**의 추출 실패(암호·손상·
-    구조 위장). `error_info.kind`는 신규 없이 기존 `'parse_failed'`를 재사용한다(§4.18 ④
-    경계 규칙). 판별 자체가 미지원이면 `UnsupportedFormatError`(kind='unsupported_format').
-
-    **원본 저장은 `unsupported_format`과 대칭(설계 v1.19 확정)**: 이 예외로 종료할 때도
-    원본을 `sources/`에 저장한 뒤 종료한다 — action 앞머리 "원본은 sources/에 저장했습니다."
-    고정(호출부가 저장 후 이 예외를 만든다 — 아래 `action` 기본값이 그 문안)."""
-
-    def __init__(self, message: str, *, action: Optional[str] = None) -> None:
-        super().__init__(message)
-        self.public_message = message
-        self.action = action or _DOC_PARSE_FAILED_ACTION
-
-
-@dataclass
-class ImportDetection:
-    """반입 파일 판별 결과 — `group`에 따라 프롬프트 조립 방식이 갈린다.
-
-    - `pdf`·`image`: 기존 경로 그대로(엔진별 기존 함수가 처리 — 이 판별 계층은 조기 분류만).
-    - `text`(A군 md·txt·html·xml·csv): `encoding`으로 디코드한 `text` — CLI는 utf-8 계열은
-      원본 tmp 그대로, cp949는 재인코딩 tmp로 전달(③). codex·api는 `text`를 프롬프트에 직접 삽입.
-    - `docx`·`xlsx`(B군): `text`(추출 결과)를 **3엔진 공통**으로 프롬프트에 직접 삽입.
-    """
-
-    group: str  # 'pdf' | 'image' | 'text' | 'docx' | 'xlsx'
-    file_type: str  # sources.file_type 값(자유 텍스트)
-    encoding: Optional[str] = None  # group == 'text'일 때만('utf-8-sig'|'utf-8'|'cp949')
-    text: Optional[str] = None  # group in ('text','docx','xlsx')일 때 디코드·추출 텍스트
-    notes: List[str] = field(default_factory=list)  # 잡 notes에 붙일 소표기(§4.18 ④)
-
-
-def _ext_of(filename: Optional[str]) -> str:
-    name = Path(filename or "").name
-    return name.rsplit(".", 1)[-1].lower() if "." in name else ""
-
-
-def _detect_image_magic(data: bytes) -> Optional[str]:
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "png"
-    if data.startswith(b"\xff\xd8\xff"):
-        return "jpg"
-    if data.startswith((b"GIF87a", b"GIF89a")):
-        return "gif"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "webp"
-    return None
-
-
-def _is_hwpx(zf: zipfile.ZipFile, names: set) -> bool:
-    """hwpx 식별(§4.18 ② 확정 — S16 검토 적발 수정) — hwpx도 zip이라 내부 마커로만
-    구분한다: `mimetype` 엔트리가 `application/hwp+zip`이거나 `Contents/` 최상위 구조가
-    있으면 hwpx. 둘 다 표준 라이브러리 `zipfile`만 사용(신규 의존 아님)."""
-    if "mimetype" in names:
-        try:
-            mimetype = zf.read("mimetype").decode("ascii", errors="ignore").strip()
-        except Exception:  # noqa: BLE001 - 판별 실패는 그냥 hwpx 아님으로 흡수
-            mimetype = ""
-        if mimetype == "application/hwp+zip":
-            return True
-    return any(name.startswith("Contents/") for name in names)
-
-
-def _detect_zip_kind(data: bytes) -> str:
-    """zip `PK\\x03\\x04` 내부 판별 — docx(`word/document.xml`)·xlsx(`xl/workbook.xml`)·
-    hwpx(§4.18 ②, `_is_hwpx`)·그 외는 'zip'(표준 zipfile만 사용, 신규 의존 아님)."""
-    try:
-        with zipfile.ZipFile(io.BytesIO(data)) as zf:
-            names = set(zf.namelist())
-            if "word/document.xml" in names:
-                return "docx"
-            if "xl/workbook.xml" in names:
-                return "xlsx"
-            if _is_hwpx(zf, names):
-                return "hwpx"
-            return "zip"
-    except zipfile.BadZipFile:
-        return "zip"
-
-
-def _detect_text_encoding(data: bytes) -> Optional[str]:
-    """D2-② 확정: utf-8 BOM(utf-8-sig) → utf-8(strict) → cp949(strict). 전부 실패하면
-    None(판별 불가) — chardet류 추론 라이브러리는 도입하지 않는다."""
-    if data.startswith(b"\xef\xbb\xbf"):
-        try:
-            data.decode("utf-8-sig")
-            return "utf-8-sig"
-        except UnicodeDecodeError:
-            return None
-    try:
-        data.decode("utf-8")
-        return "utf-8"
-    except UnicodeDecodeError:
-        pass
-    try:
-        data.decode("cp949")
-        return "cp949"
-    except UnicodeDecodeError:
-        return None
-
-
-def _unsupported_error(filename: str, data: bytes, reason: str) -> UnsupportedFormatError:
-    """C군 판별 — 원본을 sources/에 저장한 뒤 반환한다(호출부가 raise). 조용한 스킵 금지
-    (qnet과 동일 정책, §4.18 ⑥). action 앞머리는 항상 "원본은 sources/에 저장했습니다." 고정."""
-    message, action_tail = _UNSUPPORTED_MESSAGES[reason]
-    saved = import_service.save_source_file(filename, data)
-    return UnsupportedFormatError(
-        message,
-        action=f"원본은 sources/에 저장했습니다. {action_tail}",
-        saved_files=[saved],
-        formats=[reason],
-    )
-
-
-def _doc_parse_failed(filename: str, data: bytes, message: str) -> DocParseFailedError:
-    """B군 파서 예외 → `DocParseFailedError` — **원본을 sources/에 저장한 뒤** 반환한다
-    (호출부가 raise). `unsupported_format`과 대칭(설계 v1.19 확정, §4.18 ④) — 손상·암호
-    파일도 사용자의 원본 자료이고 잡 tmp는 정리되므로 저장하지 않으면 서버에 남지 않는다."""
-    import_service.save_source_file(filename, data)
-    return DocParseFailedError(message, action=_DOC_PARSE_FAILED_ACTION)
-
-
-def _too_large_error(filename: str, data: bytes, exc: "doc_extract.DocTooLargeError") -> TooLargeError:
-    """S23(F49) ㉲ — 200,000자 상한 초과(`too_large`)도 원본을 sources/에 저장한 뒤 종료한다
-    (unsupported_format·parse_failed와 대칭 — 종전에는 too_large만 저장하지 않던 결함을
-    이 단계에서 바로잡는다). action 앞머리를 "원본은 sources/에 저장했습니다."로 고정한다.
-
-    stage-reviewer 재수정([경미-4], 2026-08-04) — "또는 [분할 반입]을 이용하세요." 문구는
-    **여기서 붙이지 않는다**. 이 예외는 convert(파일·URL 반입)뿐 아니라 fetch·answer_key·
-    F30 재생성 등 [분할 반입] 버튼이 없는 화면에서도 발생하므로, 문구가 항상 붙으면 버튼
-    없는 화면에 안내만 뜨는 불일치가 생긴다. 분할 반입 안내는 `alternatives=['split_import']`
-    와 함께 **convert 잡 한정으로 `_fallback_error_info`가** 붙인다(job_kind를 아는 유일한
-    지점)."""
-    import_service.save_source_file(filename, data)
-    action = f"원본은 sources/에 저장했습니다. {exc.action}"
-    return TooLargeError(exc.public_message, action=action)
-
-
-def _extract_group_text(
-    filename: str, data: bytes, *, kind: str, max_chars: Optional[int] = None
-) -> str:
-    """B군 추출(doc_extract 위임) — 파서 예외를 구조화 예외로 좁힌다(§4.18 ④ 경계 규칙:
-    판별이 docx/xlsx로 확정된 뒤의 실패만 여기로 온다). `max_chars`(S23 F49)는 200,000자
-    상한을 우회하려는 분할 반입 전용 — 기본 `None`은 기존 동작 불변."""
-    try:
-        if kind == "docx":
-            return doc_extract.extract_docx_text(data, max_chars=max_chars)
-        return doc_extract.extract_xlsx_text(data, max_chars=max_chars)
-    except doc_extract.DocTooLargeError as exc:
-        raise _too_large_error(filename, data, exc) from exc
-    except doc_extract.DocExtractError as exc:
-        raise _doc_parse_failed(filename, data, exc.public_message) from exc
-
-
-def _detect_import_format(
-    filename: str, data: bytes, *, max_chars: Optional[int] = None
-) -> ImportDetection:
-    """반입 파일 판별(§4.18 ①②③) — 매직 바이트 우선. 통과분은 이 함수 안에서 200,000자
-    상한(§4.18 ⑤)까지 확인을 마친다(B군은 doc_extract 내부에서, A군은 아래에서).
-
-    `max_chars`(S23 — F49, 설계 §4.25) — `split_service`가 20만 자 상한을 우회해 전체
-    텍스트를 얻으려고 훨씬 큰 값을 넘긴다. 기본 `None`(=기존 `MAX_TEXT_CHARS` 200,000)은
-    convert·fetch 등 기존 모든 호출부에서 완전히 불변이다(이 파라미터를 넘기지 않는 한
-    바이트 수준 동일 동작 — 이 단계 DoD "20만 자 이하 원본 동작 불변"의 근거)."""
-    ext = _ext_of(filename)
-
-    if data.startswith(_PDF_MAGIC):
-        return ImportDetection(group="pdf", file_type="pdf")
-
-    image_type = _detect_image_magic(data)
-    if image_type:
-        return ImportDetection(group="image", file_type=image_type)
-
-    if data.startswith(_ZIP_MAGIC):
-        zip_kind = _detect_zip_kind(data)
-        if zip_kind == "docx":
-            text = _extract_group_text(filename, data, kind="docx", max_chars=max_chars)
-            notes: List[str] = []
-            if doc_extract.docx_has_lost_elements(data):
-                notes.append(
-                    "수식·그림은 텍스트 추출에서 제외되었습니다 — 미리보기에서 원본과 대조하세요."
-                )
-            return ImportDetection(group="docx", file_type="docx", text=text, notes=notes)
-        if zip_kind == "xlsx":
-            text = _extract_group_text(filename, data, kind="xlsx", max_chars=max_chars)
-            return ImportDetection(group="xlsx", file_type="xlsx", text=text)
-        if zip_kind == "hwpx":
-            # hwpx는 hwp와 문구 공통(§4.18 ⑥ "hwp·hwpx" 행 — S16 검토 적발 수정: 일반
-            # zip 문구("압축을 풀어…")로 오안내되던 결함).
-            raise _unsupported_error(filename, data, "hwp")
-        raise _unsupported_error(filename, data, "zip")
-
-    if data.startswith(_OLE_MAGIC):
-        if ext in ("docx", "xlsx"):
-            # ECMA-376 암호화 OOXML(암호 걸린 docx/xlsx)은 zip이 아니라 OLE CFB 컨테이너로
-            # 저장된다 — 판별은 확장자로 docx/xlsx가 **확정**됐으므로 parse_failed(암호 해제
-            # 안내)다, unsupported_format이 아니다(§4.18 ④ 확정 — S16 검토 적발 수정. 신규
-            # 파서 라이브러리 도입 없음 — 판별만 추가).
-            kind_label = "워드(docx)" if ext == "docx" else "엑셀(xlsx)"
-            raise _doc_parse_failed(
-                filename, data, f"{kind_label} 문서를 열 수 없습니다(암호가 걸려 있는 것으로 보입니다)."
-            )
-        if ext == "doc":
-            raise _unsupported_error(filename, data, "doc")
-        if ext == "xls":
-            raise _unsupported_error(filename, data, "xls")
-        if ext == "hwp":
-            raise _unsupported_error(filename, data, "hwp")
-        raise _unsupported_error(filename, data, "ole_unknown")
-
-    if b"\x00" in data[:8192]:
-        raise _unsupported_error(filename, data, "undetected")
-
-    encoding = _detect_text_encoding(data)
-    if encoding is None:
-        raise _unsupported_error(filename, data, "undetected")
-
-    text = data.decode(encoding)
-    try:
-        # S16 검토 6 — §4.18 ⑤ 확정 문안을 그대로 쓴다(레이블 커스터마이즈 없음):
-        # "추출된 텍스트가 너무 깁니다(약 N자 — 상한 200,000자)".
-        doc_extract.enforce_max_chars(text, max_chars=max_chars)
-    except doc_extract.DocTooLargeError as exc:
-        raise _too_large_error(filename, data, exc) from exc
-    file_type = _TEXT_FILE_TYPE_MAP.get(ext, "txt")
-    return ImportDetection(group="text", file_type=file_type, encoding=encoding, text=text)
-
-
-def _detection_input_size(detected: ImportDetection, fallback_bytes: int) -> int:
-    """LLM 사용량 사전 안내(ETA 표본, §4.11 progress) 기준 — S16 검토 8: A·B군(text·docx·
-    xlsx)은 실제 LLM에 들어가는 추출·디코드 텍스트 길이(utf-8 인코딩 바이트 수)를 쓰고,
-    pdf·image는 원본 바이트 길이(`fallback_bytes`)를 그대로 쓴다. `_do_convert`·`_do_fetch`
-    가 공유한다(중복 구현 금지)."""
-    if detected.text is not None:
-        return len(detected.text.encode("utf-8"))
-    return fallback_bytes
 
 
 # ---------------------------------------------------------------------------
@@ -655,113 +219,6 @@ def _run_api_streaming(
         max_tokens=API_MAX_OUTPUT_TOKENS,
         hooks=_job_run_hooks(job_id),
     )
-
-
-# ---------------------------------------------------------------------------
-# 텍스트 파싱 유틸 (기존 유지)
-# ---------------------------------------------------------------------------
-class InvalidLlmOutputError(ValidationAppError):
-    """LLM 출력이 완결된 **순수** JSON이 아님 (S13 F40-④ / S15 §8.2 v1.1, 설계 §4.11
-    `invalid_output`).
-
-    같은 파일로 재시도하면 같은 실패이므로 "잠시 후 다시 시도"는 오안내다 — 원본 분할·
-    엔진 교체를 안내한다. **원문(잘린 출력·raw)은 detail에도 담지 않는다**(로그에만).
-    `impure=True`는 JSON 자체는 완결이지만 코드펜스·전후 잡문이 섞인 경우(§8.2 v1.1).
-
-    S20(F46, 설계 §4.22 ①): `raw_output`은 사용자 응답(detail)에는 절대 실리지 않지만,
-    잡 실패 처리부(`_process_job`)가 실패 사례 수집 훅에 전달하는 내부 통로다 — 사례
-    레코드의 `{case_id}.output.txt`(로그 전용 — API 미노출)로만 저장된다."""
-
-    def __init__(
-        self, message: str, *, truncated: bool, impure: bool = False, raw_output: Optional[str] = None
-    ) -> None:
-        super().__init__(message, detail=None)
-        self.truncated = truncated
-        self.impure = impure
-        self.raw_output = raw_output
-
-
-# 문항이 많은 기출은 출력 상한에서 잘리는 것이 실제 실패 원인이다. 토큰 수를 직접 알 수
-# 없으므로 문자 수로 대략 환산해(한국어 혼합 텍스트 ≈ 2자/토큰) 상한 근접을 추정한다.
-_CHARS_PER_TOKEN = 2
-_TRUNCATION_RATIO = 0.9
-
-
-def _looks_truncated(cleaned: str) -> bool:
-    """출력이 '중간에 잘린' 모양인지 추정 — 상한 근접이거나 JSON이 열린 채 끝났는가."""
-    stripped = cleaned.rstrip()
-    if not stripped:
-        return False
-    if len(cleaned) >= API_MAX_OUTPUT_TOKENS * _CHARS_PER_TOKEN * _TRUNCATION_RATIO:
-        return True
-    if stripped[-1] not in "}]":
-        return True
-    return stripped.count("{") > stripped.count("}") or stripped.count("[") > stripped.count("]")
-
-
-def _looks_impure(cleaned: str) -> bool:
-    """"JSON은 완결인데 코드펜스·전후 잡문이 섞였다"를 판별 — 안내 문구 분기 전용
-    (§8.2 v1.1: 관대한 벗겨내기는 하지 않는다)."""
-    if cleaned.startswith("```"):
-        return True
-    start = cleaned.find("{")
-    end = cleaned.rfind("}")
-    if start == -1 or end <= start:
-        return False
-    if start == 0 and end == len(cleaned) - 1:
-        return False  # 앞뒤 잡문 없음 — 그냥 깨진 JSON
-    try:
-        json.loads(cleaned[start : end + 1])
-    except json.JSONDecodeError:
-        return False
-    return True
-
-
-def _parse_json_payload(text: str) -> Any:
-    """LLM 출력을 **순수 JSON으로만** 받아들인다 (§8.2 v1.1 / 설계 §4.17 ⑤ — PoC I1).
-
-    코드펜스·전후 잡문을 벗겨내는 관대한 처리는 제거됐다(규율 이완 금지): 출력이 통째로
-    파싱되지 않으면 `InvalidLlmOutputError`(`error_info.kind:'invalid_output'`)로 실패한다.
-    원문은 서버 로그에만 남기고 사용자 응답에는 싣지 않는다(설계 §4.11 원칙)."""
-    cleaned = text.strip()
-    try:
-        return json.loads(cleaned)
-    except json.JSONDecodeError as exc:
-        _raise_invalid_output(cleaned, reason=str(exc))
-
-
-def _raise_invalid_output(cleaned: str, *, reason: str) -> None:
-    impure = _looks_impure(cleaned)
-    truncated = False if impure else _looks_truncated(cleaned)
-    _LOGGER.warning(
-        "LLM 출력 파싱 실패(truncated=%s, impure=%s, %d자): %s | raw(앞 500자)=%r",
-        truncated,
-        impure,
-        len(cleaned),
-        reason,
-        cleaned[:500],
-    )
-    if impure:
-        raise InvalidLlmOutputError(
-            "LLM 응답이 순수 JSON이 아닙니다 — 코드펜스·설명 문장이 섞여 있습니다",
-            truncated=False,
-            impure=True,
-            raw_output=cleaned,
-        )
-    # 이 파서는 변환(convert·fetch)과 F30 재생성이 공유한다 — "문항이 많아"처럼 반입에만
-    # 맞는 표현 대신 경로 중립 문구를 쓰고, 경로별 다음 행동은 `_invalid_output_action`이
-    # 담당한다(재생성 실패에 "과목·회차 단위로 나눠 올리기"가 뜨던 문제).
-    message = (
-        "LLM 응답이 완결된 JSON이 아닙니다 — 출력이 중간에 잘렸을 수 있습니다"
-        if truncated
-        else "LLM 응답이 올바른 JSON이 아닙니다"
-    )
-    raise InvalidLlmOutputError(message, truncated=truncated, raw_output=cleaned)
-
-
-def _safe_name(name: str) -> str:
-    base = Path(name).name.replace("\\", "_").replace("/", "_").strip()
-    return base or "source"
 
 
 # ---------------------------------------------------------------------------
@@ -891,185 +348,6 @@ def _run_llm_with_fallback(
             raise
 
 
-def _invalid_output_action(*, truncated: bool, job_kind: str) -> str:
-    """`invalid_output` 안내 문구 — **실제로 제공되는 행동만** 지시한다.
-
-    ① 엔진 교체를 권하지 않는다: API 경로의 출력 상한(`API_MAX_OUTPUT_TOKENS`)은 CLI와
-       비대칭을 없애려고 맞춘 값이라 엔진을 바꿔도 잘림 한계가 넓어지지 않는다. 게다가
-       이 error_info는 `fallback_available=False`라 [API로 재시도] 버튼 자체가 렌더되지
-       않는다(문구와 버튼 불일치 = 오안내).
-    ② 경로별 문맥: 반입(convert·fetch)은 원본 분할이 유효하지만, F30 재생성은 문서 1건
-       재작성이라 "원본을 과목·회차 단위로 나눠 올리기"가 성립하지 않는다.
-    ③ S19(F45, 설계 §4.21, 검토 지적 ③): 응용 모의고사 생성(`applied_exam`)은 "원본"이
-       아니라 범위 문서·요청 문항 수가 입력이라 "과목·회차 단위로 나눠 올리기" 문구가
-       성립하지 않는다 — 범위·문항 수 조정 안내로 분기한다.
-    ④ S20(F46, 설계 §4.22, 검토 지적 ③): 반입 개선 제안 생성(`improve_proposal`)·회귀
-       재검증(`improve_regression`)도 "원본"이 아니라 선택한 실패 사례 조합이 입력이라
-       "과목·회차 단위로 나눠 올리기"가 성립하지 않는다 — 사례 수·조합 조정 안내로 분기.
-    ⑤ S23(F49, 설계 §4.25): 분할 정밀 분석(`split_analyze`)도 "원본"이 아니라 휴리스틱
-       후보 오프셋·발췌가 입력이고, LLM이 후보 밖 오프셋을 창작하면 이 kind로 실패한다 —
-       "과목·회차 단위로 나눠 올리기"는 이미 분할 진행 중인 화면에서 성립하지 않는다."""
-    if job_kind == "regenerate":
-        return (
-            "재생성 요청(사유)을 더 짧고 구체적으로 적어 다시 시도해 보세요."
-            if truncated
-            else "재생성을 한 번 더 시도해 보세요. 반복되면 재생성 사유를 더 구체적으로 적어 보세요."
-        )
-    if job_kind == "applied_exam":
-        return (
-            "문항 수를 줄이거나 범위를 좁혀 다시 생성해 보세요."
-            if truncated
-            else "범위를 좁히거나 문항 수를 줄여 다시 시도해 보세요."
-        )
-    if job_kind in ("improve_proposal", "improve_regression"):
-        return (
-            "사례 수를 줄이거나 다른 사례 조합으로 다시 생성해 보세요."
-            if truncated
-            else "다시 생성해 보세요. 반복되면 사례 수를 줄이거나 다른 사례 조합으로 시도해 보세요."
-        )
-    if job_kind == "explain_extra":
-        return "추가 해설을 한 번 더 요청해 보세요. 반복되면 다른 엔진으로 시도해 보세요."
-    if job_kind == "split_analyze":
-        return (
-            "정밀 분석을 한 번 더 시도해 보세요. 반복되면 휴리스틱 분할안을 그대로 쓰거나 "
-            "분할안 화면에서 조각을 직접 다듬어 보세요."
-        )
-    return (
-        "원본을 과목·회차 단위로 나눠 올려 다시 변환해 보세요."
-        if truncated
-        else "같은 원본으로 다시 변환하거나, 원본을 과목·회차 단위로 나눠 올려 보세요."
-    )
-
-
-def _fallback_error_info(exc: Exception, *, job_kind: str = "convert") -> dict:
-    """엔진 실패가 아닌 그 외 예외(JSON 파싱 실패·다운로드 오류·사이트 파싱 실패)용 error_info.
-
-    `job_kind`는 잡 종류(convert·fetch·regenerate) — 같은 파싱 실패라도 사용자가 있는
-    화면이 달라 안내 문구가 달라진다(반입 위저드 vs 문서 상세 재생성 패널)."""
-    if isinstance(exc, UnsupportedFormatError):
-        # S14: 첨부에 변환 가능한 PDF가 없음 — **조용한 스킵 금지**. 원본은 이미 sources/에
-        # 저장했고, 포맷별 다음 행동(압축 해제·한글→PDF 변환)을 안내한다(설계 §4.13).
-        # S16 검토 5(§4.18 ⑥ v1.19 확정): convert 잡(파일·URL 반입)에서 발생한 분은
-        # alternatives=[] — 실패한 반입 경로 자신([파일로 반입] → 같은 화면 회귀)은
-        # 대안이 아니다. fetch 잡(qnet) 발생분은 기존 기본값을 그대로 쓴다.
-        alts = [] if job_kind == "convert" else exc.alternatives
-        return {
-            "kind": "unsupported_format",
-            "limit_kind": None,
-            "resets_at": None,
-            "message": exc.public_message,
-            "action": exc.action,
-            "fallback_available": False,
-            "alternatives": alts,
-        }
-    if isinstance(exc, AdapterServiceError):
-        # S14: 쿼터 초과·서비스키 오류·토큰 만료처럼 원인과 다음 행동이 분명한 실패 —
-        # "사이트 구조 변경"(parse_failed)으로 오안내하지 않는다. 원문 XML/JSON 미포함.
-        return {
-            "kind": "other",
-            "limit_kind": None,
-            "resets_at": None,
-            "message": exc.public_message,
-            "action": exc.action,
-            "fallback_available": False,
-            "alternatives": exc.alternatives,
-        }
-    if isinstance(exc, ParseFailedError):
-        # 사이트 어댑터 파싱/수집 실패 — 원문 노출 금지, 대안 안내(설계 §4.13).
-        alts = exc.alternatives or ["url_import"]
-        parts = []
-        if "url_import" in alts:
-            parts.append("공개 자료 URL이 있다면 [URL로 반입]으로 시도하세요")
-        if "other_adapter" in alts:
-            parts.append("다른 어댑터로 재시도할 수 있습니다")
-        action = ". ".join(parts) or "잠시 후 다시 시도하세요."
-        return {
-            "kind": "parse_failed",
-            "limit_kind": None,
-            "resets_at": None,
-            "message": f"{exc.public_message} — 사이트 구조가 변경되었을 수 있습니다.",
-            "action": action,
-            "fallback_available": False,
-            "alternatives": alts,
-        }
-    if isinstance(exc, InvalidLlmOutputError):
-        # S13(F40-④): 출력 잘림·파싱 실패를 'other' + "잠시 후 다시 시도"로 안내하면
-        # 같은 실패를 반복하며 LLM 비용만 태운다 — 전용 kind로 다음 행동을 알려준다
-        # (설계 §4.11). 원문(raw)은 여기에도 담지 않는다.
-        return {
-            "kind": "invalid_output",
-            "limit_kind": None,
-            "resets_at": None,
-            "message": exc.message,
-            "action": _invalid_output_action(truncated=exc.truncated, job_kind=job_kind),
-            "fallback_available": False,
-        }
-    if isinstance(exc, TooLargeError):
-        # S16(F42): 추출·디코드 텍스트가 200,000자 상한 초과(xlsx 구조 상한 포함) —
-        # LLM 호출 전 비용 0으로 차단한다(§4.18 ⑤). 서버측 자동 분할은 하지 않는다.
-        # S23(F49 ㉳, §4.25 개정 지점 표): convert 잡(파일·URL 반입) 발생분은 [분할 반입]
-        # 버튼을 위해 `alternatives=['split_import']`를 싣는다 — fetch 잡(qnet) 발생분은
-        # 기존 값(빈 배열)을 그대로 유지한다(건드리지 않는다).
-        # stage-reviewer 재수정([경미-4], 2026-08-04) — "또는 [분할 반입]을 이용하세요."
-        # 문구도 **여기서만**(convert 한정) 덧붙인다. `_too_large_error`가 무조건 붙이면
-        # 버튼이 없는 fetch·answer_key·F30 재생성 화면에도 안내 문구만 뜨는 불일치가
-        # 생긴다 — job_kind를 아는 이 지점이 유일하게 올바른 부착 지점이다.
-        alts = ["split_import"] if job_kind == "convert" else []
-        action = exc.action
-        if job_kind == "convert":
-            action = f"{action} 또는 [분할 반입]을 이용하세요."
-        return {
-            "kind": "too_large",
-            "limit_kind": None,
-            "resets_at": None,
-            "message": exc.public_message,
-            "action": action,
-            "fallback_available": False,
-            "alternatives": alts,
-        }
-    if isinstance(exc, DocParseFailedError):
-        # S16(F42): 판별이 docx/xlsx로 확정된 뒤의 파서 예외(암호·손상·구조 위장) — 신규
-        # kind 없이 기존 'parse_failed'를 재사용한다(§4.18 ④ 경계 규칙). action은 예외가
-        # 이미 "원본은 sources/에 저장했습니다." 접두를 포함한다(v1.19 확정 — unsupported와
-        # 대칭). S16 검토 5: convert 잡 발생분은 alternatives=[], fetch 잡은 기존 기본값.
-        alts = [] if job_kind == "convert" else ["url_import"]
-        return {
-            "kind": "parse_failed",
-            "limit_kind": None,
-            "resets_at": None,
-            "message": exc.public_message,
-            "action": exc.action,
-            "fallback_available": False,
-            "alternatives": alts,
-        }
-    message = exc.message if isinstance(exc, AppError) else "변환 처리 중 알 수 없는 오류가 발생했습니다."
-    # S20(F46, 검토 지적 ③ 부수 지적): improve_proposal 잡의 "제안 전량 폐기"는
-    # `_do_improve_proposal_job`이 통과 0건일 때 던지는 결정론적 `ValidationAppError`다
-    # (같은 사례 조합으로 재시도해도 검증 게이트 결과가 같다) — "잠시 후 다시 시도하세요"는
-    # 오안내이므로 이 job_kind에서는 사례 조정을 안내한다. error_info 구조(§4.11)·kind
-    # 집합은 그대로 두고 action 문구만 바꾼다.
-    action = (
-        "사례를 바꾸거나 제안 내용을 검토한 뒤 다시 생성해 보세요(같은 사례로 재시도해도 결과는 같습니다)."
-        if job_kind == "improve_proposal"
-        else "잠시 후 다시 시도하세요."
-    )
-    # S59 — 저장 시점 재검사(extra_exists)로 실패한 추가 해설 잡: 재시도가 아니라 [다시 생성] 안내.
-    if (
-        job_kind == "explain_extra"
-        and isinstance(exc, ConflictError)
-        and (getattr(exc, "detail", None) or {}).get("reason") == "extra_exists"
-    ):
-        action = "이미 추가 해설이 저장돼 있습니다 — 화면을 새로 고친 뒤 [다시 생성]으로 요청하세요."
-    return {
-        "kind": "other",
-        "limit_kind": None,
-        "resets_at": None,
-        "message": message,
-        "action": action,
-        "fallback_available": False,
-    }
-
-
 # ---------------------------------------------------------------------------
 # 잡 큐 (convert·regenerate 공용, 동시 1개)
 # ---------------------------------------------------------------------------
@@ -1125,7 +403,7 @@ def _classify_job_failure(exc: Exception, job: dict, job_id: str) -> dict:
         _LOGGER.exception("잡 %s(%s) 처리 중 미분류 예외", job_id, job.get("kind"))
     error_info = job.get("_error_info")
     if error_info is None:
-        error_info = _fallback_error_info(exc, job_kind=job.get("kind") or "convert")
+        error_info = llm_output._fallback_error_info(exc, job_kind=job.get("kind") or "convert")
     raw_output = getattr(exc, "raw_output", None) if isinstance(exc, InvalidLlmOutputError) else None
     return {"error": error, "error_info": error_info, "raw_output": raw_output}
 
@@ -1182,7 +460,7 @@ def _cleanup_job_tmp(paths: List[str]) -> List[str]:
     시점에 읽는다(테스트 격리). 삭제 실패(`OSError` — Windows에서 종료 직후 잠긴 파일 등)는 경고 로그를 남기고
     실패한 경로를 돌려준다(`job_runner`가 재시도 목록에 넣어 `purge_expired` 때 다시 시도한다)."""
     failed: List[str] = []
-    base = CONVERT_TMP_DIR.resolve()
+    base = storage_paths.CONVERT_TMP_DIR.resolve()
     for p in paths:
         try:
             target = Path(p)
@@ -1256,7 +534,7 @@ def sweep_convert_tmp(keep_paths: Sequence[str]) -> int:
     """stage-70(§2 L) — 기동 청소: `CONVERT_TMP_DIR` **직속 정규 파일** 중 `keep_paths`(재투입·진행 중 잡의 파일)가 아닌 것을
     정리한다. 하위 디렉터리·디렉터리 밖 = 무접촉. 삭제는 `_cleanup_job_tmp`(주입 콜백 — 이 모듈의 유일한 삭제 지점)에
     경로 목록을 넘겨서만 한다(실패분은 재시도 목록으로). 반환 = 정리를 시도한 파일 수."""
-    base = CONVERT_TMP_DIR
+    base = storage_paths.CONVERT_TMP_DIR
     if not base.is_dir():
         return 0
     keep = set()
@@ -1414,7 +692,7 @@ def _ensure_cli_recoded_tmp(job_id: str, job: dict, source_filename: str, text: 
 def _do_convert(job_id: str, job: dict) -> dict:
     if job.get("_url"):
         _set_phase(job_id, "downloading", job["_url"])
-        filename, data, _content_type = _download_source_url(
+        filename, data, _content_type = fetch_source._download_source_url(
             job["_url"], on_activity=lambda: _touch_activity(job_id)
         )
         tmp_path = _write_tmp_file(job_id, filename, data)
@@ -1436,13 +714,13 @@ def _do_convert(job_id: str, job: dict) -> dict:
 
     # S16(F42): 반입 파일 판별(§4.18 ①②③) — 미지원·판별 불가·상한 초과는 여기서 예외로
     # 종료된다(조용한 스킵 금지). 통과분만 아래에서 프롬프트로 조립된다.
-    detected = _detect_import_format(source_filename, source_bytes)
+    detected = format_detect._detect_import_format(source_filename, source_bytes)
     with _JOBS_LOCK:
         if detected.notes:
             job["_notes"] = list(job.get("_notes") or []) + detected.notes
         # S16 검토 8: LLM 사용량 사전 안내(ETA 표본)를 텍스트 기준으로 정확화 — A·B군은
         # 실제 LLM에 들어가는 추출·디코드 텍스트 길이, pdf·image는 기존대로 원본 바이트.
-        job["_input_size"] = _detection_input_size(detected, job.get("_input_size") or 0)
+        job["_input_size"] = format_detect._detection_input_size(detected, job.get("_input_size") or 0)
 
     # S13(F40-③): 사용자가 지정한 분류 경로가 있으면 사이트 반입과 **같은 지시 생성기**로
     # "suggest_categories는 정확히 이 경로 하나로 고정" 지시를 붙인다(설계 §4.11).
@@ -1475,7 +753,7 @@ def _do_convert(job_id: str, job: dict) -> dict:
     text_result = _run_llm_with_fallback(job_id, job, _build_prompt)
 
     _set_phase(job_id, "parsing")
-    payload = _parse_json_payload(text_result)
+    payload = llm_output._parse_json_payload(text_result)
     json_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
     _set_phase(job_id, "preview_building")
@@ -1512,8 +790,6 @@ def _do_convert(job_id: str, job: dict) -> dict:
 # ---------------------------------------------------------------------------
 # 사이트 반입(F35-2, 설계 §4.13) — 어댑터 수집 → (파일 또는 구조화 문항) → convert 재사용
 # ---------------------------------------------------------------------------
-SOURCES_DIR = BASE_DIR / "sources"
-SOURCES_IMAGES_DIR = SOURCES_DIR / "images"
 
 
 def _fetch_category_path(cert_name: Optional[str], level_hint: str, exam_key: Optional[str]) -> Optional[str]:
@@ -1584,74 +860,6 @@ def _fetch_directives(fetched, *, cli: bool) -> str:
     return "\n".join(lines)
 
 
-# ---------------------------------------------------------------------------
-# 분류 경로 미리 지정 (S13 F40-③, 설계 §4.11 `category_path?`)
-# ---------------------------------------------------------------------------
-CATEGORY_PATH_MAX_DEPTH = 5
-CATEGORY_PATH_MAX_SEGMENT = 60
-
-
-def normalize_category_path(raw: Optional[str]) -> Optional[str]:
-    """`category_path` 검증·정규화 — 최대 5단계·단계당 60자·앞뒤 공백 정리·빈 단계 금지.
-    미지정(None·공백)은 None을 반환해 기존 동작(LLM 추론)을 그대로 둔다. 위반은 422."""
-    if raw is None:
-        return None
-    text = raw.strip()
-    if not text:
-        return None
-    segments: List[str] = []
-    for seg in text.split("/"):
-        clean = seg.strip()
-        if not clean:
-            raise ValidationAppError(
-                "분류 경로에 빈 단계가 있습니다(예: 품질경영기사/필기/2022년 2회)",
-                detail={"category_path": raw},
-            )
-        if len(clean) > CATEGORY_PATH_MAX_SEGMENT:
-            raise ValidationAppError(
-                f"분류 경로의 각 단계는 {CATEGORY_PATH_MAX_SEGMENT}자 이하여야 합니다",
-                detail={"category_path": raw, "segment": clean[:80]},
-            )
-        segments.append(clean)
-    if len(segments) > CATEGORY_PATH_MAX_DEPTH:
-        raise ValidationAppError(
-            f"분류 경로는 최대 {CATEGORY_PATH_MAX_DEPTH}단계까지 지정할 수 있습니다",
-            detail={"category_path": raw, "depth": len(segments)},
-        )
-    return "/".join(segments)
-
-
-# B4-S4/S6(설계 §4.11 추기) — 구분자 이형(`>`·`＞`·`»`·`≫`·`\`·`::`) → `/` 치환.
-_LENIENT_CATEGORY_SEPARATOR_RE = re.compile(r"::|[>＞»≫\\]")
-
-
-def normalize_category_path_lenient(path: Optional[str]) -> Optional[str]:
-    """LLM `suggest_categories` 제안 경로의 **관대** 정규화(B4-S4/S6, 설계 §4.11 추기).
-
-    사용자가 직접 입력한 `category_path`를 검증하는 `normalize_category_path`(엄격·422)와
-    달리, 여기서는 위반해도 예외를 올리지 않고 `None`을 반환한다 — 호출부(`import_service`)가
-    실패분만 조용히 버리고 그 항목을 통째로 error로 만들지 않게 하기 위해서다(§4.17 ⑤
-    "부분 반입" 정신 — 분류 하나가 이상하다고 문서 전체를 반입에서 빠뜨리지 않는다).
-
-    `>`·`＞`·`»`·`≫`·`\\`·`::` 같은 구분자 이형을 전부 `/`로 통일한 뒤, 각 세그먼트를
-    NFC 정규화·strip하고 빈 세그먼트는 제거한다. 5단·60자 상한은 엄격 버전과 동일하게
-    적용하되, 위반은 예외 대신 None이다."""
-    if not path:
-        return None
-    text = _LENIENT_CATEGORY_SEPARATOR_RE.sub("/", path)
-    segments: List[str] = []
-    for seg in text.split("/"):
-        clean = unicodedata.normalize("NFC", seg).strip()
-        if not clean:
-            continue
-        if len(clean) > CATEGORY_PATH_MAX_SEGMENT:
-            return None
-        segments.append(clean)
-    if not segments or len(segments) > CATEGORY_PATH_MAX_DEPTH:
-        return None
-    return "/".join(segments)
-
-
 def _manual_category_directives(category_path: Optional[str]) -> Optional[str]:
     """파일·URL 반입에서 사용자가 지정한 분류 경로를 프롬프트에 고정 지시로 붙인다.
 
@@ -1668,7 +876,7 @@ def _manual_category_directives(category_path: Optional[str]) -> Optional[str]:
 def _save_fetch_images(job_id: str, questions, client) -> None:
     """FetchedExam 그림 문제 이미지: 어댑터 스로틀로 다운로드 → sources/images/ 저장 →
     각 문항.images를 로컬 Markdown 경로로 치환(원본 불변 규칙 — 새 파일만 생성)."""
-    SOURCES_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
+    storage_paths.SOURCES_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
     for q in questions:
         local_links: List[str] = []
         for url in list(q.images or []):
@@ -1684,7 +892,7 @@ def _save_fetch_images(job_id: str, questions, client) -> None:
             }.get((ctype or "").lower(), "png")
             digest = hashlib.sha256(data).hexdigest()[:16]
             fname = f"{digest}.{ext}"
-            path = SOURCES_IMAGES_DIR / fname
+            path = storage_paths.SOURCES_IMAGES_DIR / fname
             if not path.exists():
                 path.write_bytes(data)
             local_links.append(f"/images/{fname}")  # 절대 경로 — main.py GET /images/{filename}가 서빙
@@ -1742,7 +950,7 @@ def _do_fetch(job_id: str, job: dict) -> dict:
         # 실동작 변화는 없지만, 판별 계층이 전 경로 공통이 되도록 구조를 완성한다. 여기서
         # 발생하는 예외는 job_kind='fetch'로 분류돼 §4.11 alternatives 기존 기본값을 그대로
         # 쓴다(§4.18 ⑥ v1.19의 `alternatives=[]` 특례는 convert 잡 한정 — 건드리지 않는다).
-        detected = _detect_import_format(fetched.filename, fetched.data)
+        detected = format_detect._detect_import_format(fetched.filename, fetched.data)
         with _JOBS_LOCK:
             # S14: 대표 파일 외 원본 확보 소표기(예: 도면 묶음 ZIP) — 성공 응답의 notes.
             job["_notes"] = list(getattr(fetched, "extra_notes", []) or []) + list(detected.notes)
@@ -1750,7 +958,7 @@ def _do_fetch(job_id: str, job: dict) -> dict:
             job["_source_filename"] = fetched.filename
             # S16 검토 8: 추출 텍스트가 있으면(text/docx/xlsx) 그 길이를, 없으면(pdf/image —
             # qnet 실사용 경로) 원본 바이트 길이를 ETA 표본 기준으로 쓴다.
-            job["_input_size"] = _detection_input_size(detected, len(fetched.data))
+            job["_input_size"] = format_detect._detection_input_size(detected, len(fetched.data))
         directives = _fetch_directives(fetched, cli=job["_engine"] == llm_engine_service.ENGINE_CLAUDE_CLI)
         file_mode = True
         # 판별 계층이 이미 텍스트를 갖고 있으면(text/docx/xlsx) 재추출 없이 그대로 원문
@@ -1798,7 +1006,7 @@ def _do_fetch(job_id: str, job: dict) -> dict:
     text_result = _run_llm_with_fallback(job_id, job, _build_prompt)
 
     _set_phase(job_id, "parsing")
-    payload = _parse_json_payload(text_result)
+    payload = llm_output._parse_json_payload(text_result)
     json_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
     _set_phase(job_id, "preview_building")
@@ -1841,9 +1049,9 @@ def start_fetch_job(
     from services.fetchers import registry as fetch_registry
 
     _purge_expired_jobs()
-    if not CONVERT_PROMPT_PATH.exists():
+    if not storage_paths.CONVERT_PROMPT_PATH.exists():
         raise ValidationAppError(
-            "prompts/convert.md 프롬프트 파일을 찾을 수 없습니다", detail={"path": str(CONVERT_PROMPT_PATH)}
+            "prompts/convert.md 프롬프트 파일을 찾을 수 없습니다", detail={"path": str(storage_paths.CONVERT_PROMPT_PATH)}
         )
     if fetch_registry.get_adapter(adapter_id) is None:
         raise ValidationAppError("등록되지 않은 어댑터입니다", detail={"adapter": adapter_id})
@@ -1966,17 +1174,17 @@ def start_convert_job(
     (§4.25 "조각 잡은 원본을 재저장하지 않는다" — 원본은 분할 시작 시 이미 1회 저장됐다).
     `label`이 주어지면 잡 목록 라벨을 그 값으로 쓴다(기본은 기존 파일명 라벨)."""
     _purge_expired_jobs()
-    category_path = normalize_category_path(category_path)
-    if not CONVERT_PROMPT_PATH.exists():
+    category_path = category_path_mod.normalize_category_path(category_path)
+    if not storage_paths.CONVERT_PROMPT_PATH.exists():
         raise ValidationAppError(
             "prompts/convert.md 프롬프트 파일을 찾을 수 없습니다",
-            detail={"path": str(CONVERT_PROMPT_PATH)},
+            detail={"path": str(storage_paths.CONVERT_PROMPT_PATH)},
         )
     resolved_engine, selected_model, pre_fallback = _resolve_engine_and_model(db, engine, model)
 
-    CONVERT_TMP_DIR.mkdir(exist_ok=True)
+    storage_paths.CONVERT_TMP_DIR.mkdir(exist_ok=True)
     job_id = f"cvt_{uuid.uuid4().hex[:8]}"
-    tmp_path = CONVERT_TMP_DIR / f"{job_id}_{_safe_name(upload_filename)}"
+    tmp_path = storage_paths.CONVERT_TMP_DIR / f"{job_id}_{storage_paths._safe_name(upload_filename)}"
     tmp_path.write_bytes(upload_bytes)
 
     job = _new_job_base("convert", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model)
@@ -2018,11 +1226,11 @@ def start_convert_job_from_url(
     """URL 반입(F35 1단계) — 다운로드도 워커에서 수행(요청 스레드 블로킹 금지),
     phase='downloading'부터 잡으로 처리한다."""
     _purge_expired_jobs()
-    category_path = normalize_category_path(category_path)
-    if not CONVERT_PROMPT_PATH.exists():
+    category_path = category_path_mod.normalize_category_path(category_path)
+    if not storage_paths.CONVERT_PROMPT_PATH.exists():
         raise ValidationAppError(
             "prompts/convert.md 프롬프트 파일을 찾을 수 없습니다",
-            detail={"path": str(CONVERT_PROMPT_PATH)},
+            detail={"path": str(storage_paths.CONVERT_PROMPT_PATH)},
         )
     if not url or not url.strip():
         raise ValidationAppError("url이 비어 있습니다")
@@ -2177,7 +1385,7 @@ def _do_regenerate(job_id: str, job: dict) -> dict:
     text_result = _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
 
     _set_phase(job_id, "parsing")
-    payload = _parse_json_payload(text_result)
+    payload = llm_output._parse_json_payload(text_result)
     draft = _normalize_regenerate_draft(payload)
     return {"draft": draft}
 
@@ -2408,7 +1616,7 @@ def _do_answer_key_job(job_id: str, job: dict) -> dict:
     source_filename = job.get("_source_filename") or tmp_path.name
 
     # 업로드 단계(답지 반입 §1)의 판별과 같은 함수·같은 바이트 — 결정론적으로 같은 결과다.
-    detected = _detect_import_format(source_filename, source_bytes)
+    detected = format_detect._detect_import_format(source_filename, source_bytes)
 
     def _build_prompt(engine: str) -> Tuple[str, Optional[List[dict]]]:
         mode = _source_attach_mode(engine, detected.group)
@@ -2430,7 +1638,7 @@ def _do_answer_key_job(job_id: str, job: dict) -> dict:
     text_result = _run_llm_with_fallback(job_id, job, _build_prompt)
 
     _set_phase(job_id, "parsing")
-    payload = _parse_json_payload(text_result)
+    payload = llm_output._parse_json_payload(text_result)
     items = _normalize_answer_key_items(payload)
     return {"items": items}
 
@@ -2453,9 +1661,9 @@ def start_answer_key_job(
     _purge_expired_jobs()
     resolved_engine, selected_model, pre_fallback = _resolve_engine_and_model(db, engine, model)
 
-    CONVERT_TMP_DIR.mkdir(exist_ok=True)
+    storage_paths.CONVERT_TMP_DIR.mkdir(exist_ok=True)
     job_id = f"ak_{uuid.uuid4().hex[:8]}"
-    tmp_path = CONVERT_TMP_DIR / f"{job_id}_{_safe_name(source_filename)}"
+    tmp_path = storage_paths.CONVERT_TMP_DIR / f"{job_id}_{storage_paths._safe_name(source_filename)}"
     tmp_path.write_bytes(source_bytes)
 
     job = _new_job_base("answer_key", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model)
@@ -2555,7 +1763,7 @@ def _run_text_prompt(job_id: str, job: dict) -> str:
 def _do_explain_job(job_id: str, job: dict) -> dict:
     text_result = _run_text_prompt(job_id, job)
     _set_phase(job_id, "parsing")
-    payload = _parse_json_payload(text_result)
+    payload = llm_output._parse_json_payload(text_result)
     draft = _normalize_explain_draft(payload)
     return {"draft": draft}
 
@@ -2819,7 +2027,7 @@ def start_explain_extra_job(
 def _do_explain_extra_job(job_id: str, job: dict) -> dict:
     text_result = _run_text_prompt(job_id, job)
     _set_phase(job_id, "parsing")
-    payload = _parse_json_payload(text_result)
+    payload = llm_output._parse_json_payload(text_result)
     text = _normalize_explain_extra(payload)
     _raise_if_cancelled(job)  # 취소 확정 = 저장 0
     document_id = job["document_id"]
@@ -2955,7 +2163,7 @@ def _do_applied_exam_job(job_id: str, job: dict) -> dict:
     text_result = _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
 
     _set_phase(job_id, "parsing")
-    payload = _parse_json_payload(text_result)
+    payload = llm_output._parse_json_payload(text_result)
     items = _normalize_applied_exam_items(payload)
 
     # 검증 게이트 + 저장(잡 말미 한 트랜잭션) — 지연 import로 순환 의존을 피한다
@@ -3046,7 +2254,7 @@ def _do_improve_proposal_job(job_id: str, job: dict) -> dict:
     text_result = _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
 
     _set_phase(job_id, "parsing")
-    payload = _parse_json_payload(text_result)
+    payload = llm_output._parse_json_payload(text_result)
     if not isinstance(payload, dict) or not isinstance(payload.get("proposals"), list):
         raise InvalidLlmOutputError(
             "생성 결과가 지정된 JSON 스키마({\"proposals\": [...]})가 아닙니다", truncated=False
@@ -3183,7 +2391,7 @@ def _regression_run_case(job_id: str, job: dict, record: dict) -> Tuple[str, Opt
     engine = job["_engine"]
 
     try:
-        detected = _detect_import_format(filename, data)
+        detected = format_detect._detect_import_format(filename, data)
     except (UnsupportedFormatError, DocParseFailedError, TooLargeError) as exc:
         new_kind = _regression_kind_of(exc)
         outcome = "still_failing" if new_kind == original_kind else "failed_differently"
@@ -3227,7 +2435,7 @@ def _regression_run_case(job_id: str, job: dict, record: dict) -> Tuple[str, Opt
         return outcome, f"재현 결과: {_regression_kind_label(new_kind)}"
 
     try:
-        payload = _parse_json_payload(text_result)
+        payload = llm_output._parse_json_payload(text_result)
     except InvalidLlmOutputError:
         outcome = "still_failing" if original_kind == "invalid_output" else "failed_differently"
         return outcome, f"재현 결과: {_regression_kind_label('invalid_output')}"
@@ -3364,7 +2572,7 @@ def _do_split_analyze_job(job_id: str, job: dict) -> dict:
     text_result = _run_llm_with_fallback(job_id, job, lambda engine: (prompt, None))
 
     _set_phase(job_id, "parsing")
-    payload = _parse_json_payload(text_result)
+    payload = llm_output._parse_json_payload(text_result)
     # 서버 결정론 검증(§4.25 "산출 검증 — LLM 불신") — 후보 집합 밖 오프셋은 여기서
     # `InvalidLlmOutputError`로 좁혀진다(신규 kind 아님 — 기존 invalid_output 재사용).
     chunks = split_service.apply_analyze_result(job["_split_id"], payload)

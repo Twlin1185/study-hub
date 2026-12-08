@@ -21,6 +21,7 @@ from exceptions import ConflictError, NotFoundError, ValidationAppError
 from schemas.embed import EmbedResolveItem
 from schemas.quiz import QuizQuestionOut
 from services import convert_service as cs
+from services import llm_output
 from services import document_service, llm_engine_service, srs_service, trash_service
 
 MARKER_ORIGIN = "> [AI 생성 해설] 2026-01-01 · Claude CLI — 원본 자료에 없는 LLM 생성 풀이입니다. 오류가 보이면 오류 신고로 재생성하세요."
@@ -136,7 +137,7 @@ def test_normalize_explain_extra():
     with pytest.raises(ValidationAppError):
         cs._normalize_explain_extra(["x"])
     for bad in ({}, {"explanation_extra": ""}, {"explanation_extra": "   "}, {"explanation_extra": 3}):
-        with pytest.raises(cs.InvalidLlmOutputError):
+        with pytest.raises(llm_output.InvalidLlmOutputError):
             cs._normalize_explain_extra(bad)
 
 
@@ -246,7 +247,7 @@ def test_job_cancelled_saves_nothing(db, session_factory, monkeypatch):
 def test_job_invalid_output_saves_nothing(db, session_factory, monkeypatch):
     monkeypatch.setattr(cs, "_set_phase", lambda *a, **k: None)
     doc = _doc(db)
-    with pytest.raises(cs.InvalidLlmOutputError):
+    with pytest.raises(llm_output.InvalidLlmOutputError):
         _run_job(monkeypatch, session_factory, _job_for(doc.id), '{"explanation_extra": ""}')
     db.expire_all()
     assert db.get(models.Document, doc.id).explanation_extra is None
@@ -463,9 +464,9 @@ def test_concurrent_start_registers_exactly_one(tmp_path, quiet_queue, monkeypat
 
 def test_extra_exists_error_info_action():
     exc = ConflictError("이미", detail={"reason": "extra_exists", "document_id": 1})
-    info = cs._fallback_error_info(exc, job_kind="explain_extra")
+    info = llm_output._fallback_error_info(exc, job_kind="explain_extra")
     assert "[다시 생성]" in info["action"]
-    other = cs._fallback_error_info(exc, job_kind="explain")
+    other = llm_output._fallback_error_info(exc, job_kind="explain")
     assert other["action"] == "잠시 후 다시 시도하세요."
 
 

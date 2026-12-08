@@ -25,6 +25,7 @@ import main
 import models
 from services import backup_service, import_run_service, improve_service, job_recovery, job_runner
 from services import convert_service as cs
+from services import storage_paths
 
 KIND_HANDLERS = {
     "convert": "_do_convert",
@@ -415,10 +416,10 @@ def test_requeue_order_follows_created_at(paused):
 
 
 def test_file_convert_requeues_only_when_its_tmp_file_exists(paused):
-    present = cs.CONVERT_TMP_DIR / "cvt_present_a.txt"
+    present = storage_paths.CONVERT_TMP_DIR / "cvt_present_a.txt"
     present.write_text("원본", encoding="utf-8")
     ok = paused.seed("convert", _tmp_path=str(present), _source_filename="a.txt")
-    gone = paused.seed("convert", _tmp_path=str(cs.CONVERT_TMP_DIR / "cvt_gone_b.txt"), _source_filename="b.txt")
+    gone = paused.seed("convert", _tmp_path=str(storage_paths.CONVERT_TMP_DIR / "cvt_gone_b.txt"), _source_filename="b.txt")
     summary = job_recovery.recover_on_startup()
     assert summary["requeued"] == [ok] and summary["interrupted"] == [gone]
     assert paused.row(gone)["status"] == "interrupted" and present.exists()
@@ -589,7 +590,7 @@ def test_restore_response_is_still_success_when_after_restore_fails(jr, monkeypa
 
 
 def test_startup_sweep_deletes_unreferenced_files_only_directly_under_convert_tmp(paused, tmp_path):
-    base = cs.CONVERT_TMP_DIR
+    base = storage_paths.CONVERT_TMP_DIR
     kept = base / "cvt_kept_a.txt"
     kept.write_text("재투입 잡 파일", encoding="utf-8")
     orphan = base / "cvt_orphan_z.txt"
@@ -628,8 +629,8 @@ def test_startup_sweep_goes_through_cleanup_job_tmp(paused, monkeypatch):
 
     job_runner.configure(cleanup=spy)
     try:
-        (cs.CONVERT_TMP_DIR / "cvt_o1.txt").write_text("x", encoding="utf-8")
-        (cs.CONVERT_TMP_DIR / "cvt_o2.txt").write_text("x", encoding="utf-8")
+        (storage_paths.CONVERT_TMP_DIR / "cvt_o1.txt").write_text("x", encoding="utf-8")
+        (storage_paths.CONVERT_TMP_DIR / "cvt_o2.txt").write_text("x", encoding="utf-8")
         job_recovery.recover_on_startup()
     finally:
         job_runner.configure(cleanup=cs._cleanup_job_tmp)

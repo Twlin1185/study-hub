@@ -41,6 +41,7 @@ from services import (
     split_service,
 )
 from services import convert_service as cs
+from services import format_detect, llm_output, storage_paths
 
 # kind → `convert_service`의 핸들러 함수 이름(10 kind 전수 — `_process_job` 분기 9 + else 1)
 KIND_HANDLERS = {
@@ -79,9 +80,9 @@ def _field(job_id: str, key: str):
 
 
 def _tmp_file(name: str, data: bytes = b"tmp-bytes") -> Path:
-    """`cs.CONVERT_TMP_DIR`(conftest 격리값) **직속** 파일 — PR-E의 "직속만 삭제" 확인과 양립한다."""
-    cs.CONVERT_TMP_DIR.mkdir(parents=True, exist_ok=True)
-    path = cs.CONVERT_TMP_DIR / name
+    """`storage_paths.CONVERT_TMP_DIR`(conftest 격리값) **직속** 파일 — PR-E의 "직속만 삭제" 확인과 양립한다."""
+    storage_paths.CONVERT_TMP_DIR.mkdir(parents=True, exist_ok=True)
+    path = storage_paths.CONVERT_TMP_DIR / name
     path.write_bytes(data)
     return path
 
@@ -373,7 +374,7 @@ def test_app_error_keeps_its_safe_message(h):
 
 
 def test_structured_failures_clear_error_and_classify_kind(h):
-    job_id, job = _run_failing(h, cs.TooLargeError("너무 깁니다", action="나눠 올리세요."))
+    job_id, job = _run_failing(h, format_detect.TooLargeError("너무 깁니다", action="나눠 올리세요."))
     assert job["error"] is None
     info = job["_error_info"]
     assert info["kind"] == "too_large"
@@ -382,7 +383,7 @@ def test_structured_failures_clear_error_and_classify_kind(h):
 
 
 def test_invalid_llm_output_is_app_error_message_with_invalid_output_kind(h):
-    job_id, job = _run_failing(h, cs.InvalidLlmOutputError("JSON이 아닙니다", truncated=False))
+    job_id, job = _run_failing(h, llm_output.InvalidLlmOutputError("JSON이 아닙니다", truncated=False))
     assert job["error"] == "JSON이 아닙니다"
     assert job["_error_info"]["kind"] == "invalid_output"
 
@@ -471,7 +472,7 @@ def test_failure_collects_before_failed_hook_and_passes_snapshot_values(h):
     src = _tmp_file("zz_collect_src.pdf", b"%PDF-source-bytes")
 
     def behavior(job_id, job):
-        raise cs.InvalidLlmOutputError("깨진 출력", truncated=True, raw_output="RAW-OUTPUT")
+        raise llm_output.InvalidLlmOutputError("깨진 출력", truncated=True, raw_output="RAW-OUTPUT")
 
     job_id, job = h.submit(
         "convert", _run_id=11, behavior=behavior, _tmp_path=str(src), _source_filename="원본.pdf",
@@ -955,7 +956,7 @@ def _tmp_set(prefix: str):
 
 def test_done_job_tmp_and_extra_tmp_files_are_deleted(h):
     main, extras, keep = _tmp_set("zz_done")
-    missing_extra = cs.CONVERT_TMP_DIR / "zz_done_already_gone.txt"  # 이미 없는 경로도 무해
+    missing_extra = storage_paths.CONVERT_TMP_DIR / "zz_done_already_gone.txt"  # 이미 없는 경로도 무해
     job_id, _ = h.submit(
         "convert", _tmp_path=str(main), _extra_tmp_paths=[str(p) for p in extras] + [str(missing_extra)]
     )

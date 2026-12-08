@@ -175,10 +175,10 @@ def _isolate_runtime_dirs(tmp_path_factory, monkeypatch):
     # 모듈 import는 환경변수 설정(위)보다 늦어야 하므로 픽스처 안에서 한다.
     from services import (
         backup_service,
-        convert_service,
         improve_service,
         preview_store,
         split_service,
+        storage_paths,
         upload_service,
     )
 
@@ -188,13 +188,13 @@ def _isolate_runtime_dirs(tmp_path_factory, monkeypatch):
     # 이므로 격리도 같은 경로를 가리키게 한다(FB-52).
     iso_images = tmp_path / "_iso_sources_images"
     dirs = {
-        (convert_service, "CONVERT_TMP_DIR"): tmp_path / "_iso_convert_tmp",
+        (storage_paths, "CONVERT_TMP_DIR"): tmp_path / "_iso_convert_tmp",
         (improve_service, "CASES_DIR"): tmp_path / "_iso_improve" / "cases",
         (improve_service, "PROPOSALS_DIR"): tmp_path / "_iso_improve" / "proposals",
         (backup_service, "BACKUPS_DIR"): tmp_path / "_iso_backups",
         (preview_store, "AUTO_DIR"): tmp_path / "_iso_import" / "auto",
         (split_service, "SPLIT_DIR"): tmp_path / "_iso_import" / "split",
-        (convert_service, "SOURCES_IMAGES_DIR"): iso_images,
+        (storage_paths, "SOURCES_IMAGES_DIR"): iso_images,
         (upload_service, "SOURCES_IMAGES_DIR"): iso_images,
     }
     for (module, name), path in dirs.items():

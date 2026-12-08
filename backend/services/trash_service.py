@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 
 import models
 from exceptions import ValidationAppError
-from services import convert_service, preview_store
+from services import preview_store, storage_paths
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +49,7 @@ _STILL_REFERENCED_MESSAGE_SUFFIX = ": 스캔을 다시 실행하세요"
 
 
 def _images_dir() -> Path:
-    return convert_service.SOURCES_IMAGES_DIR
+    return storage_paths.SOURCES_IMAGES_DIR
 
 
 def _trash_dir() -> Path:

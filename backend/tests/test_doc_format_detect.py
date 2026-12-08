@@ -29,6 +29,7 @@ from docx import Document as DocxDocument
 from openpyxl import Workbook
 
 from services import codex_adapter, convert_service, doc_extract, import_service
+from services import fetch_source, format_detect, llm_output, storage_paths
 from services.fetchers.base import Adapter, FetchedFile
 
 _OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
@@ -219,22 +220,22 @@ def test_enforce_max_chars_uses_confirmed_wording():
 
 
 # ---------------------------------------------------------------------------
-# convert_service._detect_import_format — 매직 바이트 우선 판별
+# format_detect._detect_import_format — 매직 바이트 우선 판별
 # ---------------------------------------------------------------------------
 def test_detect_pdf_by_magic_bytes_ignores_extension():
-    detected = convert_service._detect_import_format("실제내용.txt", b"%PDF-1.4 fake pdf body")
+    detected = format_detect._detect_import_format("실제내용.txt", b"%PDF-1.4 fake pdf body")
     assert detected.group == "pdf"
 
 
 def test_detect_image_png_by_magic_bytes():
-    detected = convert_service._detect_import_format("photo.jpg", b"\x89PNG\r\n\x1a\n" + b"rest")
+    detected = format_detect._detect_import_format("photo.jpg", b"\x89PNG\r\n\x1a\n" + b"rest")
     assert detected.group == "image"
     assert detected.file_type == "png"
 
 
 def test_detect_text_utf8_bom_decodes_cleanly():
     data = "안녕하세요 — BOM 포함".encode("utf-8-sig")
-    detected = convert_service._detect_import_format("note.txt", data)
+    detected = format_detect._detect_import_format("note.txt", data)
     assert detected.group == "text"
     assert detected.encoding == "utf-8-sig"
     assert detected.text == "안녕하세요 — BOM 포함"
@@ -244,7 +245,7 @@ def test_detect_text_cp949_decodes_without_mojibake():
     """DoD 3 — cp949 텍스트 파일이 깨지지 않고 판별된다(D2-② 3단 폴백)."""
     original = "한국어 기출 문제 반입 검증용 본문입니다."
     data = original.encode("cp949")
-    detected = convert_service._detect_import_format("기출.txt", data)
+    detected = format_detect._detect_import_format("기출.txt", data)
     assert detected.group == "text"
     assert detected.encoding == "cp949"
     assert detected.text == original
@@ -255,30 +256,30 @@ def test_detect_text_cp949_decodes_without_mojibake():
     [("a.html", "html"), ("a.htm", "html"), ("a.xml", "xml"), ("a.csv", "csv"), ("a.md", "md")],
 )
 def test_detect_text_group_file_type_by_extension(filename, expected_file_type):
-    detected = convert_service._detect_import_format(filename, "본문".encode("utf-8"))
+    detected = format_detect._detect_import_format(filename, "본문".encode("utf-8"))
     assert detected.group == "text"
     assert detected.file_type == expected_file_type
 
 
 def test_detect_unknown_extension_text_falls_back_to_txt():
     """확장자 미상 텍스트는 txt 취급(§4.18 ②-3) — .docx 이름의 실제 텍스트 파일도 포함."""
-    detected = convert_service._detect_import_format("이름없음", "본문".encode("utf-8"))
+    detected = format_detect._detect_import_format("이름없음", "본문".encode("utf-8"))
     assert detected.file_type == "txt"
-    fake_docx_name = convert_service._detect_import_format("가짜.docx", "본문".encode("utf-8"))
+    fake_docx_name = format_detect._detect_import_format("가짜.docx", "본문".encode("utf-8"))
     assert fake_docx_name.group == "text"
     assert fake_docx_name.file_type == "txt"
 
 
 def test_detect_docx_zip_marker_extracts_text(isolated_sources):
     data = _make_docx_bytes(paragraphs=["1번 문제. 정답은 무엇인가?"])
-    detected = convert_service._detect_import_format("기출.docx", data)
+    detected = format_detect._detect_import_format("기출.docx", data)
     assert detected.group == "docx"
     assert "1번 문제" in detected.text
 
 
 def test_detect_xlsx_zip_marker_extracts_text(isolated_sources):
     data = _make_xlsx_bytes({"Sheet1": [["a", "b"]]})
-    detected = convert_service._detect_import_format("기출.xlsx", data)
+    detected = format_detect._detect_import_format("기출.xlsx", data)
     assert detected.group == "xlsx"
     assert "시트: Sheet1" in detected.text
 
@@ -288,23 +289,23 @@ def test_detect_docx_with_lost_elements_appends_note(isolated_sources, monkeypat
     `_detect_import_format`이 그 판정을 잡 notes 소표기로 정확히 이어붙이는지만 검증한다."""
     monkeypatch.setattr(doc_extract, "docx_has_lost_elements", lambda data: True)
     data = _make_docx_bytes(paragraphs=["본문"])
-    detected = convert_service._detect_import_format("수식포함.docx", data)
+    detected = format_detect._detect_import_format("수식포함.docx", data)
     assert detected.notes and "수식" in detected.notes[0]
 
 
 def test_detect_docx_without_lost_elements_has_no_note(isolated_sources):
     data = _make_docx_bytes(paragraphs=["평범한 문서"])
-    detected = convert_service._detect_import_format("평범.docx", data)
+    detected = format_detect._detect_import_format("평범.docx", data)
     assert detected.notes == []
 
 
 # ---------------------------------------------------------------------------
-# convert_service._detect_import_format — C군 거부(조용한 스킵 금지 + sources/ 저장)
+# format_detect._detect_import_format — C군 거부(조용한 스킵 금지 + sources/ 저장)
 # ---------------------------------------------------------------------------
 def test_detect_plain_zip_rejected_and_original_saved(isolated_sources):
     data = _plain_zip_bytes()
     with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
-        convert_service._detect_import_format("묶음.zip", data)
+        format_detect._detect_import_format("묶음.zip", data)
     assert "ZIP" in exc_info.value.public_message
     assert exc_info.value.action.startswith("원본은 sources/에 저장했습니다.")
     saved = list(isolated_sources.glob("*묶음.zip"))
@@ -315,7 +316,7 @@ def test_detect_plain_zip_rejected_and_original_saved(isolated_sources):
 def test_detect_hwp_ole_rejected_with_hwp_message(isolated_sources):
     data = _OLE_MAGIC + b"\x00" * 64
     with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
-        convert_service._detect_import_format("기출.hwp", data)
+        format_detect._detect_import_format("기출.hwp", data)
     assert "한글" in exc_info.value.public_message
     assert "PDF" in exc_info.value.action
 
@@ -326,7 +327,7 @@ def test_detect_hwpx_zip_uses_hwp_message_not_generic_zip(isolated_sources, via)
     동일한 "한글에서 PDF로…" 문구로 안내돼야 한다(§4.18 ⑥ "hwp·hwpx" 행)."""
     data = _hwpx_bytes(via=via)
     with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
-        convert_service._detect_import_format("기출.hwpx", data)
+        format_detect._detect_import_format("기출.hwpx", data)
     assert "한글" in exc_info.value.public_message
     assert "PDF" in exc_info.value.action
     assert "압축" not in exc_info.value.public_message  # 일반 zip 문구로 오안내되지 않는다
@@ -336,10 +337,10 @@ def test_is_hwpx_helper_detects_both_markers():
     for via in ("mimetype", "contents_dir"):
         data = _hwpx_bytes(via=via)
         with zipfile.ZipFile(io.BytesIO(data)) as zf:
-            assert convert_service._is_hwpx(zf, set(zf.namelist())) is True
+            assert format_detect._is_hwpx(zf, set(zf.namelist())) is True
     plain = _plain_zip_bytes()
     with zipfile.ZipFile(io.BytesIO(plain)) as zf:
-        assert convert_service._is_hwpx(zf, set(zf.namelist())) is False
+        assert format_detect._is_hwpx(zf, set(zf.namelist())) is False
 
 
 def test_detect_encrypted_docx_ole_maps_to_parse_failed_not_unsupported(isolated_sources):
@@ -347,8 +348,8 @@ def test_detect_encrypted_docx_ole_maps_to_parse_failed_not_unsupported(isolated
     docx가 **확정**되므로 parse_failed(암호 해제 안내)여야 한다 — unsupported_format이
     아니다(신규 파서 라이브러리 도입 없음, 판별만)."""
     data = _OLE_MAGIC + b"\x00" * 64
-    with pytest.raises(convert_service.DocParseFailedError) as exc_info:
-        convert_service._detect_import_format("암호걸림.docx", data)
+    with pytest.raises(format_detect.DocParseFailedError) as exc_info:
+        format_detect._detect_import_format("암호걸림.docx", data)
     assert "암호" in exc_info.value.public_message
     assert exc_info.value.action.startswith("원본은 sources/에 저장했습니다.")
     assert "암호" in exc_info.value.action
@@ -358,8 +359,8 @@ def test_detect_encrypted_docx_ole_maps_to_parse_failed_not_unsupported(isolated
 
 def test_detect_encrypted_xlsx_ole_maps_to_parse_failed(isolated_sources):
     data = _OLE_MAGIC + b"\x00" * 64
-    with pytest.raises(convert_service.DocParseFailedError) as exc_info:
-        convert_service._detect_import_format("암호걸림.xlsx", data)
+    with pytest.raises(format_detect.DocParseFailedError) as exc_info:
+        format_detect._detect_import_format("암호걸림.xlsx", data)
     assert "엑셀" in exc_info.value.public_message or "암호" in exc_info.value.public_message
     saved = list(isolated_sources.glob("*암호걸림.xlsx"))
     assert len(saved) == 1
@@ -368,7 +369,7 @@ def test_detect_encrypted_xlsx_ole_maps_to_parse_failed(isolated_sources):
 def test_detect_doc_ole_rejected_with_doc_message(isolated_sources):
     data = _OLE_MAGIC + b"\x00" * 64
     with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
-        convert_service._detect_import_format("기출.doc", data)
+        format_detect._detect_import_format("기출.doc", data)
     assert "워드" in exc_info.value.public_message
     assert "docx" in exc_info.value.action
 
@@ -376,7 +377,7 @@ def test_detect_doc_ole_rejected_with_doc_message(isolated_sources):
 def test_detect_xls_ole_rejected_with_xls_message(isolated_sources):
     data = _OLE_MAGIC + b"\x00" * 64
     with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
-        convert_service._detect_import_format("기출.xls", data)
+        format_detect._detect_import_format("기출.xls", data)
     assert "엑셀" in exc_info.value.public_message
     assert "xlsx" in exc_info.value.action
 
@@ -384,14 +385,14 @@ def test_detect_xls_ole_rejected_with_xls_message(isolated_sources):
 def test_detect_ole_unknown_extension_uses_generic_message(isolated_sources):
     data = _OLE_MAGIC + b"\x00" * 64
     with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
-        convert_service._detect_import_format("확장자없음", data)
+        format_detect._detect_import_format("확장자없음", data)
     assert "구버전" in exc_info.value.public_message
 
 
 def test_detect_binary_with_null_bytes_is_undetected(isolated_sources):
     data = b"\x00\x01\x02\x03" * 100
     with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
-        convert_service._detect_import_format("mystery.bin", data)
+        format_detect._detect_import_format("mystery.bin", data)
     assert "판별할 수 없습니다" in exc_info.value.public_message
 
 
@@ -399,18 +400,18 @@ def test_detect_undecodable_binary_without_null_bytes_is_undetected(isolated_sou
     """널 바이트는 없지만 utf-8·cp949 둘 다 실패하는 바이트 — 조용히 텍스트로 흘러가면 안 된다."""
     data = bytes([0xFF, 0xFE, 0x81, 0x8F]) * 20
     with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
-        convert_service._detect_import_format("mystery.dat", data)
+        format_detect._detect_import_format("mystery.dat", data)
     assert "판별할 수 없습니다" in exc_info.value.public_message
 
 
 # ---------------------------------------------------------------------------
-# convert_service._detect_import_format — 200,000자 상한(too_large, LLM 호출 전 차단)
+# format_detect._detect_import_format — 200,000자 상한(too_large, LLM 호출 전 차단)
 # ---------------------------------------------------------------------------
 def test_detect_text_over_char_limit_raises_too_large_before_llm_call(isolated_sources):
     huge = ("가" * doc_extract.MAX_TEXT_CHARS) + "초과분"
     data = huge.encode("utf-8")
-    with pytest.raises(convert_service.TooLargeError) as exc_info:
-        convert_service._detect_import_format("huge.txt", data)
+    with pytest.raises(format_detect.TooLargeError) as exc_info:
+        format_detect._detect_import_format("huge.txt", data)
     assert "200,000" in exc_info.value.public_message
     # S16 검토 6 — §4.18 ⑤ 확정 문안 그대로("원본 텍스트가"가 아니라 "추출된 텍스트가").
     assert exc_info.value.public_message.startswith("추출된 텍스트가 너무 깁니다")
@@ -428,7 +429,7 @@ def test_detect_text_over_char_limit_max_chars_override_allows_full_extraction(i
     """S23(F49, 설계 §4.25) — `max_chars`를 넘기면(분할 반입 전용) 200,000자 초과에도
     통과한다(기존 호출부는 이 인자를 넘기지 않으므로 완전 불변)."""
     huge = ("가" * doc_extract.MAX_TEXT_CHARS) + "초과분"
-    detected = convert_service._detect_import_format(
+    detected = format_detect._detect_import_format(
         "huge.txt", huge.encode("utf-8"), max_chars=2_000_000
     )
     assert detected.text == huge
@@ -438,8 +439,8 @@ def test_detect_text_over_char_limit_max_chars_override_allows_full_extraction(i
 def test_detect_xlsx_row_overflow_maps_to_too_large_error(isolated_sources):
     rows = [["v"] for _ in range(501)]
     data = _make_xlsx_bytes({"Sheet1": rows})
-    with pytest.raises(convert_service.TooLargeError) as exc_info:
-        convert_service._detect_import_format("big.xlsx", data)
+    with pytest.raises(format_detect.TooLargeError) as exc_info:
+        format_detect._detect_import_format("big.xlsx", data)
     assert "500" in exc_info.value.public_message
     # S23(F49 ㉲) — xlsx 구조 상한 초과도 원본 저장 대칭 적용.
     assert exc_info.value.action.startswith("원본은 sources/에 저장했습니다.")
@@ -448,7 +449,7 @@ def test_detect_xlsx_row_overflow_maps_to_too_large_error(isolated_sources):
 
 
 # ---------------------------------------------------------------------------
-# convert_service._detect_import_format — B군 파서 예외 → parse_failed 재사용(신규 kind 없음)
+# format_detect._detect_import_format — B군 파서 예외 → parse_failed 재사용(신규 kind 없음)
 # ---------------------------------------------------------------------------
 def test_detect_damaged_docx_maps_to_doc_parse_failed_not_unsupported(isolated_sources):
     """판별이 docx로 **확정된 뒤**의 추출 실패는 parse_failed(§4.18 ④ 경계 규칙) —
@@ -458,8 +459,8 @@ def test_detect_damaged_docx_maps_to_doc_parse_failed_not_unsupported(isolated_s
         zf.writestr("word/document.xml", b"not real xml <<<")
         zf.writestr("[Content_Types].xml", "<Types/>")
     data = buf.getvalue()
-    with pytest.raises(convert_service.DocParseFailedError) as exc_info:
-        convert_service._detect_import_format("손상.docx", data)
+    with pytest.raises(format_detect.DocParseFailedError) as exc_info:
+        format_detect._detect_import_format("손상.docx", data)
     assert exc_info.value.action.startswith("원본은 sources/에 저장했습니다.")
     saved = list(isolated_sources.glob("*손상.docx"))
     assert len(saved) == 1
@@ -471,8 +472,8 @@ def test_detect_damaged_xlsx_maps_to_doc_parse_failed(isolated_sources):
     with zipfile.ZipFile(buf, "w") as zf:
         zf.writestr("xl/workbook.xml", b"not real xml <<<")
     data = buf.getvalue()
-    with pytest.raises(convert_service.DocParseFailedError) as exc_info:
-        convert_service._detect_import_format("손상.xlsx", data)
+    with pytest.raises(format_detect.DocParseFailedError) as exc_info:
+        format_detect._detect_import_format("손상.xlsx", data)
     assert exc_info.value.action.startswith("원본은 sources/에 저장했습니다.")
     saved = list(isolated_sources.glob("*손상.xlsx"))
     assert len(saved) == 1
@@ -482,10 +483,10 @@ def test_detect_damaged_xlsx_maps_to_doc_parse_failed(isolated_sources):
 # error_info 매핑 — kind 재사용·신설 계약(§4.11·§4.18) 확인
 # ---------------------------------------------------------------------------
 def test_fallback_error_info_maps_too_large_kind():
-    exc = convert_service.TooLargeError(
+    exc = format_detect.TooLargeError(
         "추출된 텍스트가 너무 깁니다(약 300,000자 — 상한 200,000자)", action="원본을 나눠 반입해 주세요."
     )
-    info = convert_service._fallback_error_info(exc, job_kind="convert")
+    info = llm_output._fallback_error_info(exc, job_kind="convert")
     assert info["kind"] == "too_large"
     assert info["fallback_available"] is False
     # S23(F49 ㉳, §4.25 개정 지점 표) — convert 잡 발생분은 [분할 반입] 버튼을 위해
@@ -494,19 +495,19 @@ def test_fallback_error_info_maps_too_large_kind():
     # stage-reviewer 재수정([경미-4]) — "분할 반입" 안내 문구도 convert 잡 한정으로만 붙는다
     # (버튼이 없는 fetch·answer_key·재생성 화면에는 문구도 뜨지 않아야 한다).
     assert "분할 반입" in info["action"]
-    fetch_info = convert_service._fallback_error_info(exc, job_kind="fetch")
+    fetch_info = llm_output._fallback_error_info(exc, job_kind="fetch")
     assert fetch_info["alternatives"] == []
     assert "분할 반입" not in fetch_info["action"]
-    answer_key_info = convert_service._fallback_error_info(exc, job_kind="answer_key")
+    answer_key_info = llm_output._fallback_error_info(exc, job_kind="answer_key")
     assert "분할 반입" not in answer_key_info["action"]
 
 
 def test_fallback_error_info_maps_doc_parse_failed_to_parse_failed_kind():
-    exc = convert_service.DocParseFailedError(
+    exc = format_detect.DocParseFailedError(
         "워드(docx) 문서를 열 수 없습니다(손상되었거나 암호가 걸려 있을 수 있습니다).",
         action="원본은 sources/에 저장했습니다. 암호를 해제하거나 PDF로 저장한 뒤 다시 반입하세요.",
     )
-    info = convert_service._fallback_error_info(exc, job_kind="convert")
+    info = llm_output._fallback_error_info(exc, job_kind="convert")
     assert info["kind"] == "parse_failed"  # 신규 kind 없음 — 기존 값 재사용
     assert "암호" in info["action"]
     assert info["action"].startswith("원본은 sources/에 저장했습니다.")
@@ -517,25 +518,25 @@ def test_fallback_error_info_convert_job_forces_empty_alternatives_for_unsupport
 ):
     """S16 검토 5(§4.18 ⑥ v1.19 확정) — convert 잡(파일·URL 반입) 발생분은 실패한 반입
     경로 자신을 대안으로 제시하지 않는다(alternatives=[])."""
-    unsupported = convert_service._unsupported_error("묶음.zip", _plain_zip_bytes(), "zip")
-    info1 = convert_service._fallback_error_info(unsupported, job_kind="convert")
+    unsupported = format_detect._unsupported_error("묶음.zip", _plain_zip_bytes(), "zip")
+    info1 = llm_output._fallback_error_info(unsupported, job_kind="convert")
     assert info1["kind"] == "unsupported_format"
     assert info1["alternatives"] == []
 
-    parse_failed = convert_service.DocParseFailedError("워드(docx) 문서를 열 수 없습니다.")
-    info2 = convert_service._fallback_error_info(parse_failed, job_kind="convert")
+    parse_failed = format_detect.DocParseFailedError("워드(docx) 문서를 열 수 없습니다.")
+    info2 = llm_output._fallback_error_info(parse_failed, job_kind="convert")
     assert info2["kind"] == "parse_failed"
     assert info2["alternatives"] == []
 
 
 def test_fallback_error_info_fetch_job_keeps_existing_default_alternatives(isolated_sources):
     """S16 검토 5 — fetch 잡(qnet) 발생분은 기존 기본값을 유지한다(건드리지 않는다)."""
-    unsupported = convert_service._unsupported_error("묶음.zip", _plain_zip_bytes(), "zip")
-    info1 = convert_service._fallback_error_info(unsupported, job_kind="fetch")
+    unsupported = format_detect._unsupported_error("묶음.zip", _plain_zip_bytes(), "zip")
+    info1 = llm_output._fallback_error_info(unsupported, job_kind="fetch")
     assert info1["alternatives"] == ["file_import", "url_import"]
 
-    parse_failed = convert_service.DocParseFailedError("워드(docx) 문서를 열 수 없습니다.")
-    info2 = convert_service._fallback_error_info(parse_failed, job_kind="fetch")
+    parse_failed = format_detect.DocParseFailedError("워드(docx) 문서를 열 수 없습니다.")
+    info2 = llm_output._fallback_error_info(parse_failed, job_kind="fetch")
     assert info2["alternatives"] == ["url_import"]
 
 
@@ -543,7 +544,7 @@ def test_fallback_error_info_fetch_job_keeps_existing_default_alternatives(isola
 # URL 반입 content-type 화이트리스트 확장(§4.18 ⑦, D2-⑤ 확정 5종)
 # ---------------------------------------------------------------------------
 def test_url_content_type_whitelist_includes_new_five_formats():
-    allowed = convert_service._ALLOWED_CONTENT_TYPES
+    allowed = fetch_source._ALLOWED_CONTENT_TYPES
     assert allowed["application/xml"] == "xml"
     assert allowed["text/xml"] == "xml"
     assert allowed["text/csv"] == "csv"
@@ -632,22 +633,22 @@ def test_codex_build_text_for_prompt_group_text_reads_raw_even_with_pdf_like_ext
 # S16 검토 8 — LLM 사용량 사전 안내(ETA 표본)를 추출 텍스트 길이 기준으로 정확화
 # ---------------------------------------------------------------------------
 def test_detection_input_size_uses_text_length_for_text_group():
-    detected = convert_service.ImportDetection(group="text", file_type="txt", text="가" * 100)
-    assert convert_service._detection_input_size(detected, fallback_bytes=999999) == len(
+    detected = format_detect.ImportDetection(group="text", file_type="txt", text="가" * 100)
+    assert format_detect._detection_input_size(detected, fallback_bytes=999999) == len(
         ("가" * 100).encode("utf-8")
     )
 
 
 def test_detection_input_size_falls_back_to_bytes_for_pdf_image():
-    detected = convert_service.ImportDetection(group="pdf", file_type="pdf")
-    assert convert_service._detection_input_size(detected, fallback_bytes=12345) == 12345
+    detected = format_detect.ImportDetection(group="pdf", file_type="pdf")
+    assert format_detect._detection_input_size(detected, fallback_bytes=12345) == 12345
 
 
 # ---------------------------------------------------------------------------
 # S16 검토 9 — cp949 CLI 재인코딩 tmp는 CLI가 실제로 선택됐을 때만 지연 생성한다.
 # ---------------------------------------------------------------------------
 def test_ensure_cli_recoded_tmp_creates_utf8_file_and_caches(tmp_path, monkeypatch):
-    monkeypatch.setattr(convert_service, "CONVERT_TMP_DIR", tmp_path)
+    monkeypatch.setattr(storage_paths, "CONVERT_TMP_DIR", tmp_path)
     job = {"_extra_tmp_paths": [], "_cli_recoded_path": None}
     text = "한국어 재인코딩 검증"
 

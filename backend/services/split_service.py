@@ -33,7 +33,19 @@ from sqlalchemy.orm import Session
 
 from database import BASE_DIR
 from exceptions import ConflictError, NotFoundError, ValidationAppError
-from services import convert_service, doc_extract, import_run_service, import_service, preview_store, prompt_store, ttl_store
+from services import (
+    category_path,
+    convert_service,
+    doc_extract,
+    fetch_source,
+    format_detect,
+    import_run_service,
+    import_service,
+    llm_output,
+    preview_store,
+    prompt_store,
+    ttl_store,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -169,7 +181,7 @@ def _reextract_text(state: dict) -> str:
             "원본을 sources/에서 찾을 수 없습니다(삭제되었을 수 있습니다)",
             detail={"split_id": state["split_id"]},
         )
-    detected = convert_service._detect_import_format(
+    detected = format_detect._detect_import_format(
         state["source_filename"], data, max_chars=_DETECT_BYPASS_MAX_CHARS
     )
     if detected.text is None:  # pragma: no cover - 분할 시작 시 이미 text 형식으로 확정됨
@@ -402,7 +414,7 @@ def start_split(
     """`POST /api/import/split` — 다운로드→판별→추출→원본 sources/ 저장→총 상한(㉯)
     검증→휴리스틱 경계 스캔→분할안 반환(§4.25). 20만 자 이하 = 422(일반 반입 안내)."""
     if url:
-        filename, data, _content_type = convert_service._download_source_url(url)
+        filename, data, _content_type = fetch_source._download_source_url(url)
     elif upload_bytes is not None:
         if not upload_filename:
             raise ValidationAppError("업로드 파일명이 비어 있습니다")
@@ -411,13 +423,13 @@ def start_split(
         raise ValidationAppError("file 업로드 또는 url 중 하나가 필요합니다")
 
     try:
-        detected = convert_service._detect_import_format(
+        detected = format_detect._detect_import_format(
             filename, data, max_chars=_DETECT_BYPASS_MAX_CHARS
         )
     except (
         convert_service.UnsupportedFormatError,
-        convert_service.DocParseFailedError,
-        convert_service.TooLargeError,
+        format_detect.DocParseFailedError,
+        format_detect.TooLargeError,
     ) as exc:
         # §4.18 ⑥ 확정 문구 재사용(동기 에러 — 잡 error_info 채널이 아니다). 판별 계층
         # 자체가 이미 원본을 sources/에 저장한 뒤 이 예외를 만든다(대칭 관례 그대로).
@@ -637,7 +649,7 @@ def apply_analyze_result(split_id: str, payload: Any) -> List[dict]:
     없이 기존 `invalid_output`을 재사용한다(§4.17 ⑤ 규율)."""
     state = get_state_or_404(split_id)
     if not isinstance(payload, list) or not payload:
-        raise convert_service.InvalidLlmOutputError(
+        raise llm_output.InvalidLlmOutputError(
             "분할 정밀 분석 결과가 JSON 배열이 아닙니다", truncated=False
         )
 
@@ -646,27 +658,27 @@ def apply_analyze_result(split_id: str, payload: Any) -> List[dict]:
     cuts: List[Tuple[int, str]] = []
     for item in payload:
         if not isinstance(item, dict):
-            raise convert_service.InvalidLlmOutputError(
+            raise llm_output.InvalidLlmOutputError(
                 "분할 정밀 분석 결과 항목이 객체가 아닙니다", truncated=False
             )
         offset = item.get("offset")
         label = item.get("label")
         if not isinstance(offset, int) or isinstance(offset, bool):
-            raise convert_service.InvalidLlmOutputError(
+            raise llm_output.InvalidLlmOutputError(
                 "분할 정밀 분석 결과의 offset이 정수가 아닙니다", truncated=False
             )
         if not isinstance(label, str) or not label.strip():
-            raise convert_service.InvalidLlmOutputError(
+            raise llm_output.InvalidLlmOutputError(
                 "분할 정밀 분석 결과의 label이 비어 있습니다", truncated=False
             )
         if not (0 <= offset < total_len):
-            raise convert_service.InvalidLlmOutputError(
+            raise llm_output.InvalidLlmOutputError(
                 "분할 정밀 분석 결과의 offset이 원본 범위를 벗어났습니다", truncated=False
             )
         if not any(lo <= offset <= hi for lo, hi in allowed_ranges):
             # §4.25 "범위 밖 창작 오프셋 = invalid_output" — 휴리스틱 후보 집합 ∪ 발췌
             # 구간 밖의 위치는 LLM이 실제로 "보지 못한" 위치이므로 창작으로 간주한다.
-            raise convert_service.InvalidLlmOutputError(
+            raise llm_output.InvalidLlmOutputError(
                 "분할 정밀 분석 결과에 후보 범위 밖 오프셋이 있습니다(창작 의심)", truncated=False
             )
         # B2-2(§4.25 정정) — LLM 정제 라벨도 `/` → `-` 치환(`_normalize_chunks`도 같은 치환을
@@ -677,7 +689,7 @@ def apply_analyze_result(split_id: str, payload: Any) -> List[dict]:
     if len(chunks) > MAX_CHUNKS:
         # 조각 수 상한도 "쓸 수 없는 산출물"로 취급한다 — 자동 재병합으로 눙치지 않고
         # invalid_output으로 실패시켜 재시도·수동 분할 안내로 보낸다(㉰ 확정).
-        raise convert_service.InvalidLlmOutputError(
+        raise llm_output.InvalidLlmOutputError(
             f"분할 정밀 분석 결과의 조각 수가 상한({MAX_CHUNKS}개)을 초과했습니다"
             f"(결과 {len(chunks)}개)",
             truncated=False,
@@ -721,7 +733,7 @@ def enqueue_split(
     # B2-2(§4.25) — 잡 등록 루프를 시작하기 전에 category_paths 전부를 검증한다. 루프
     # 도중 422가 나면 이미 등록된 앞쪽 조각 잡들이 반쪽짜리 상태로 남는다(부분 등록 방지).
     for cat_path in (category_paths or {}).values():
-        convert_service.normalize_category_path(cat_path)
+        category_path.normalize_category_path(cat_path)
 
     order = [c["chunk_id"] for c in chunks]
     index_of = {cid: i for i, cid in enumerate(order)}

@@ -391,3 +391,50 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 | P9 | `_validate_blocks_shape` 2곳 — 로직 동일 · 오류 문구("노트 내용…" / "문서 내용…") 상이 | **통합하지 않는다**(§2 I 규칙 — 정의 수 2 유지) | §2 I · DoD 8 |
 | P10 | FB-40ⓒ — 끝 개행 id는 현행도 404 `NOT_FOUND` | 의도된 변경 ②의 관측 지점 정정: 응답 무변 · 바뀌는 것 = `is_validate_preview_id` 반환(True→False)과 `save()` 경고 로그뿐. V-2는 그 함수 반환으로 단언 | §2 A ② |
 | P11 | 수치 정정 | `_do_*` 바꿔 끼우기 15(+`_ensure_worker` 1) · FB-49 대상 `import_run_service.py:883·1238` · URL 다운로드 가드는 기존 테스트 0 → PR-A가 신규 고정 | §1 |
+
+### 7.4 PR-B 잎 5 추출 (2026-12-09 · 브랜치 `stage-71b-leaves`)
+
+- **커밋**: `e9a1bce`(운영 이동 + 호출부 접두 + 테스트 T1·T5 — 한 커밋) · 이 소절(문서)이 마지막 커밋. 잎별 분리 커밋은 하지 않았다 — `convert_service.py` 한 파일에서 5개 구간이 동시에 빠져 비대화형 스테이징으로 잎별 hunk를 가를 수 없었다(검증은 `git show HEAD:…`의 원본 줄과 새 잎 본문을 줄 단위로 대조 — 아래).
+- **이동 대조(본문 무변 증명)**: 원본 구간 ↔ 새 모듈 본문 diff — `storage_paths` 0줄 · `format_detect` 0줄 · `category_path` 0줄 · `fetch_source` 접두 1줄(`return _safe_name(name)` → `return storage_paths._safe_name(name)`) · `llm_output` 접두 1줄(`API_MAX_OUTPUT_TOKENS` → `llm_runner.API_MAX_OUTPUT_TOKENS` — P6) + 구간 사이 빈 줄 1개 차이. 그 밖 `convert_service.py` 안 호출 줄 39곳은 `모듈.이름` 접두(토큰 단위 치환 — 문자열·주석 무변).
+- **잎별 줄 수 · 옮긴 심볼**
+
+| 잎 | 줄 수 | 원 구간(`convert_service.py`) | 심볼 |
+|---|---|---|---|
+| `storage_paths.py` | 22 | `:74~76` · `:1515~1516` · `:762~764` | `PROMPTS_DIR`·`CONVERT_PROMPT_PATH`·`CONVERT_TMP_DIR`·`SOURCES_DIR`·`SOURCES_IMAGES_DIR`·`_safe_name`(P5) |
+| `fetch_source.py` | 151 | `:120~258` | `MAX_DOWNLOAD_BYTES`·`DOWNLOAD_TIMEOUT_SECONDS`·`MAX_REDIRECTS`·`_ALLOWED_CONTENT_TYPES`·`_assert_public_host`·`_filename_from_url`·`_download_source_url` |
+| `format_detect.py` | 311 | `:266~560` | 판별 일체 20심볼(`TooLargeError`·`DocParseFailedError`·`ImportDetection`·`_detect_import_format`·`_detect_image_magic` 등) |
+| `llm_output.py` | 295 | `:660~760` · `:894~1070` | `InvalidLlmOutputError`·`_looks_truncated`·`_looks_impure`·`_parse_json_payload`·`_raise_invalid_output`·`_invalid_output_action`·`_fallback_error_info`·상수 2 |
+| `category_path.py` | 77 | `:1587~1654` | `normalize_category_path`·`normalize_category_path_lenient`·상수 3 |
+| (참고) `convert_service.py` | 3430 → **2638** | | |
+| (참고) `llm_runner.py` | 280 → **287** | | `API_MAX_OUTPUT_TOKENS`(상수 + 주석 6줄) 추가 |
+
+  `:1073~1075` "잡 큐" 배너는 `_TERMINAL_JOB_STATES`(seam) 몫이라 `llm_output` 구간을 `:894~1070`으로 잡았다(§2 B 표의 `:894~1075`와 3줄 차이 — 배너뿐).
+- **남긴 다리 재수출**: **1줄** — `API_MAX_OUTPUT_TOKENS = llm_runner.API_MAX_OUTPUT_TOKENS  # stage-71 다리`(`convert_service.py`; 내부 `_run_api_streaming`이 쓴다 · PR-C에서 삭제). 그 밖 이동 심볼의 재수출 0 — 외부 호출자·테스트를 전부 새 모듈로 옮겼다. (다리 없이도 `convert_service`가 `TooLargeError`·`DocParseFailedError`·`InvalidLlmOutputError`를 이름으로 import해 쓰는 것은 예외 클래스 규칙 — 재수출 목적이 아님.)
+- **외부 사용처 이전(운영)**: `routers/convert.py`(`MAX_DOWNLOAD_BYTES`·`normalize_category_path`) · `routers/imports.py`(`MAX_DOWNLOAD_BYTES` 3 — `convert_service` import 자체가 사라짐) · `routers/split.py` · `answer_key_service.py`(`_detect_import_format`·`DocParseFailedError`·`TooLargeError`) · `split_service.py`(판별 2·다운로드 1·예외 2·`InvalidLlmOutputError` 7·`normalize_category_path` 1) · `import_service.py`(`normalize_category_path_lenient` 3 → **지연 import 2줄 제거**, `category_path` 최상위) · `trash_service.py:52` · `upload_service.py:16`(`SOURCES_IMAGES_DIR`는 기존 이름 복사 유지 — conftest가 `upload_service` 속성을 따로 패치) · 이 밖 `convert_service.UnsupportedFormatError`(fetchers.base 재수출 — 이 PR 대상 아님 · PR-G).
+  - `category_path` 모듈명이 같은 이름 지역변수(`category_path` 매개변수)와 충돌하는 두 파일은 `from services import category_path as category_path_mod`로 import(`convert_service.py` · `routers/convert.py`) — 이동 규칙이 아닌 import 표기 선택.
+- **테스트 diff의 T 분류**(단언식·기대값·테스트 수 무변 — 변경 줄은 접두 치환 + import 줄뿐):
+
+| 파일 | T1(접두) | T5(`setattr` 대상 모듈) | import 줄 |
+|---|---|---|---|
+| `test_doc_format_detect.py` | 57 | 1(`CONVERT_TMP_DIR`) | 1 |
+| `test_convert_directives.py` | 23 | 0 | 1 |
+| `test_job_runner_characterization.py` | 7 | 0 | 1 |
+| `test_convert_trust_gate.py` | 6 | 0 | 1 |
+| `test_improve.py` | 5 | 1(`CONVERT_TMP_DIR`) | 1 |
+| `test_job_recovery.py` | 5 | 0 | 1 |
+| `test_llm_dispatch.py` | 5 | 2(`_parse_json_payload`) | 1 |
+| `test_job_runner.py` | 4 | 0 | 1 |
+| `test_explanation_extra.py` | 4 | 0 | 1 |
+| `test_applied_exam.py` | 3 | 0 | 1 |
+| `test_split_import.py` | 3 | 0 | 1 |
+| `test_trash.py` | 2 | 1(`SOURCES_IMAGES_DIR`) | 1 |
+| `test_security_guards.py` | 0 | 1(`MAX_DOWNLOAD_BYTES`) | 1 |
+| `conftest.py`(격리 autouse) | 0 | 2(`CONVERT_TMP_DIR`·`SOURCES_IMAGES_DIR` → `storage_paths` · 격리 대상 8개 유지) | 1(`convert_service` → `storage_paths`) |
+| `test_convert_split_characterization.py`(PR-A 특성 파일) | 0 | 0 | 별칭 블록 1줄(`fetch_source = format_detect = … = _cs` → 실제 import) |
+| **합계** | **124** | **8** | 15 |
+
+- **게이트**: `run-tests.ps1 -Full` **1666 passed · 0 failed**(= 기준선 1509 + PR-A 157 · 테스트 수 감소 0) · `invariant-scan.ps1` **PASS**(`fs-mutate` 15 hit/9 파일 · 기준선 diff 0) · 골든(`test_prompt_snapshots.py` 데이터) diff 0 · `frontend/**`·`prompts/**`·`alembic/**`·`models`·`schemas/**`·`main.py`·`database.py` diff 0 · `routers/**` diff = import 줄·접두뿐 · `scripts/invariant-baseline.json` diff 0.
+- **의존 방향·순환 확인**(Grep + 새 인터프리터 개별 import): 잎 5의 `job_runner`·`services.jobs`·형제 서비스 import = **`format_detect` → `import_service` 1건(P4 예외) · `llm_output` → `llm_runner` 1건(P6)**뿐. 12개 모듈(`storage_paths`·`category_path`·`fetch_source`·`format_detect`·`llm_output`·`upload_service`·`import_service`·`split_service`·`answer_key_service`·`trash_service`·`llm_runner`·`main`)을 각각 새 인터프리터에서 단독 import → 전부 성공(순환 0).
+- **P4 Grep(조건)**: `import_service.py`에서 `format_detect`·`llm_output`·`fetch_source` 매칭 **0건** — `import_service`가 `format_detect`를 import하지 않는다(조건 충족).
+- **지연 import 현황(§2 J 기준선 14)**: `import_service.py:326·1578` 제거 → **12**(잔여 = `convert_service.py` 4 · `applied_exam_service.py` 2 · `import_run_service.py` 2 · `improve_service.py` 4).
+- **판정 필요**: 없음.

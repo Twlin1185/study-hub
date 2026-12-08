@@ -13,7 +13,8 @@ from fastapi import Request
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from exceptions import ValidationAppError
-from services.convert_service import SOURCES_IMAGES_DIR, _detect_image_magic
+from services import format_detect
+from services.storage_paths import SOURCES_IMAGES_DIR
 
 # §4.27 ⑤ — 파일당 10MB(10 × 1024 × 1024 바이트) 상한. 재인코딩 없음(Pillow 등 신규 의존 0).
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -185,7 +186,7 @@ async def handle_upload(request: Request, content_type: str) -> str:
     if len(data) > MAX_UPLOAD_BYTES:
         raise _too_large_error()
 
-    ext = _detect_image_magic(data)
+    ext = format_detect._detect_image_magic(data)
     if ext is None:
         raise ValidationAppError(_UNSUPPORTED_TYPE_MESSAGE, detail={"reason": "unsupported_type"})
 
