@@ -22,7 +22,8 @@ from schemas.fetch import (
     QnetKeyRequest,
     QnetKeyResponse,
 )
-from services import convert_service, fetch_service, import_run_service, qnet_api
+from services import fetch_service, import_run_service, qnet_api
+from services.jobs import fetch as fetch_job
 
 router = APIRouter(prefix="/api/fetch", tags=["fetch"])
 
@@ -66,7 +67,7 @@ def start_import(payload: FetchImportRequest, db: Session = Depends(get_db)) -> 
     # S56(F63, 설계 §4.34 ②) — 반입 건(run) 생성 + 응답 run_id 가산. `source_name` = 회차 라벨.
     job_id, run_id = import_run_service.start_with_run(
         db,
-        lambda rid: convert_service.start_fetch_job(
+        lambda rid: fetch_job.start_fetch_job(
             db=db,
             adapter_id=payload.adapter,
             cert_ref=payload.cert_ref,

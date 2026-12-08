@@ -18,6 +18,9 @@ import pytest
 
 import models
 from services import codex_adapter, convert_service as cs, improve_service, llm_engine_service, split_service
+from services.jobs import explain as explain_job
+from services.jobs import explain_extra as explain_extra_job
+from services.jobs import regenerate as regenerate_job
 from services.jobs import _prompting as prompting
 
 SNAP_DIR = Path(__file__).parent / "prompt_snapshots"
@@ -118,48 +121,48 @@ def _ak_embedded_api_blocks(tmp_path, mp):
 
 def _regen_cli_choices_source(tmp_path, mp):
     doc = _doc(difficulty=3)
-    return cs._build_regenerate_prompt(doc, ["태그 {{x}}", "둘째"], CHOICES, '사유 "따옴표" \\ {{x}}\n둘째 줄', SOURCE_NOTE, engine=CLI), None
+    return regenerate_job._build_regenerate_prompt(doc, ["태그 {{x}}", "둘째"], CHOICES, '사유 "따옴표" \\ {{x}}\n둘째 줄', SOURCE_NOTE, engine=CLI), None
 
 
 def _regen_api_choices_source(tmp_path, mp):
     doc = _doc(difficulty=3)
-    return cs._build_regenerate_prompt(doc, ["태그 {{x}}", "둘째"], CHOICES, '사유 "따옴표" \\ {{x}}\n둘째 줄', SOURCE_NOTE, engine=API), None
+    return regenerate_job._build_regenerate_prompt(doc, ["태그 {{x}}", "둘째"], CHOICES, '사유 "따옴표" \\ {{x}}\n둘째 줄', SOURCE_NOTE, engine=API), None
 
 
 def _regen_concept_nosource(tmp_path, mp):
     doc = _doc("concept", answer=None, explanation="개념 설명 {{x}}")
-    return cs._build_regenerate_prompt(doc, [], None, "사유", None, engine=CLI), None
+    return regenerate_job._build_regenerate_prompt(doc, [], None, "사유", None, engine=CLI), None
 
 
 def _regen_empty_fields(tmp_path, mp):
     doc = _doc("question", content="", answer=None, explanation=None, title="")
-    return cs._build_regenerate_prompt(doc, [], None, "사유", None, engine=API), None
+    return regenerate_job._build_regenerate_prompt(doc, [], None, "사유", None, engine=API), None
 
 
 def _explain_cli_mc_source(tmp_path, mp):
-    return cs._build_explain_prompt(_doc(), CHOICES, SOURCE_NOTE, engine=CLI), None
+    return explain_job._build_explain_prompt(_doc(), CHOICES, SOURCE_NOTE, engine=CLI), None
 
 
 def _explain_api_mc_source(tmp_path, mp):
-    return cs._build_explain_prompt(_doc(), CHOICES, SOURCE_NOTE, engine=API), None
+    return explain_job._build_explain_prompt(_doc(), CHOICES, SOURCE_NOTE, engine=API), None
 
 
 def _explain_short_noanswer(tmp_path, mp):
-    return cs._build_explain_prompt(_doc("past_question", answer=None), None, None, engine=CLI), None
+    return explain_job._build_explain_prompt(_doc("past_question", answer=None), None, None, engine=CLI), None
 
 
 def _explain_answer_nosource(tmp_path, mp):
-    return cs._build_explain_prompt(_doc(), CHOICES, None, engine=API), None
+    return explain_job._build_explain_prompt(_doc(), CHOICES, None, engine=API), None
 
 
 def _extra_with_choices(tmp_path, mp):
     doc = _doc(explanation=f"{MARKER_ORIGIN}\n\n진짜 해설 {{{{x}}}} \"따옴표\" \\ 포함\n둘째 줄")
-    return cs._build_explain_extra_prompt(doc, CHOICES), None
+    return explain_extra_job._build_explain_extra_prompt(doc, CHOICES), None
 
 
 def _extra_without_choices(tmp_path, mp):
     doc = _doc("past_question", answer=None, explanation="단답 해설")
-    return cs._build_explain_extra_prompt(doc, None), None
+    return explain_extra_job._build_explain_extra_prompt(doc, None), None
 
 
 APPLIED_DOCS = [

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import models
 from services import convert_service
+from services.jobs import explain as explain_job
+from services.jobs import regenerate as regenerate_job
 
 OUT_HEADER = "## 출력 형식(엄수)"
 
@@ -14,11 +16,11 @@ def _doc(type_: str = "past_question") -> models.Document:
 
 
 def _explain(choices):
-    return convert_service._build_explain_prompt(_doc(), choices, None, engine="api")
+    return explain_job._build_explain_prompt(_doc(), choices, None, engine="api")
 
 
 def _regen(type_, choices=None):
-    return convert_service._build_regenerate_prompt(
+    return regenerate_job._build_regenerate_prompt(
         _doc(type_), [], choices, "사유", None, engine="api"
     )
 

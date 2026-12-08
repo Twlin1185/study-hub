@@ -6,6 +6,8 @@ DB = 임시 파일 SQLite(Alembic head 템플릿 복사 — conftest `persistent
 """
 from __future__ import annotations
 
+import importlib
+
 import datetime as dt
 import json
 import shutil
@@ -25,6 +27,8 @@ import main
 import models
 from services import backup_service, import_run_service, improve_service, job_recovery, job_runner
 from services import convert_service as cs
+from services.jobs import explain as explain_job
+from services.jobs import regenerate as regenerate_job
 from services.jobs import _base as jobs_base
 from services import storage_paths
 
@@ -181,8 +185,8 @@ def jr(persistent_jobs, simulate_process_death, monkeypatch):
     monkeypatch.setattr(import_run_service, "_session_factory", factory)
     monkeypatch.setattr(main, "SessionLocal", factory)
     fake = _Fake()
-    for name in KIND_HANDLERS.values():
-        monkeypatch.setattr(cs, name, fake.make())
+    for kind, name in KIND_HANDLERS.items():
+        monkeypatch.setattr(importlib.import_module(f"services.jobs.{kind}") if kind in ("convert", "fetch", "regenerate", "explain", "explain_extra") else cs, name, fake.make())
     cs.resume_queue()
     simulate_process_death()  # 앞선 테스트가 남긴 레지스트리·큐를 비운다
     env = _Env(persistent_jobs, factory, fake, simulate_process_death)
@@ -713,10 +717,10 @@ def test_responses_never_carry_payload_columns_or_prompt_text(paused):
     items = {it["job_id"]: it for it in res.json()["items"]}
     assert items[requeued]["status"] == "queued" and items[interrupted]["status"] == "interrupted"
 
-    for body in (cs.get_regenerate_job(3, requeued), cs.get_explain_job(3, interrupted)):
+    for body in (regenerate_job.get_regenerate_job(3, requeued), explain_job.get_explain_job(3, interrupted)):
         dumped = json.dumps(body, ensure_ascii=False, default=str)
         assert "payload_json" not in dumped and "_prompt" not in dumped and secret not in dumped
-    state = cs.get_explain_job(3, interrupted)
+    state = explain_job.get_explain_job(3, interrupted)
     assert state["status"] == "error" and state["error_info"]["kind"] == "interrupted"  # kind별 상태 응답 = error 그대로
     assert state["error_info"]["message"] == INTERRUPTED_MESSAGE
 

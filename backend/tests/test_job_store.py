@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 import database
 import main
 from services import convert_service as cs
+from services.jobs import explain as explain_job
 from services.jobs import _base as jobs_base
 from services import import_run_service, job_recovery, job_runner, job_store
 from services.job_store import DISPLAY_KEYS, RESULT_MAX_BYTES, RUNTIME_KEYS, JobStore
@@ -263,7 +264,7 @@ def test_worker_path_writes_queued_running_done_rows(persistent_jobs, jobs_clean
         assert gate.wait(10)
         return {"draft": {"explanation": "x", "answer": None}}
 
-    monkeypatch.setattr(cs, "_do_explain_job", handler)
+    monkeypatch.setattr(explain_job, "_do_explain_job", handler)
     cs.pause_queue()
     jid = _submit("explain", jobs_cleanup, document_id=5)
     assert persistent_jobs.get(jid)["status"] == "queued"  # 등록 즉시 INSERT(큐 투입 전)
@@ -284,7 +285,7 @@ def test_worker_failure_writes_error_row_with_error_info(persistent_jobs, jobs_c
     def boom(job_id, job):
         raise RuntimeError("내부 원문 — 응답에 싣지 않는다")
 
-    monkeypatch.setattr(cs, "_do_explain_job", boom)
+    monkeypatch.setattr(explain_job, "_do_explain_job", boom)
     jid = _submit("explain", jobs_cleanup, document_id=5)
     assert _wait_until(lambda: persistent_jobs.get(jid)["status"] == "error")
     err = json.loads(persistent_jobs.get(jid)["error_json"])
@@ -293,7 +294,7 @@ def test_worker_failure_writes_error_row_with_error_info(persistent_jobs, jobs_c
 
 def test_cancel_waiting_job_writes_cancelled_row_and_it_is_never_started(persistent_jobs, jobs_cleanup, monkeypatch):
     called = []
-    monkeypatch.setattr(cs, "_do_explain_job", lambda job_id, job: called.append(job_id) or {})
+    monkeypatch.setattr(explain_job, "_do_explain_job", lambda job_id, job: called.append(job_id) or {})
     cs.pause_queue()
     jid = _submit("explain", jobs_cleanup, document_id=5)
     cs.cancel_job(jid)
@@ -311,7 +312,7 @@ def test_store_write_failure_is_only_a_warning_and_the_job_still_runs(persistent
     monkeypatch.setattr(persistent_jobs, "record_submitted", broken)
     # stage-70 PR-C(B-4): 시작 기록 실패는 더 이상 경고가 아니라 잡 `error` 확정이다(test_job_recovery V-2) — 여기선 제외.
     monkeypatch.setattr(persistent_jobs, "record_finished", broken)
-    monkeypatch.setattr(cs, "_do_explain_job", lambda job_id, job: {"ok": 1})
+    monkeypatch.setattr(explain_job, "_do_explain_job", lambda job_id, job: {"ok": 1})
     jid = _submit("explain", jobs_cleanup, document_id=5)
     assert _wait_until(lambda: cs._JOBS.get(jid, {}).get("status") == "done")  # 메모리로 진행
     assert "잡 영속 쓰기 실패" in caplog.text
@@ -324,7 +325,7 @@ def test_without_a_store_no_database_access_happens(jobs_cleanup, monkeypatch):
         raise AssertionError("저장소 미주입인데 DB를 열었다")
 
     monkeypatch.setattr(database, "SessionLocal", forbidden)
-    monkeypatch.setattr(cs, "_do_explain_job", lambda job_id, job: {"ok": 1})
+    monkeypatch.setattr(explain_job, "_do_explain_job", lambda job_id, job: {"ok": 1})
     jid = _submit("explain", jobs_cleanup, document_id=5)
     assert _wait_until(lambda: cs._JOBS.get(jid, {}).get("status") == "done")
     cs.dismiss_job(jid)

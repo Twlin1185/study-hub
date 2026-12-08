@@ -16,6 +16,7 @@ import models
 from database import Base
 from exceptions import ConflictError
 from services import answer_key_service, convert_service
+from services.jobs import explain as explain_job
 from services.source_match import SourceMatcher
 
 
@@ -393,7 +394,7 @@ def test_explain_target_restriction_conflict(db):
     db.add(doc)
     db.commit()
     with pytest.raises(ConflictError):
-        convert_service.start_explain_job(db, doc.id)
+        explain_job.start_explain_job(db, doc.id)
 
 
 # ---------------------------------------------------------------------------
@@ -425,7 +426,7 @@ def test_explain_apply_marker_prefix_explanation_only(db):
             "created_at": dt.datetime.now(),
         }
 
-    updated = convert_service.apply_explain_job(db, doc.id, job_id)
+    updated = explain_job.apply_explain_job(db, doc.id, job_id)
     assert updated.explanation.startswith("> [AI 생성 해설] ")
     assert "[AI 생성 해설·정답]" not in updated.explanation
     assert "풀이 내용입니다" in updated.explanation
@@ -458,7 +459,7 @@ def test_explain_apply_marker_prefix_with_answer(db):
             "created_at": dt.datetime.now(),
         }
 
-    updated = convert_service.apply_explain_job(db, doc.id, job_id)
+    updated = explain_job.apply_explain_job(db, doc.id, job_id)
     assert updated.explanation.startswith("> [AI 생성 해설·정답] ")
     assert updated.answer == "2"
 
@@ -490,7 +491,7 @@ def test_explain_apply_does_not_overwrite_existing_answer(db):
             "created_at": dt.datetime.now(),
         }
 
-    updated = convert_service.apply_explain_job(db, doc.id, job_id)
+    updated = explain_job.apply_explain_job(db, doc.id, job_id)
     assert updated.answer == "3"  # 기존 정답 불변(정답 미포함 마커)
     assert updated.explanation.startswith("> [AI 생성 해설] ")
 
@@ -529,7 +530,7 @@ def test_explain_apply_conflicts_when_explanation_filled_meanwhile(db):
     db.commit()
 
     with pytest.raises(ConflictError):
-        convert_service.apply_explain_job(db, doc.id, job_id)
+        explain_job.apply_explain_job(db, doc.id, job_id)
 
     db.refresh(doc)
     assert doc.explanation == "정본 해설(다른 경로로 채워짐)"  # 보존 — AI 초안으로 대체되지 않음

@@ -39,7 +39,10 @@ from schemas.title_cleanup import (
     TitleCleanupPreview,
     TitleCleanupRequest,
 )
-from services import convert_service, document_service, embed_service, title_cleanup_service
+from services import document_service, embed_service, title_cleanup_service
+from services.jobs import explain as explain_job
+from services.jobs import explain_extra as explain_extra_job
+from services.jobs import regenerate as regenerate_job
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
@@ -222,7 +225,7 @@ def start_regenerate(
     document_id: int, payload: RegenerateRequest, db: Session = Depends(get_db)
 ) -> RegenerateJobStart:
     """오류 신고 → 재생성 잡 시작 (F30). convert 잡 큐 재사용(동시 1개)."""
-    job_id = convert_service.start_regenerate_job(
+    job_id = regenerate_job.start_regenerate_job(
         db, document_id, payload.reason, engine=payload.engine, model=payload.model
     )
     return RegenerateJobStart(job_id=job_id)
@@ -230,7 +233,7 @@ def start_regenerate(
 
 @router.get("/{document_id}/regenerate/{job_id}", response_model=RegenerateJobStatus)
 def get_regenerate_status(document_id: int, job_id: str) -> RegenerateJobStatus:
-    return RegenerateJobStatus(**convert_service.get_regenerate_job(document_id, job_id))
+    return RegenerateJobStatus(**regenerate_job.get_regenerate_job(document_id, job_id))
 
 
 @router.post("/{document_id}/regenerate/{job_id}/apply", response_model=DocumentDetail)
@@ -238,7 +241,7 @@ def apply_regenerate(
     document_id: int, job_id: str, db: Session = Depends(get_db)
 ) -> DocumentDetail:
     """초안 승인 — 같은 문서 id·doc_no 유지, attempts·오답노트·SRS 이력 보존(R7)."""
-    convert_service.apply_regenerate_job(db, document_id, job_id)
+    regenerate_job.apply_regenerate_job(db, document_id, job_id)
     return document_service.get_document_detail(db, document_id)
 
 
@@ -254,13 +257,13 @@ def start_explain(
     document_id: int, payload: ExplainRequest, db: Session = Depends(get_db)
 ) -> ExplainJobStart:
     """대상 제한: 문제 타입 + explanation 비어 있음(있으면 409). convert 잡 큐 재사용."""
-    job_id = convert_service.start_explain_job(db, document_id, engine=payload.engine, model=payload.model)
+    job_id = explain_job.start_explain_job(db, document_id, engine=payload.engine, model=payload.model)
     return ExplainJobStart(job_id=job_id)
 
 
 @router.get("/{document_id}/explain/{job_id}", response_model=ExplainJobStatus)
 def get_explain_status(document_id: int, job_id: str) -> ExplainJobStatus:
-    result = convert_service.get_explain_job(document_id, job_id)
+    result = explain_job.get_explain_job(document_id, job_id)
     draft = result.get("draft")
     draft_out = None
     if draft:
@@ -283,7 +286,7 @@ def get_explain_status(document_id: int, job_id: str) -> ExplainJobStatus:
 @router.post("/{document_id}/explain/{job_id}/apply", response_model=DocumentDetail)
 def apply_explain(document_id: int, job_id: str, db: Session = Depends(get_db)) -> DocumentDetail:
     """승인 병합(유일한 쓰기) — 서버가 마커 라인을 부착, answer는 비어 있을 때만 병합."""
-    convert_service.apply_explain_job(db, document_id, job_id)
+    explain_job.apply_explain_job(db, document_id, job_id)
     return document_service.get_document_detail(db, document_id)
 
 
@@ -298,7 +301,7 @@ def apply_explain(document_id: int, job_id: str, db: Session = Depends(get_db)) 
 def start_explanation_extra(
     document_id: int, payload: ExplanationExtraRequest, db: Session = Depends(get_db)
 ) -> ExplainJobStart:
-    job_id = convert_service.start_explain_extra_job(
+    job_id = explain_extra_job.start_explain_extra_job(
         db, document_id, engine=payload.engine, model=payload.model, overwrite=payload.overwrite
     )
     return ExplainJobStart(job_id=job_id)
@@ -306,9 +309,9 @@ def start_explanation_extra(
 
 @router.get("/{document_id}/explanation-extra/{job_id}", response_model=ExplanationExtraJobStatus)
 def get_explanation_extra_status(document_id: int, job_id: str) -> ExplanationExtraJobStatus:
-    return ExplanationExtraJobStatus(**convert_service.get_explain_extra_job(document_id, job_id))
+    return ExplanationExtraJobStatus(**explain_extra_job.get_explain_extra_job(document_id, job_id))
 
 
 @router.delete("/{document_id}/explanation-extra", status_code=status.HTTP_204_NO_CONTENT)
 def delete_explanation_extra(document_id: int, db: Session = Depends(get_db)) -> None:
-    convert_service.delete_explanation_extra(db, document_id)
+    explain_extra_job.delete_explanation_extra(db, document_id)

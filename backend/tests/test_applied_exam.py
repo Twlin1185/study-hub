@@ -20,6 +20,7 @@ from exceptions import ValidationAppError
 from schemas.applied_exam import AppliedExamGenerateRequest, AppliedExamPrepareRequest
 from schemas.exam import ExamAnswerItem, ExamSubmitRequest
 from services import applied_exam_service, convert_service, exam_service, llm_engine_service, quiz_service
+from services.jobs import regenerate as regenerate_job
 from services import llm_output
 from services import source_match, tag_rule_service
 from services.source_match import SourceMatcher
@@ -924,7 +925,7 @@ def test_validate_items_tags_not_a_list_ignored_item_kept():
 
 
 def test_validate_items_tags_with_any_non_string_element_discards_whole_array_not_item():
-    """stage-reviewer 지적(경미 3) — 관례(`convert_service._normalize_regenerate_draft`,
+    """stage-reviewer 지적(경미 3) — 관례(`regenerate_job._normalize_regenerate_draft`,
     F44 전례)는 배열에 비-문자열 원소가 하나라도 섞이면 **배열 전체**를 무시한다(부분
     필터가 아니다). 문항 자체는 여전히 유지된다(discarded 미포함)."""
     basis = {"DOC-0001": {"doc_no": "DOC-0001"}}

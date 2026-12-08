@@ -18,7 +18,8 @@ from database import get_db
 from exceptions import ValidationAppError
 from schemas.convert import ConvertJobStart, ConvertJobStatus
 from services import category_path as category_path_mod  # 함수 지역변수 `category_path`와 충돌 방지
-from services import convert_service, fetch_source, import_run_service, llm_engine_service, upload_service
+from services import fetch_source, import_run_service, llm_engine_service, upload_service
+from services.jobs import convert as convert_job
 
 router = APIRouter(prefix="/api/convert", tags=["convert"])
 
@@ -91,7 +92,7 @@ async def start_convert(request: Request, db: Session = Depends(get_db)) -> Conv
         clean_url = url.strip()
         job_id, run_id = import_run_service.start_with_run(
             db,
-            lambda rid: convert_service.start_convert_job_from_url(
+            lambda rid: convert_job.start_convert_job_from_url(
                 db=db, url=url, engine=engine, category_path=category_path, model=model, run_id=rid
             ),
             kind="convert_url",
@@ -105,7 +106,7 @@ async def start_convert(request: Request, db: Session = Depends(get_db)) -> Conv
             raise ValidationAppError("업로드 파일명이 비어 있습니다")
         job_id, run_id = import_run_service.start_with_run(
             db,
-            lambda rid: convert_service.start_convert_job(
+            lambda rid: convert_job.start_convert_job(
                 db=db,
                 upload_filename=upload_filename,
                 upload_bytes=upload_bytes,
@@ -128,4 +129,4 @@ async def start_convert(request: Request, db: Session = Depends(get_db)) -> Conv
 
 @router.get("/{job_id}", response_model=ConvertJobStatus)
 def get_convert_status(job_id: str) -> ConvertJobStatus:
-    return ConvertJobStatus(**convert_service.get_convert_job(job_id))
+    return ConvertJobStatus(**convert_job.get_convert_job(job_id))
