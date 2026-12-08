@@ -1,6 +1,6 @@
 # Stage 71 — V3-07 `convert_service` 분할·공용화: 잎 모듈 4 + `services/jobs/<kind>` 10 + 디스패치의 `llm_runner` 이전 · V-R4 이음매 전부 제거 · `convert_service.py` 소멸 · `routers/notes.py` 로직 → `note_service.py` + 사소 정비 동승(FB-40ⓒ · FB-49 주석 · FB-55ⓔ · FB-56ⓐ) (v2.0.x · 사소)
 
-> 상태: **착수 전** — 편성 2026-12-08 · 번호 71 · 선행 = V3-03(stage-67)·V3-05(stage-69) **충족** · V3-06(stage-70 · v2.08.1 발행) 뒤 · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 무접촉) · **사용자 확정 대기 0**(§2는 위임 판정 = 권고안 확정 · 이견 시 해당 규약만 교체 — 특히 §2 B의 `convert_service.py` 소멸과 §2 H의 불변 검사 기준선 자리 이동) · **사용자 확인 항목 0**(§5).
+> 상태: **구현 완료(2026-12-09) — PR-A~I 머지(#171~#179) · **검토 통과(치명 0 · 중요 0 · 경미 4 — §7.14)** · v2.08.2 발행 대기** — 편성 2026-12-08 · 번호 71 · 선행 = V3-03(stage-67)·V3-05(stage-69) **충족** · V3-06(stage-70 · v2.08.1 발행) 뒤 · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 무접촉) · **사용자 확정 대기 0**(§2는 위임 판정 = 권고안 확정 · 이견 시 해당 규약만 교체 — 특히 §2 B의 `convert_service.py` 소멸과 §2 H의 불변 검사 기준선 자리 이동) · **사용자 확인 항목 0**(§5).
 > **버전 영향: 사소**(CHANGELOG 머리 규약 ③ — "버그픽스·다듬기·문서·운영 정비"): 내부 구조 이동 + 운영 정비. 새 기능 표면 0 · DDL 0 · API 0 · 응답 스키마 0 · settings 키 0 · 기능 퇴역 0 · 프론트 0 · 사용자 대면 화면 변경 0. `v3.plan.md`가 V3-07을 "(사소 · 동작 무변)"으로 명기. **의도된 동작 변경 3건은 §2 A에 전수 열거**(그 밖은 동작 무변 — 테스트로 증명). → 산출 버전 = 규약 ② PP+1 = **v2.08.2 예정**(완료 순서로 확정). 마스터 §14 M 행 · §5 F 행 **추가 없음**(사소) · R 신설 0.
 > 생성 경위: `backlog.md` §1 **V3-P2**(정본 `v3.plan.md` §4 P2 **V3-07** — 게이트 **G2 마감** · V3-P2의 마지막 조각) + 동승 **FB-56 ⓐ**(별지 §13 — "`_do_fetch` 이동 때") · **FB-55 ⓔ**("V3-07에서 재론") · **FB-49 선택지 ⓑ 주석만**(개명 ⓐ는 V3-13 재론) · **FB-40 ⓒ**(`preview_store` id `fullmatch`). 잔여로 남기는 것: FB-40 ⓕ(프론트) · FB-49 개명 · FB-34(핵심 stage 동승 조건) · 이 편성에서 "하지 않음"으로 판정한 인계분 = **FB-57**(별지 §13 — 같은 날 등재).
 > 정본 포인터: 범위·순서 = `v3.plan.md` V3-07 · 게이트 = 같은 문서 §2 **G2** · 원칙 = §1("옮기되 다시 쓰지 않는다" · "동작 무변을 테스트로 증명") · 패치 지점 = §8 **V-R1·V-R4**(이음매 정본 목록 = `docs/04-archive/stages/stage-69-v3-job-runner.plan.md` §7 "PR-B"·"V3-07 인계" + `stage-70-v3-job-persistence.plan.md` §7 "V3-07 인계") · 잡 계약 = 설계 `.api.md` §4.24·§4.34·§4.37 — **설계 3분할 계약 무변 · DDL 0 · API 0**(설계가 `convert_service`를 내부 위치 포인터로 적은 곳은 구현 뒤 실측으로 고친다 — §3 D-3) · 불변 규칙 4·9·10 · D10/R40(신규 의존 0).
@@ -184,15 +184,15 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 
 소유 파일: `backend/services/convert_service.py`(끝에 삭제) · 신설 = `services/fetch_source.py`·`format_detect.py`·`llm_output.py`·`category_path.py`·`storage_paths.py`·`note_service.py`·`services/jobs/**` · `services/llm_runner.py` · `services/job_runner.py`(`job_label` 2함수 가산 · `jobs` 인자·`wake` 인자 제거 · 주석) · `services/job_recovery.py`·`backup_service.py`·`trash_service.py`·`upload_service.py`·`answer_key_service.py`·`applied_exam_service.py`·`improve_service.py`·`split_service.py`·`import_service.py`·`import_run_service.py`(import·접두 · §2 J · 단계 ⑤ 통합 대상 헬퍼) · `services/preview_store.py`(`:62` 1줄) · `services/document_service.py`(블록 검증 통합 시) · `services/fetchers/base.py`·`fetch_service.py`(주석) · `routers/convert.py`·`documents.py`·`fetch.py`·`imports.py`·`llm.py`·`split.py`(import·접두) · `routers/notes.py`·`routers/trash.py`(PR-I) · `scripts/invariant-baseline.json`(PR-D · §2 H) · 그 밖 주석에만 `convert_service`가 나오는 파일(`claude_cli_adapter`·`codex_adapter`·`doc_extract`·`job_store`·`llm_engine_service`·`web_embed_service` — 주석 포인터만). `models` · `schemas/**` · `alembic/**` · `main.py` · `database.py` · `prompts/**` 변경 0.
 
-- [ ] B-0 착수 실측(코드 0 · 결과를 §7에): ① 전체 테스트 기준선(`scripts/run-tests.ps1 -Full` — 통과 수 기록 · `test_applied_exam`의 `claude` CLI 미탐지 의존 2건은 회귀로 세지 않는다) ② 테스트 패치 지점 전수 — §1 끝 문단(15파일 62곳)과 대조 + V-R4 이음매 33개의 `job_runner` 대응표 + §2 E의 T5 의미 차이 점검 3항(`_set_phase`·실행기 어댑터·`_ensure_worker`/`wake`) + `purge_expired`·`has_active_jobs`가 호출 시점에 전역 `JOBS`를 읽는지 ③ §2 B 이동표의 줄 범위·호출 그래프 확정(둘 이상의 kind가 부르는 함수 목록 → `_base`/`_prompting` 배정 · kind ↔ kind 호출이 남으면 보고) ④ 순환 사슬 — `llm_runner`에 `job_runner`·`settings_service`·`SessionLocal`을 더했을 때 · `llm_output`이 `llm_runner.ClaudeCliError`를 볼 때 · `jobs/__init__` 배선 · `fetchers.registry` 최상위 승격 · 형제 서비스 4쌍의 방향(§2 J) ⑤ 경로 상수의 정의 수(`SOURCES_DIR`·`SOURCES_IMAGES_DIR`·`PROMPTS_DIR`·`CONVERT_TMP_DIR`가 다른 모듈에도 정의돼 있는지)와 `conftest.py` 격리 autouse가 패치하는 상수 목록 ⑥ 예외 클래스의 모듈 경로·로거 이름을 응답·DB·테스트 단언이 쓰는 곳(Grep `__module__`·`services.convert_service`·`caplog`의 `logger=`) ⑦ `fs-mutate` 기준선 2 ↔ 실제 일치 수 ⑧ 단계 ⑤ 대상의 본문 대조(`_safe_name` 3 · `_estimate_usage` 3 · `_validate_blocks_shape` 2 · `_find_claude_executable` 정의 수) ⑨ FB-56ⓐ — 현행 누수 1회 재현(격리 디렉터리) + 중복 경로 삭제의 무해성 + 같은 순서가 다른 경로에 있는지 ⑩ FB-49 주석 대상 3곳의 현행 줄 ⑪ FB-40ⓒ — 끝 개행 id의 현행 응답(상태 코드·`reason`) ⑫ `job_label`·`set_job_run_label`이 레지스트리 밖을 만지는지 ⑬ 설계 3분할의 `convert_service` 포인터 31곳(§3 D-3 목록) 재확인 ⑭ `convert_service.py`·`llm_runner.py`·`job_runner.py`·`routers/notes.py` 줄 수.
-- [ ] B-1(PR-B) 잎 5 신설 — §2 B 이동표의 해당 구간을 본문 그대로 이동 · 잎의 import가 §2 B 의존 방향을 지키는지 확인 · 외부 사용처(§1 ①②③ 행의 `파일:라인` + `trash_service.py:52` · `upload_service.py:16` · `import_service.py:321·348·1580` · `split_service.py:724`)를 새 모듈 직접 참조로 · `import_service`의 지연 import 2줄 제거. → 게이트.
-- [ ] B-2(PR-C) `llm_runner` — 디스패치·폴백·엔진 실패 처리·잡 훅·프로세스 등록 이동 · 실행기 어댑터 3 제거(디스패치가 본체 `run_claude_cli`·`run_api`·`run_codex`를 직접 호출) · `API_MAX_OUTPUT_TOKENS` 이동. → 게이트 + "실행기 호출부" Grep 수치.
-- [ ] B-3(PR-D) `services/jobs/` 뼈대 — `_base.py`·`_prompting.py`·`__init__.py`(배선은 아직 `convert_service`의 핸들러를 가리켜도 된다 — 다리) · `job_label`·`set_job_run_label` → `job_runner` + `import_run_service`의 지연 import 2줄 제거 · `job_recovery`의 `rebuild_job_record`·`sweep_convert_tmp` 참조 이전 · **기준선 자리 이동**(§2 H — before/after 기록). → 게이트.
-- [ ] B-4(PR-E) kind 이동 1 — `convert`·`fetch`·`regenerate`·`explain`·`explain_extra`(kind당 1커밋 권장) · 라우터 `convert.py`·`documents.py`·`fetch.py`와 `split_service`·`applied_exam_service.py:301`의 참조 이전 · `fetchers.registry` 최상위 승격. → 게이트.
-- [ ] B-5(PR-F) kind 이동 2 — `answer_key`·`applied_exam`·`improve_proposal`·`improve_regression`·`split_analyze` · 형제 서비스 4곳과 `routers/split.py`의 참조 이전 · 역방향 지연 import 정리(§2 J ⓚ). → 게이트 + 지연 import Grep 수치.
-- [ ] B-6(PR-G) 이음매 제거(§2 F) — `backup_service`·`routers/llm.py`·`job_recovery`의 잡 제어 호출을 `job_runner` 직접 호출로 · `jobs` 인자 2·`wake` 인자 제거 · `job_runner`·그 밖 파일의 `convert_service` 주석 포인터 정정 · **`convert_service.py` 삭제** · `backend/**/*.py`에서 `convert_service` **0건** 확인. → 게이트.
-- [ ] B-7(PR-H) 동승 정비 — FB-56ⓐ(§2 G) · FB-40ⓒ 1줄 · FB-55ⓔ 상수 · FB-49 주석 · 단계 ⑤ 통합(§2 K — B-0 ⑧ 판정대로). 의도된 변경 ①②와 무변 정비는 커밋을 나눈다. → 게이트.
-- [ ] B-8(PR-I) `note_service.py` — §2 I · `routers/trash.py:25`의 import 이전. → 게이트.
+- [x] B-0 착수 실측(코드 0 · 결과를 §7에): ① 전체 테스트 기준선(`scripts/run-tests.ps1 -Full` — 통과 수 기록 · `test_applied_exam`의 `claude` CLI 미탐지 의존 2건은 회귀로 세지 않는다) ② 테스트 패치 지점 전수 — §1 끝 문단(15파일 62곳)과 대조 + V-R4 이음매 33개의 `job_runner` 대응표 + §2 E의 T5 의미 차이 점검 3항(`_set_phase`·실행기 어댑터·`_ensure_worker`/`wake`) + `purge_expired`·`has_active_jobs`가 호출 시점에 전역 `JOBS`를 읽는지 ③ §2 B 이동표의 줄 범위·호출 그래프 확정(둘 이상의 kind가 부르는 함수 목록 → `_base`/`_prompting` 배정 · kind ↔ kind 호출이 남으면 보고) ④ 순환 사슬 — `llm_runner`에 `job_runner`·`settings_service`·`SessionLocal`을 더했을 때 · `llm_output`이 `llm_runner.ClaudeCliError`를 볼 때 · `jobs/__init__` 배선 · `fetchers.registry` 최상위 승격 · 형제 서비스 4쌍의 방향(§2 J) ⑤ 경로 상수의 정의 수(`SOURCES_DIR`·`SOURCES_IMAGES_DIR`·`PROMPTS_DIR`·`CONVERT_TMP_DIR`가 다른 모듈에도 정의돼 있는지)와 `conftest.py` 격리 autouse가 패치하는 상수 목록 ⑥ 예외 클래스의 모듈 경로·로거 이름을 응답·DB·테스트 단언이 쓰는 곳(Grep `__module__`·`services.convert_service`·`caplog`의 `logger=`) ⑦ `fs-mutate` 기준선 2 ↔ 실제 일치 수 ⑧ 단계 ⑤ 대상의 본문 대조(`_safe_name` 3 · `_estimate_usage` 3 · `_validate_blocks_shape` 2 · `_find_claude_executable` 정의 수) ⑨ FB-56ⓐ — 현행 누수 1회 재현(격리 디렉터리) + 중복 경로 삭제의 무해성 + 같은 순서가 다른 경로에 있는지 ⑩ FB-49 주석 대상 3곳의 현행 줄 ⑪ FB-40ⓒ — 끝 개행 id의 현행 응답(상태 코드·`reason`) ⑫ `job_label`·`set_job_run_label`이 레지스트리 밖을 만지는지 ⑬ 설계 3분할의 `convert_service` 포인터 31곳(§3 D-3 목록) 재확인 ⑭ `convert_service.py`·`llm_runner.py`·`job_runner.py`·`routers/notes.py` 줄 수.
+- [x] B-1(PR-B) 잎 5 신설 — §2 B 이동표의 해당 구간을 본문 그대로 이동 · 잎의 import가 §2 B 의존 방향을 지키는지 확인 · 외부 사용처(§1 ①②③ 행의 `파일:라인` + `trash_service.py:52` · `upload_service.py:16` · `import_service.py:321·348·1580` · `split_service.py:724`)를 새 모듈 직접 참조로 · `import_service`의 지연 import 2줄 제거. → 게이트.
+- [x] B-2(PR-C) `llm_runner` — 디스패치·폴백·엔진 실패 처리·잡 훅·프로세스 등록 이동 · 실행기 어댑터 3 제거(디스패치가 본체 `run_claude_cli`·`run_api`·`run_codex`를 직접 호출) · `API_MAX_OUTPUT_TOKENS` 이동. → 게이트 + "실행기 호출부" Grep 수치.
+- [x] B-3(PR-D) `services/jobs/` 뼈대 — `_base.py`·`_prompting.py`·`__init__.py`(배선은 아직 `convert_service`의 핸들러를 가리켜도 된다 — 다리) · `job_label`·`set_job_run_label` → `job_runner` + `import_run_service`의 지연 import 2줄 제거 · `job_recovery`의 `rebuild_job_record`·`sweep_convert_tmp` 참조 이전 · **기준선 자리 이동**(§2 H — before/after 기록). → 게이트.
+- [x] B-4(PR-E) kind 이동 1 — `convert`·`fetch`·`regenerate`·`explain`·`explain_extra`(kind당 1커밋 권장) · 라우터 `convert.py`·`documents.py`·`fetch.py`와 `split_service`·`applied_exam_service.py:301`의 참조 이전 · `fetchers.registry` 최상위 승격. → 게이트.
+- [x] B-5(PR-F) kind 이동 2 — `answer_key`·`applied_exam`·`improve_proposal`·`improve_regression`·`split_analyze` · 형제 서비스 4곳과 `routers/split.py`의 참조 이전 · 역방향 지연 import 정리(§2 J ⓚ). → 게이트 + 지연 import Grep 수치.
+- [x] B-6(PR-G) 이음매 제거(§2 F) — `backup_service`·`routers/llm.py`·`job_recovery`의 잡 제어 호출을 `job_runner` 직접 호출로 · `jobs` 인자 2·`wake` 인자 제거 · `job_runner`·그 밖 파일의 `convert_service` 주석 포인터 정정 · **`convert_service.py` 삭제** · `backend/**/*.py`에서 `convert_service` **0건** 확인. → 게이트.
+- [x] B-7(PR-H) 동승 정비 — FB-56ⓐ(§2 G) · FB-40ⓒ 1줄 · FB-55ⓔ 상수 · FB-49 주석 · 단계 ⑤ 통합(§2 K — B-0 ⑧ 판정대로). 의도된 변경 ①②와 무변 정비는 커밋을 나눈다. → 게이트.
+- [x] B-8(PR-I) `note_service.py` — §2 I · `routers/trash.py:25`의 import 이전. → 게이트.
 
 ### 묶음 F — 프론트
 
@@ -202,22 +202,22 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 
 소유 파일: `backend/tests/**` — 기존 파일은 §2 E의 T1~T5만 · 신설 = `tests/test_convert_split_characterization.py`(PR-A) · `tests/test_convert_split.py`(새 동작 — PR-H) · 노트 특성 테스트가 필요하면 `tests/test_note_service_characterization.py`(PR-A).
 
-- [ ] V-0(PR-A · 운영 코드 0줄) 특성 고정 — **B-1 이전에** 현행 코드에서 전건 통과: ⓘ 등록표(10 kind × lane × requeue — 기존 테스트가 이미 고정하면 갈음하고 그 테스트 이름을 §7에) ⓙ 이벤트 구독자 등록 순서 ⓚ `start_*`/`get_*`/`apply_*` 중 직접 테스트가 0인 함수 목록을 만들고(Grep), 각각 최소 1건(입력 → 잡 레코드 키·응답 dict 모양) ⓛ `job_label`·`set_job_run_label` ⓜ URL 다운로드 가드(SSRF·크기·리다이렉트)와 판별·출력 파싱은 기존 테스트로 갈음(파일명만 §7에) ⓝ 노트 7 엔드포인트의 검증 오류(`reason`·상태 코드)·목록·복제·삭제·복원 중 기존 테스트가 덮지 않는 것. 통과 수 N1 기록 · 덮지 못한 항목을 §7에.
-- [ ] V-1(PR-B~G) PR별 게이트 기록(§2 L) — 전체 테스트 수 · 골든 diff 0 · 테스트 diff의 T 분류(파일별 T1~T5 건수)를 §7 표로. PR-A의 특성 파일은 이후 PR에서 T1~T3 접두 치환만 받는다.
-- [ ] V-2(PR-H) 새 동작 테스트 — FB-56ⓐ: 판별 실패 fetch 잡 종료 뒤 격리 `convert_tmp` 파일 0 · 실패 수집이 받은 원본 = 종전과 같음(없음) · 성공 경로의 파일도 0 / FB-40ⓒ: 끝 개행 id 거부 · 정상 id 통과 / FB-55ⓔ: 골든 diff 0으로 갈음.
-- [ ] V-3 Grep 판정(§5 DoD 2~6의 패턴) 수치를 §7에.
-- [ ] V-4 `scripts/invariant-scan.ps1` PASS — 기준선 diff는 PR-D의 자리 이동뿐(§2 H).
-- [ ] V-5 프로세스 내 스모크(메인 세션 1회 · 서버 미구동 · 리스너 신설 0): ⓘ `TestClient` 기동 → `/openapi.json`의 경로·스키마가 이 stage 전(main)과 같음(파일로 떠서 diff 0) ⓙ 가짜 핸들러 없이 가짜 엔진으로 `convert` 잡 1건 완료 → 상태 응답 모양·`convert_tmp` 0 ⓚ 빈 임시 DB에 v2.08.1 형식의 `queued` 행 1개를 넣고 기동 복구 → 재투입·실행(잡 레코드 키 무변의 실증).
-- [ ] V-6 실 엔진 호출 1회(메인 세션 · 프로세스 내 · 최소 프롬프트) — 디스패치가 `llm_runner`로 간 뒤 실제 CLI 경로가 도는지(PR-C 뒤 또는 PR-G 뒤 1회 · 엔진 미탐지 환경이면 사유를 §7에 적고 생략).
-- [ ] V-7 CI: PR-A~J 각각 `backend`·`frontend` 2잡 통과.
+- [x] V-0(PR-A · 운영 코드 0줄) 특성 고정 — **B-1 이전에** 현행 코드에서 전건 통과: ⓘ 등록표(10 kind × lane × requeue — 기존 테스트가 이미 고정하면 갈음하고 그 테스트 이름을 §7에) ⓙ 이벤트 구독자 등록 순서 ⓚ `start_*`/`get_*`/`apply_*` 중 직접 테스트가 0인 함수 목록을 만들고(Grep), 각각 최소 1건(입력 → 잡 레코드 키·응답 dict 모양) ⓛ `job_label`·`set_job_run_label` ⓜ URL 다운로드 가드(SSRF·크기·리다이렉트)와 판별·출력 파싱은 기존 테스트로 갈음(파일명만 §7에) ⓝ 노트 7 엔드포인트의 검증 오류(`reason`·상태 코드)·목록·복제·삭제·복원 중 기존 테스트가 덮지 않는 것. 통과 수 N1 기록 · 덮지 못한 항목을 §7에.
+- [x] V-1(PR-B~G) PR별 게이트 기록(§2 L) — 전체 테스트 수 · 골든 diff 0 · 테스트 diff의 T 분류(파일별 T1~T5 건수)를 §7 표로. PR-A의 특성 파일은 이후 PR에서 T1~T3 접두 치환만 받는다.
+- [x] V-2(PR-H) 새 동작 테스트 — FB-56ⓐ: 판별 실패 fetch 잡 종료 뒤 격리 `convert_tmp` 파일 0 · 실패 수집이 받은 원본 = 종전과 같음(없음) · 성공 경로의 파일도 0 / FB-40ⓒ: 끝 개행 id 거부 · 정상 id 통과 / FB-55ⓔ: 골든 diff 0으로 갈음.
+- [x] V-3 Grep 판정(§5 DoD 2~6의 패턴) 수치를 §7에.
+- [x] V-4 `scripts/invariant-scan.ps1` PASS — 기준선 diff는 PR-D의 자리 이동뿐(§2 H).
+- [x] V-5 프로세스 내 스모크(메인 세션 1회 · 서버 미구동 · 리스너 신설 0): ⓘ `TestClient` 기동 → `/openapi.json`의 경로·스키마가 이 stage 전(main)과 같음(파일로 떠서 diff 0) ⓙ 가짜 핸들러 없이 가짜 엔진으로 `convert` 잡 1건 완료 → 상태 응답 모양·`convert_tmp` 0 ⓚ 빈 임시 DB에 v2.08.1 형식의 `queued` 행 1개를 넣고 기동 복구 → 재투입·실행(잡 레코드 키 무변의 실증).
+- [x] V-6 실 엔진 호출 1회(메인 세션 · 프로세스 내 · 최소 프롬프트) — 디스패치가 `llm_runner`로 간 뒤 실제 CLI 경로가 도는지(PR-C 뒤 또는 PR-G 뒤 1회 · 엔진 미탐지 환경이면 사유를 §7에 적고 생략).
+- [x] V-7 CI: PR-A~J 각각 `backend`·`frontend` 2잡 통과.
 
 ### 묶음 D — 문서(PR-J)
 
-- [ ] D-1 이 문서 체크박스 `[x]` · §7 완료 기록(커밋·PR · B-0 실측 · 게이트 표 · N1 · 확정 이동표 · 모듈별 줄 수 · 지연 import 전후와 잔여 사유 · T 분류 집계 · 기준선 before/after · 통합한 헬퍼와 통합하지 않은 헬퍼의 차이 · 스모크 · 검토 결과).
-- [ ] D-2 `v3.plan.md` — V3-07 절 `← 완료(날짜): stage-71` 1줄(실측 + DoD 해석 = "파사드 없음 · `convert_service.py` 소멸" · 지연 import 14 → N) · §2 **G2 행에 "충족"** 추기(3항 각각의 수치) · §8 **V-R4 행 종결 추기** · §6 감사 매핑 표는 무접촉.
-- [ ] D-3 설계 — 계약 무변 · **내부 위치 포인터만 실측으로 정정**: `study-app.design.api.md` 본문의 `convert_service` 언급(편성 시점 줄 `:548·598·791·837·848·903·1008·1009·1059·1067·1073·1150·1213·1310·1352·1358·1759·1838·1892·1970·1976·2016·2018·2021·2022·2033`) · `study-app.design.md` `:32`(`:5`는 머리말 변경 이력이면 무접촉). 과거 stage의 경위 서술(그 시점 사실)은 고치지 않고, "현재 어디에 있다"를 말하는 포인터만 새 모듈명으로. Design 판 번호를 올리고 **머리말 회전**(현재 판 + 직전 2건 — 넘치는 줄은 `docs/04-archive/design-changelog.md` 맨 위로 원문 이동).
-- [ ] D-4 마스터 계획 — 무접촉 확인(§5 F·§6.2·§14·§15에 이 stage의 추가 0 · 본문이 `convert_service` 위치를 포인터로 적은 곳이 있으면 Grep해 D-3과 같은 규칙으로만 정정하고 판 번호·머리말 회전).
-- [ ] D-5 `frontend/**` · `prompts/**` · `alembic/**` · 매뉴얼 **무접촉** 확인(diff 0).
+- [x] D-1 이 문서 체크박스 `[x]` · §7 완료 기록(커밋·PR · B-0 실측 · 게이트 표 · N1 · 확정 이동표 · 모듈별 줄 수 · 지연 import 전후와 잔여 사유 · T 분류 집계 · 기준선 before/after · 통합한 헬퍼와 통합하지 않은 헬퍼의 차이 · 스모크 · 검토 결과).
+- [x] D-2 `v3.plan.md` — V3-07 절 `← 완료(날짜): stage-71` 1줄(실측 + DoD 해석 = "파사드 없음 · `convert_service.py` 소멸" · 지연 import 14 → N) · §2 **G2 행에 "충족"** 추기(3항 각각의 수치) · §8 **V-R4 행 종결 추기** · §6 감사 매핑 표는 무접촉.
+- [x] D-3 설계 — 계약 무변 · **내부 위치 포인터만 실측으로 정정**: `study-app.design.api.md` 본문의 `convert_service` 언급(편성 시점 줄 `:548·598·791·837·848·903·1008·1009·1059·1067·1073·1150·1213·1310·1352·1358·1759·1838·1892·1970·1976·2016·2018·2021·2022·2033`) · `study-app.design.md` `:32`(`:5`는 머리말 변경 이력이면 무접촉). 과거 stage의 경위 서술(그 시점 사실)은 고치지 않고, "현재 어디에 있다"를 말하는 포인터만 새 모듈명으로. Design 판 번호를 올리고 **머리말 회전**(현재 판 + 직전 2건 — 넘치는 줄은 `docs/04-archive/design-changelog.md` 맨 위로 원문 이동).
+- [x] D-4 마스터 계획 — 무접촉 확인(§5 F·§6.2·§14·§15에 이 stage의 추가 0 · 본문이 `convert_service` 위치를 포인터로 적은 곳이 있으면 Grep해 D-3과 같은 규칙으로만 정정하고 판 번호·머리말 회전).
+- [x] D-5 `frontend/**` · `prompts/**` · `alembic/**` · 매뉴얼 **무접촉** 확인(diff 0).
 
 ## 4. 이 단계에서 하지 않는 것 (불변 규칙 9 — 이 절이 우선)
 
@@ -389,7 +389,7 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 | P7 | `_register_job_proc`는 V-R4 어댑터 23 중 하나 · `_claude_cli_args`는 같은 객체 재수출 | 둘 다 **삭제**(이동 아님) — 테스트 2곳은 T1(`claude_cli_adapter.stream_args`) | §2 B 이동표 |
 | P8 | `_estimate_usage` 3곳 — 공통 산식 1줄뿐 · `answer_key_service`는 `byte_size//6` 분기가 다르다 | **통합하지 않는다**(차이 = §7.1 ⑧) | §2 K |
 | P9 | `_validate_blocks_shape` 2곳 — 로직 동일 · 오류 문구("노트 내용…" / "문서 내용…") 상이 | **통합하지 않는다**(§2 I 규칙 — 정의 수 2 유지) | §2 I · DoD 8 |
-| P10 | FB-40ⓒ — 끝 개행 id는 현행도 404 `NOT_FOUND` | 의도된 변경 ②의 관측 지점 정정: 응답 무변 · 바뀌는 것 = `is_validate_preview_id` 반환(True→False)과 `save()` 경고 로그뿐. V-2는 그 함수 반환으로 단언 | §2 A ② |
+| P10 | FB-40ⓒ — 끝 개행 id는 현행도 404 `NOT_FOUND` | 의도된 변경 ②의 관측 지점 정정: 응답 무변 · 바뀌는 것 = `is_valid_preview_id` 반환(True→False)과 `save()` 경고 로그뿐. V-2는 그 함수 반환으로 단언 | §2 A ② |
 | P11 | 수치 정정 | `_do_*` 바꿔 끼우기 15(+`_ensure_worker` 1) · FB-49 대상 `import_run_service.py:883·1238` · URL 다운로드 가드는 기존 테스트 0 → PR-A가 신규 고정 | §1 |
 
 ### 7.4 PR-B 잎 5 추출 (2026-12-09 · 브랜치 `stage-71b-leaves`)
@@ -603,7 +603,7 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 | `llm_runner.py`의 `services.jobs` import | **0** |
 | kind ↔ kind import | **0**(`jobs/__init__.py`만 10개를 import) |
 | 실행기 호출부(`run_claude_cli(`·`run_api(`·`run_codex(`, 정의 제외) | **`llm_runner.py`만**(`:327·341·356`) · `_dispatch_engine_call` 정의 1곳(`llm_runner.py:414`) |
-| 지연 import(§2 J 판정 대상) | **4**(직전 4 유지): `applied_exam_service.py:232` · `improve_service.py:869·971` · `jobs/split_analyze.py:20` (기준선 14 → 4) — `import_run_service.py:1028`·`import_service.py:1210`은 convert 계열 무관 쌍(§2 J 제외 · 기준선 14에도 없음) |
+| 지연 import(§2 J 판정 대상) | **4**(직전 4 유지): `applied_exam_service.py:232` · `improve_service.py:869·971`(PR-G 시점 줄 — **PR-H 뒤 현행 `:864·966`** · 검토 정정 §7.14 ③) · `jobs/split_analyze.py:20` (기준선 14 → 4) — `import_run_service.py:1028`·`import_service.py:1210`은 convert 계열 무관 쌍(§2 J 제외 · 기준선 14에도 없음) |
 
 - **분할 산출 모듈 줄 수 표**(§2 B · 1,000 이하 — **전부 충족**)
 
@@ -615,7 +615,7 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 
   kind 파일 400 초과 0.
 - **게이트**: `-Full` **1666 passed · 0 failed** · `invariant-scan` **PASS**(기준선 diff 0) · 골든 diff 0 · `frontend/**`·`prompts/**`·`alembic/**`·`models`·`schemas/**`·`main.py`·`database.py` diff 0 · `routers/**` diff = import 줄·접두 + `llm.py`의 `jobs` import.
-- **단독 import 순환 0**(새 인터프리터 31종: `services.jobs` 패키지·`_base`·kind 10 · `applied_exam_service` · `improve_service` · `split_service` · `answer_key_service` · `import_service` · `import_run_service` · `job_recovery` · `backup_service` · `llm_runner` · `job_runner` · `upload_service` · `trash_service` · 라우터 6 · `main`): 핸들러 등록 10이 필요한 진입(`jobs.*` · `split_service` · `answer_key_service` · `job_recovery` · `backup_service` · 라우터 6 · `main`)은 전부 **10**, 구독 순서 `['improve_service', 'import_run_service']`. 서비스 단독 import(`applied_exam_service` · `improve_service` · `import_service` · `import_run_service` · `llm_runner` · `job_runner` · `trash_service`)는 종전대로 핸들러 0(`upload_service`는 `format_detect`→`import_service` 경로로 구독 2).
+- **단독 import 순환 0**(새 인터프리터 31종: `services.jobs` 패키지·`_base`·kind 10 · `applied_exam_service` · `improve_service` · `split_service` · `answer_key_service` · `import_service` · `import_run_service` · `job_recovery` · `backup_service` · `llm_runner` · `job_runner` · `upload_service` · `trash_service` · 라우터 6 · `main`): 핸들러 등록 10이 필요한 진입(`jobs.*` · `split_service` · `answer_key_service` · `job_recovery` · `backup_service` · 라우터 6 · `main`)은 전부 **10**, 구독 순서 `['improve_service', 'import_run_service']`. 서비스 단독 import(`applied_exam_service` · `improve_service` · `import_service` · `import_run_service` · `llm_runner` · `job_runner` · `trash_service`)는 핸들러 0(`upload_service`는 `format_detect`→`import_service` 경로로 구독 2). **검토 정정(§7.14 ③ⓐ)**: 이 중 `applied_exam_service`·`improve_service`·`import_service`·`import_run_service`·`llm_runner`·`job_runner`는 종전에도 0이었으나, **`trash_service`·`upload_service`(·`routers.trash`) 단독 import는 옛 코드에서 `convert_service` import 부수효과로 10을 등록했고 지금은 0**이다 — "종전대로"가 아니다. 운영 진입점 `main`은 옛·새 모두 10이라 운영 영향 0.
 - **판정 필요**: `job_runner.py` 1,096줄은 이 stage가 만든 분할 산출이 아니라 stage-69 산출물 — "분할 산출 모듈 1,000줄 이하" DoD 해석을 메인이 확인(§2 B가 `llm_runner` 포함 분할 산출 모듈만 대상으로 적었음). `test_job_runner.py`의 `_source_bytes` 부재 단언 3줄은 위 사유로 남김(DoD 6 "0(테스트 포함)"과의 관계 판정).
 
 **PR-G 판정 (메인 세션 · 2026-12-09)**
@@ -626,7 +626,7 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 
 - **커밋(의도된 변경 ①②와 무변 정비를 나눔)**: `b3025ba` FB-56 ⓐ(의도된 변경 ①) · `384cb40` FB-40 ⓒ(의도된 변경 ②) · `bf831d9` 무변 정비(FB-55 ⓔ · FB-49 주석 · `_safe_name` 통합) · V-2 새 동작 테스트 커밋(`backend/tests/test_convert_split.py` 신설) · 이 소절(문서)이 마지막 커밋. **기존 테스트 파일 수정 0**(`git diff --stat` — 신설 파일 1개뿐).
 - **의도된 변경 ① FB-56 ⓐ 전후**: `jobs/fetch.py` `_do_fetch` 파일 모드 — 전: `_write_tmp_file` → `_detect_import_format`(예외 가능) → `_tmp_path` 기록(판별 실패 시 파일이 `_tmp_path`·`_extra_tmp_paths` 어디에도 없어 `convert_tmp/`에 잔류 → 다음 기동 청소) · 후: `_write_tmp_file` 직후 · 판별 이전에 `job["_extra_tmp_paths"]`에 경로 추가(`JOBS_LOCK` 아래 · `_ensure_cli_recoded_tmp`와 같은 꼴) · `_tmp_path` 기록 시점(판별 성공 뒤)은 그대로 → **실패 수집 입력(`tmp_path`)은 종전과 같이 없음**. 성공 경로는 같은 경로가 두 목록에 실리지만 삭제가 무해(`unlink(missing_ok=True)` · `_PENDING_TMP` 중복 0 — B-0 ⑨) → `_extra_tmp_paths`에서 빼는 1줄 **불필요**. 같은 꼴의 다른 경로는 B-0 ⑨ 결과대로 없음.
-- **의도된 변경 ② FB-40 ⓒ 전후**: `preview_store.is_valid_preview_id` — 전: `_PREVIEW_ID_RE.match`(끝 개행 id `"pv\n"` = True · `find` = None · `save`는 Windows에서 파일명 OSError → 경고 로그 + None · HTTP 404 `NOT_FOUND`) · 후: `fullmatch`(False · `save`는 경고 없이 None · **HTTP 응답은 종전과 같은 404 `NOT_FOUND`**). 함수명은 `is_valid_preview_id`(§7.3 P10의 `is_validate_…`는 오기). `_HASH12_RE.match` 2곳은 범위 밖 — 같은 위험 없음(해시 조각 판별).
+- **의도된 변경 ② FB-40 ⓒ 전후**: `preview_store.is_valid_preview_id` — 전: `_PREVIEW_ID_RE.match`(끝 개행 id `"pv\n"` = True · `find` = None · `save`는 Windows에서 파일명 OSError → 경고 로그 + None · HTTP 404 `NOT_FOUND`) · 후: `fullmatch`(False · `save`는 경고 없이 None · **HTTP 응답은 종전과 같은 404 `NOT_FOUND`**). 함수명은 `is_valid_preview_id`(§7.3 P10의 `is_validate_…`는 오기 — PR-J에서 정정). `_HASH12_RE.match` 2곳은 범위 밖 — 같은 위험 없음(해시 조각 판별).
 - **무변 정비**
   - FB-55 ⓔ: `jobs/_prompting.py` `SOURCE_BLOCK_HEADER = "\n\n## 원본 출처\n"` 1개 · `jobs/regenerate.py`·`jobs/explain.py`가 `prompting.SOURCE_BLOCK_HEADER + source_note` — 운영 코드의 리터럴 **1곳**(Grep) · 골든 diff 0.
   - FB-49(주석만 · 개명 없음) **4곳**: `fetchers/base.py` `ExamEntry.exam_ref` · `fetch_service.py` 회차 dict의 `"exam_ref"` · `import_run_service.py` `fetch_summary(exam_ref)`(§7.1 ⑩ — 등재 시점 `:818` → 현행 `:1238`) · `jobs/fetch.py`의 `job["_exam_ref"]` 사용처(`adapter.fetch_exam(...)` 호출 위) — "사이트 게시물 키(어댑터가 쓰는 회차 식별자) — `documents.exam_ref`(시험 식별)와 무관".
@@ -660,3 +660,66 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 | **V-6** 실 엔진 1회 | **PASS** | `llm_runner._run_llm_with_fallback(…, fallback=False)`(디스패치 → `_run_claude_cli_streaming` 어댑터 → 실제 `claude.exe` — `C:\Users\TwT\.local\bin\claude.exe`) 최소 프롬프트 "OK 한 단어만 답하라" **1회**(재시도·폴백 0) → 응답 `'OK'` · 소요 **1.98s** · 예외 없음(= 종료 코드 정상 — 실행기가 비정상 종료를 `ClaudeCliError`로 올린다) · 사용량 `input 2 / output 4 tokens`(`cost_usd` 보고됨) · 잡 레코드 `_last_activity_at` 갱신(훅 경로 실증) · 엔진 `claude-cli` · `fallback_used=False` |
 
 - **FAIL·생략 0.** 판정 필요 없음.
+
+### 7.13 완료 요약 (2026-12-09 · PR-J 문서)
+
+- 구현 PR 9개 전부 main 머지 · 각 PR CI `backend`·`frontend` 2잡 통과(V-7). V-5·V-6은 §3에 "메인 세션" 항목으로 적혀 있으나 **실행은 backend-dev 위임**(프로세스 내 · 서버·리스너 0) — 결과 정본 = §7.12.
+- §2 본문은 고치지 않았다 — §2와 어긋나는 확정은 §7.3(P1~P11)·§7.9(P12·P13)가 우선한다. 이 PR에서 고친 본문은 §7.3 P10의 함수명 오기 1곳(`is_valid_preview_id`)뿐.
+
+**PR 표**
+
+| PR | 번호 | 내용 | `-Full` 통과 수 | 기록 |
+|---|---|---|---|---|
+| A | #171 | 특성 고정(운영 코드 0줄) — 신설 2파일 157건 | 1509 → **1666** | §7.2 |
+| B | #172 | 잎 5 추출(`fetch_source`·`format_detect`·`llm_output`·`category_path`·`storage_paths`) | 1666 | §7.4 |
+| C | #173 | 디스패치·폴백·엔진 실패 처리 → `llm_runner`(실행기 어댑터 3종은 이동 — P1) | 1666 | §7.5 |
+| D | #174 | `services/jobs/` 뼈대 + `job_label` 2함수 → `job_runner` + 불변 검사 기준선 자리 이동 | 1666 | §7.6 |
+| E | #175 | kind 이동 1 — `convert`·`fetch`·`regenerate`·`explain`·`explain_extra` | 1666 | §7.7 |
+| F | #176 | kind 이동 2 — `answer_key`·`applied_exam`·`improve_proposal`·`improve_regression`·`split_analyze` + 역방향 지연 import 정리 | 1666 | §7.8 |
+| G | #177 | V-R4 이음매 제거 · **`convert_service.py` 삭제** | 1666 | §7.9 |
+| H | #178 | 동승 정비 — FB-56ⓐ · FB-40ⓒ · FB-55ⓔ · FB-49 주석 · `_safe_name` 통합 + 새 동작 테스트 30건 | 1666 → **1696** | §7.10 |
+| I | #179 | `routers/notes.py` → `services/note_service.py` | 1696 | §7.11 |
+| J | #PRJ | 문서 — 이 지시서 · `v3.plan.md` · 설계 포인터 정정 15곳(Design v1.90 → v1.91) · 마스터 계획 §15 R52 포인터 1곳(Draft v0.74 → v0.75) · CHANGELOG · stage-index · backlog · 별지 §13(완료 추기 4 + FB-58 등재) · 검토 결과 §7.14 | 코드 0 | 이 소절 |
+
+**DoD 충족 근거**(§5 — 수치 정본은 가리킨 소절)
+
+| DoD | 판정 | 근거 |
+|---|---|---|
+| 1 외부 계약 무변 | 충족 | 기준선 1509 + 특성 N1 157 전건 통과(§7.1 ① · §7.2) · 기존 테스트 diff = T1~T5뿐(PR별 T 분류 표 §7.4~§7.9 · PR-H 기존 파일 수정 0 · PR-I T1 1줄) · `/openapi.json` 전후 diff 0 — 경로 123(§7.12 V-5 ⓘ) |
+| 2 G2 ① 분할 | 충족 | `convert_service.py` 부재 · `backend/**/*.py` `convert_service` 0건 · 분할 산출 모듈 1,000줄 초과 0 · kind 400줄 초과 0(§7.9 Grep 표·줄 수 표 · §7.11 `note_service` 257 · `job_runner.py`는 판정 대상 밖 — P12 · §7.9 줄 수 표는 PR-G 시점 값 — **PR-H 뒤 현행** `jobs/fetch.py` 232 → 235 · `jobs/_prompting.py` 214 → 217 · 그 밖 무변) |
+| 3 G2 ② 호출 경로 1곳 | 충족 | 실행기 본체 호출이 `llm_runner.py`에만 · `_dispatch_engine_call` 정의 1곳(§7.9 Grep 표 · 어댑터 3종의 정식 경계 승격 = §7.3 P1) |
+| 4 G2 ③ 지연 import ≤ 5 | 충족 | 14 → **4** — 잔여 `파일:라인`과 쌍별 사유(§7.8 · §7.9 Grep 표) · PR-H 뒤 현행 줄 = `applied_exam_service.py:232` · `improve_service.py:864·966` · `jobs/split_analyze.py:20` |
+| 5 의존 방향 | 충족 | `job_runner` = 표준 라이브러리 + `exceptions` · `llm_runner` → `services.jobs` 0 · kind ↔ kind 0 · 잎의 허용 예외 2건(`format_detect` → `import_service` P4 · `llm_output` → `llm_runner` P6)(§7.9 Grep 표) |
+| 6 이음매 0 | 충족 | `V-R4` 0 · `_ConvertServiceModule` 0 · `register_handler(` 10 = `jobs/__init__.py` 1파일 · `_source_bytes`는 "키가 없다"를 단언하는 테스트 3줄만 잔존(대입·사용 0 — P13)(§7.9) · 정식 경계로 남긴 것 = `configure(cleanup·classify_failure)` · `configure(store)` · `wake=` 인자(P3) · 실행기 어댑터 3종(P1) |
+| 7 동승 | 충족 | FB-56ⓐ · FB-40ⓒ V-2 통과(변이 확인 포함) · FB-55ⓔ 리터럴 운영 코드 1곳 + 골든 diff 0 · FB-49 주석 4곳(§7.10) |
+| 8 단계 ⑤⑥ | 충족 | `routers/notes.py` DB 질의·검증 로직 0(276 → 64줄) · `routers/trash.py`의 `routers.notes` import 0(§7.11) · `_safe_name` 정의 3 → 1 · 통합하지 않은 `_estimate_usage` 3(P8)·`_validate_blocks_shape` 2(P9)의 차이(§7.10 · §7.11) |
+| 9 게이트 | 충족 | `-Full` **1696 passed** · 실패 0 · `invariant-scan` PASS(기준선 diff = PR-D 자리 이동뿐 — §7.6) · PR-A~I CI 2잡 통과 · PR-J = #PRJ CI 2잡 · 골든 diff 0 · `frontend/**`·`prompts/**`·매뉴얼 diff 0 |
+
+- **의도된 동작 변경 3건**(§2 A · P10 정정 반영): ① fetch 파일 모드에서 형식 판별이 실패해도 임시 파일이 잡 종료 때 지워진다(종전 = 다음 기동 청소까지 1개 잔류) ② preview id 검증이 문자열 전체 일치 — 끝 개행 id는 `is_valid_preview_id` False(HTTP 응답은 종전과 같은 404) ③ 서버 로그의 로거 이름이 옮겨 간 모듈 이름으로.
+- **사용자 확인 항목**: 없음(§5).
+- **잔여(이 stage가 닫지 않은 것 — 등록부 정본)**: FB-40 ⓕ · FB-49 개명(V3-13 재론) · FB-57 ⓐ~ⓓ · FB-34.
+- **범위 밖 발견**: **FB-58**(별지 §13 · `backlog.md` §2 — 낡은 위치 포인터·주석 정비 + fetch 임시 파일 중복 목록 · 미편성).
+- **검토 결과**: **통과 — 치명 0 · 중요 0 · 경미 4**(stage-reviewer · Opus · 2026-12-09 · 재검토 0회) — §7.14.
+- **발행**: (release PR에서 추기)
+
+### 7.14 검토 (stage-reviewer · Opus · 2026-12-09 · 기준 커밋 `7599c1f` ↔ `564d730`)
+
+- **판정: 통과 — 치명 0 · 중요 0 · 경미 4**(재검토 0회). DoD 1~8 = 실행으로 충족 확인 · DoD 9 = 코드 부분 충족(PR-J CI = #PRJ). 의도된 변경 3건 밖의 동작 차이는 운영 경로에서 발견 0.
+- **검토자가 독립 재현한 것**
+  - `-Full` **1696 passed**(옛 코드 수집 1509 + 157 + 30 — 감소 0) · `invariant-scan` PASS · PR #171~#179 CI 2잡 SUCCESS.
+  - `/openapi.json` 옛·새 `cmp` 동일(경로 123 · 스키마 248).
+  - 옛 `convert_service.py` 최상위 이름 **183개 AST 전수 대조**: 본문 동일 92 · 접두·정본 이름만 다른 것 52 · 차이 7 · 사라진 34(92 + 52 + 7 + 34 = 185 — 합계가 183과 2 어긋난다 · 검토 보고 수치 그대로 옮김). 차이 7 = 전부 승인된 변경 — `has_active_jobs`의 `jobs` 인자 제거 · `_do_fetch`·`start_fetch_job`(registry 최상위 승격 · FB-49 주석 · FB-56ⓐ) · 빌더 2(FB-55ⓔ 상수) · split_analyze 2(`_split_service()` 접근 지점). 사라진 34 = V-R4 재수출·어댑터 + P7 2종.
+  - 기존 테스트 `-U0` diff **663 hunk** 전부 T1~T5 범위(단언식·기대값 변경 0) · PR-A 특성 2파일을 옛 코드에 붙여 157 passed.
+  - FB-56ⓐ 변이 검증(2줄 되돌리면 3건 실패).
+  - 진입 모듈별 등록 10·구독 순서 옛·새 동일(`main` · `job_recovery` · `backup_service` · `split_service` · `answer_key_service` · 라우터).
+- **검토자가 재현하지 않은 것**: V-5 ⓙⓚ · V-6(§7.12 구현자 기록에 의존).
+- **경미 4건과 처분**
+
+| # | 내용 | 처분 |
+|---|---|---|
+| ① | 낡은 주석 2곳 — `job_runner.py:33`(`cs._QUEUE` 재수출 호환) · `jobs/_base.py:64` 절 머리("핸들러 등록 … PR-B 임시") | FB-58 ⓒ 등재 |
+| ② | fetch 성공 경로에서 같은 경로가 `_tmp_path`·`_extra_tmp_paths` 두 목록에 실려, 삭제가 OSError로 실패하는 드문 경우 경고 로그가 2번 남을 수 있다(코드 추론 · 미재현 · 삭제 자체는 무해 — `_PENDING_TMP` 중복 0) | FB-58 ⓓ 등재 |
+| ③ | 이 문서의 정확도 3곳 — ⓐ §7.9 "서비스 단독 import는 종전대로 핸들러 0": `trash_service`·`upload_service`(·`routers.trash`) 단독 import는 옛 코드에서 10을 등록했고 지금은 0(운영 진입점 `main`은 옛·새 모두 10 — 운영 영향 0) ⓑ 지연 import 줄 번호 `improve_service.py:869·971` → 현행 `:864·966`(PR-H 뒤 변동) ⓒ 줄 수 `jobs/fetch.py` 232 → 235 · `_prompting.py` 214 → 217(PR-H 뒤) | **PR-J에서 정정** — ⓐ §7.9 해당 문장 · ⓑ §7.9 Grep 표 주기 + §7.13 DoD 4 + `v3.plan.md` §2 G2 추기 · ⓒ §7.13 DoD 2("PR-H 뒤 현행" 표기 — PR별 기록의 그 시점 수치는 그대로) |
+| ④ | 코드 밖 낡은 위치 포인터 — `.gitignore:9`(`convert_service.CONVERT_TMP_DIR`) · `frontend/src/components/CategoryPathField.tsx:11`(`convert_service.normalize_category_path`) · `backend/schemas/note.py` 머리 주석("routers/notes.py에서 수행") | FB-58 ⓑ 등재 |
+
+- 문서 에이전트 발견(같은 FB-58에 등재): ⓐ `capture.plan.md`·`stage-54-capture-slice-1.plan.md`의 `convert_service` 포인터 각 3건(stage-54 착수 전 정정 필요) · ⓔ `upload_service.py:17` `SOURCES_IMAGES_DIR` 이름 복사.
