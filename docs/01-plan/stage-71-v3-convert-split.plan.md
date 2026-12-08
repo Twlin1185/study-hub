@@ -679,7 +679,7 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 | G | #177 | V-R4 이음매 제거 · **`convert_service.py` 삭제** | 1666 | §7.9 |
 | H | #178 | 동승 정비 — FB-56ⓐ · FB-40ⓒ · FB-55ⓔ · FB-49 주석 · `_safe_name` 통합 + 새 동작 테스트 30건 | 1666 → **1696** | §7.10 |
 | I | #179 | `routers/notes.py` → `services/note_service.py` | 1696 | §7.11 |
-| J | #PRJ | 문서 — 이 지시서 · `v3.plan.md` · 설계 포인터 정정 15곳(Design v1.90 → v1.91) · 마스터 계획 §15 R52 포인터 1곳(Draft v0.74 → v0.75) · CHANGELOG · stage-index · backlog · 별지 §13(완료 추기 4 + FB-58 등재) · 검토 결과 §7.14 | 코드 0 | 이 소절 |
+| J | #180 | 문서 — 이 지시서 · `v3.plan.md` · 설계 포인터 정정 15곳(Design v1.90 → v1.91) · 마스터 계획 §15 R52 포인터 1곳(Draft v0.74 → v0.75) · CHANGELOG · stage-index · backlog · 별지 §13(완료 추기 4 + FB-58 등재) · 검토 결과 §7.14 | 코드 0 | 이 소절 |
 
 **DoD 충족 근거**(§5 — 수치 정본은 가리킨 소절)
 
@@ -693,7 +693,7 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 | 6 이음매 0 | 충족 | `V-R4` 0 · `_ConvertServiceModule` 0 · `register_handler(` 10 = `jobs/__init__.py` 1파일 · `_source_bytes`는 "키가 없다"를 단언하는 테스트 3줄만 잔존(대입·사용 0 — P13)(§7.9) · 정식 경계로 남긴 것 = `configure(cleanup·classify_failure)` · `configure(store)` · `wake=` 인자(P3) · 실행기 어댑터 3종(P1) |
 | 7 동승 | 충족 | FB-56ⓐ · FB-40ⓒ V-2 통과(변이 확인 포함) · FB-55ⓔ 리터럴 운영 코드 1곳 + 골든 diff 0 · FB-49 주석 4곳(§7.10) |
 | 8 단계 ⑤⑥ | 충족 | `routers/notes.py` DB 질의·검증 로직 0(276 → 64줄) · `routers/trash.py`의 `routers.notes` import 0(§7.11) · `_safe_name` 정의 3 → 1 · 통합하지 않은 `_estimate_usage` 3(P8)·`_validate_blocks_shape` 2(P9)의 차이(§7.10 · §7.11) |
-| 9 게이트 | 충족 | `-Full` **1696 passed** · 실패 0 · `invariant-scan` PASS(기준선 diff = PR-D 자리 이동뿐 — §7.6) · PR-A~I CI 2잡 통과 · PR-J = #PRJ CI 2잡 · 골든 diff 0 · `frontend/**`·`prompts/**`·매뉴얼 diff 0 |
+| 9 게이트 | 충족 | `-Full` **1696 passed** · 실패 0 · `invariant-scan` PASS(기준선 diff = PR-D 자리 이동뿐 — §7.6) · PR-A~I CI 2잡 통과 · PR-J = #180 CI 2잡 · 골든 diff 0 · `frontend/**`·`prompts/**`·매뉴얼 diff 0 |
 
 - **의도된 동작 변경 3건**(§2 A · P10 정정 반영): ① fetch 파일 모드에서 형식 판별이 실패해도 임시 파일이 잡 종료 때 지워진다(종전 = 다음 기동 청소까지 1개 잔류) ② preview id 검증이 문자열 전체 일치 — 끝 개행 id는 `is_valid_preview_id` False(HTTP 응답은 종전과 같은 404) ③ 서버 로그의 로거 이름이 옮겨 간 모듈 이름으로.
 - **사용자 확인 항목**: 없음(§5).
@@ -704,7 +704,7 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 
 ### 7.14 검토 (stage-reviewer · Opus · 2026-12-09 · 기준 커밋 `7599c1f` ↔ `564d730`)
 
-- **판정: 통과 — 치명 0 · 중요 0 · 경미 4**(재검토 0회). DoD 1~8 = 실행으로 충족 확인 · DoD 9 = 코드 부분 충족(PR-J CI = #PRJ). 의도된 변경 3건 밖의 동작 차이는 운영 경로에서 발견 0.
+- **판정: 통과 — 치명 0 · 중요 0 · 경미 4**(재검토 0회). DoD 1~8 = 실행으로 충족 확인 · DoD 9 = 코드 부분 충족(PR-J CI = #180). 의도된 변경 3건 밖의 동작 차이는 운영 경로에서 발견 0.
 - **검토자가 독립 재현한 것**
   - `-Full` **1696 passed**(옛 코드 수집 1509 + 157 + 30 — 감소 0) · `invariant-scan` PASS · PR #171~#179 CI 2잡 SUCCESS.
   - `/openapi.json` 옛·새 `cmp` 동일(경로 123 · 스키마 248).
