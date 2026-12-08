@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 import database
 import main
 from services import convert_service as cs
+from services.jobs import _base as jobs_base
 from services import import_run_service, job_recovery, job_runner, job_store
 from services.job_store import DISPLAY_KEYS, RESULT_MAX_BYTES, RUNTIME_KEYS, JobStore
 
@@ -32,7 +33,7 @@ def _wait_until(pred, timeout: float = 8.0, interval: float = 0.01) -> bool:
 
 
 def _record(kind: str, **overrides) -> dict:
-    job = cs._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model="m1")
+    job = jobs_base._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model="m1")
     job["_label"] = f"label-{kind}"
     job.update(overrides)
     return job

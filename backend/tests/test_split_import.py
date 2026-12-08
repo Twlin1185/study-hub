@@ -20,6 +20,7 @@ from sqlalchemy.orm import sessionmaker
 from database import Base
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import convert_service as cs
+from services.jobs import _base as jobs_base
 from services import llm_output
 from services import import_service, improve_service, preview_store, split_service
 
@@ -439,7 +440,7 @@ def test_start_split_same_content_reuses_existing_split_id():
 # ⑧ split_analyze — 잡 목록·취소·model 422(10번째 지점)
 # ---------------------------------------------------------------------------
 def test_split_analyze_job_appears_in_job_list_with_split_id_ref():
-    job = cs._new_job_base(
+    job = jobs_base._new_job_base(
         "split_analyze", resolved_engine="claude-cli", requested_engine="claude-cli", model=None
     )
     job.update({"_split_id": "spl_abc", "_label": "『x.txt』 분할 정밀 분석"})
@@ -457,7 +458,7 @@ def test_split_analyze_job_appears_in_job_list_with_split_id_ref():
 
 
 def test_split_analyze_job_cancel_transitions_to_cancelled():
-    job = cs._new_job_base(
+    job = jobs_base._new_job_base(
         "split_analyze", resolved_engine="claude-cli", requested_engine="claude-cli", model=None
     )
     job.update({"_split_id": "spl_abc", "_label": "테스트"})

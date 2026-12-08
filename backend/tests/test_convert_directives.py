@@ -8,6 +8,7 @@ import pytest
 
 from exceptions import ValidationAppError
 from services import convert_service
+from services.jobs import _prompting as prompting
 from services import category_path, llm_output
 
 
@@ -50,7 +51,7 @@ def test_category_path_rejects_long_segment():
 
 # --- ② 지시 문자열에 경로가 정확히 1건 ------------------------------------------
 def test_directives_pin_exactly_one_path():
-    text = convert_service._manual_category_directives("품질경영기사/필기/2022년 2회")
+    text = prompting._manual_category_directives("품질경영기사/필기/2022년 2회")
     assert text is not None
     assert text.count("suggest_categories") == 1
     assert '["품질경영기사/필기/2022년 2회"]' in text
@@ -60,8 +61,8 @@ def test_directives_pin_exactly_one_path():
 
 
 def test_directives_none_when_path_unset():
-    assert convert_service._manual_category_directives(None) is None
-    assert convert_service._manual_category_directives("") is None
+    assert prompting._manual_category_directives(None) is None
+    assert prompting._manual_category_directives("") is None
 
 
 def test_fetch_directives_share_the_same_generator():
@@ -74,14 +75,14 @@ def test_fetch_directives_share_the_same_generator():
         exam_label = "2022년 2회"
         note = None
 
-    text = convert_service._fetch_directives(_Fetched(), cli=True)
+    text = prompting._fetch_directives(_Fetched(), cli=True)
     assert text.count("suggest_categories") == 1
     assert '["품질경영기사/필기/2022년 2회"]' in text
 
 
 def test_directive_path_is_json_escaped():
     """따옴표가 섞인 경로도 프롬프트의 JSON 표기를 깨뜨리지 않는다."""
-    text = convert_service._manual_category_directives('기사"X/필기')
+    text = prompting._manual_category_directives('기사"X/필기')
     assert '["기사\\"X/필기"]' in text
 
 

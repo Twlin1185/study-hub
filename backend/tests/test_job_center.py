@@ -22,6 +22,7 @@ from sqlalchemy.orm import sessionmaker
 from database import Base
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import convert_service as cs
+from services.jobs import _base as jobs_base
 from services import llm_engine_service as engine_svc
 from services import llm_runner
 from services import improve_service
@@ -74,7 +75,7 @@ def restore_queue_paused():
 
 
 def _fake_job(kind: str, **overrides) -> dict:
-    job = cs._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
+    job = jobs_base._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
     job.update(overrides)
     return job
 
@@ -426,7 +427,7 @@ def test_assert_engine_selectable_model_none_leaves_existing_behavior_unchanged(
 
 def test_resolve_engine_and_model_override_applied(db, monkeypatch):
     monkeypatch.setattr(engine_svc, "is_engine_available", lambda eid: True)
-    resolved, model, pre_fallback = cs._resolve_engine_and_model(db, "claude-cli", "opus")
+    resolved, model, pre_fallback = jobs_base._resolve_engine_and_model(db, "claude-cli", "opus")
     assert resolved == "claude-cli"
     assert model == "opus"
     assert pre_fallback is False
@@ -435,7 +436,7 @@ def test_resolve_engine_and_model_override_applied(db, monkeypatch):
 def test_resolve_engine_and_model_unspecified_falls_back_to_settings_value(db, monkeypatch):
     monkeypatch.setattr(engine_svc, "is_engine_available", lambda eid: True)
     settings_service.update_settings(db, {"llm.models": {"claude-cli": "sonnet"}})
-    resolved, model, pre_fallback = cs._resolve_engine_and_model(db, "claude-cli", None)
+    resolved, model, pre_fallback = jobs_base._resolve_engine_and_model(db, "claude-cli", None)
     assert resolved == "claude-cli"
     assert model == "sonnet"
     assert pre_fallback is False
@@ -446,7 +447,7 @@ def test_resolve_engine_and_model_pre_fallback_discards_requested_model(db, monk
     재산출한다(설계 §4.24 결정 ④ⓓ)."""
     monkeypatch.setattr(engine_svc, "is_engine_available", lambda eid: True)
     monkeypatch.setattr(engine_svc, "apply_remembered_limit", lambda _db, engine: "claude-api")
-    resolved, model, pre_fallback = cs._resolve_engine_and_model(db, "claude-cli", "opus")
+    resolved, model, pre_fallback = jobs_base._resolve_engine_and_model(db, "claude-cli", "opus")
     assert resolved == "claude-api"
     assert pre_fallback is True
     assert model == engine_svc.DEFAULT_API_MODEL  # 'opus'(claude-cli 전용 값)가 아니다
@@ -456,7 +457,7 @@ def test_resolve_engine_and_model_does_not_write_settings(db, monkeypatch):
     """1회성 — settings `llm.models`는 요청 model 오버라이드로 쓰기가 발생하지 않는다."""
     monkeypatch.setattr(engine_svc, "is_engine_available", lambda eid: True)
     before = settings_service.get_setting(db, "llm.models", {})
-    cs._resolve_engine_and_model(db, "claude-cli", "opus")
+    jobs_base._resolve_engine_and_model(db, "claude-cli", "opus")
     after = settings_service.get_setting(db, "llm.models", {})
     assert before == after == {}
 

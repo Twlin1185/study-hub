@@ -516,9 +516,7 @@ def plant_run_label(db: Session, run_id: Optional[int], job_ids: Sequence[str]) 
         run = db.get(models.ImportRun, run_id)
         if run is None:
             return
-        from services import convert_service
-
-        convert_service.set_job_run_label(job_ids, run.label)
+        job_runner.set_job_run_label(job_ids, run.label)
     except Exception:  # noqa: BLE001
         _LOGGER.warning("잡 run_label 심기 실패(원 흐름 영향 없음)", exc_info=True)
 
@@ -1208,10 +1206,8 @@ def start_with_run(
         abandon_run(db, run_id, str(message))
         raise
     if run_id is not None:
-        from services import convert_service
-
-        label = convert_service.job_label(job_id)
-        convert_service.set_job_run_label([job_id], label)  # FB-36 — run 라벨 = 잡 라벨(DB 읽기 0)
+        label = job_runner.job_label(job_id)
+        job_runner.set_job_run_label([job_id], label)  # FB-36 — run 라벨 = 잡 라벨(DB 읽기 0)
 
         def _do() -> None:
             run = db.get(models.ImportRun, run_id)

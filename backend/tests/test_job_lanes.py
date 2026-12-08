@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 import main
 from services import convert_service as cs
+from services.jobs import _base as jobs_base
 from services import job_runner
 
 KIND_HANDLERS = {
@@ -43,7 +44,7 @@ def _wait_until(pred, timeout: float = 8.0, interval: float = 0.005) -> bool:
 
 
 def _record(kind: str, **overrides) -> dict:
-    job = cs._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
+    job = jobs_base._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
     job["_label"] = f"label-{kind}"
     job.update(overrides)
     return job

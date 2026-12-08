@@ -68,6 +68,8 @@ from services import (
     tag_rule_service,
 )
 from services.format_detect import DocParseFailedError, TooLargeError
+from services.jobs import _base as jobs_base
+from services.jobs import _prompting as prompting
 from services.llm_output import InvalidLlmOutputError
 from services.llm_runner import ClaudeCliError  # 재수출 — 같은 클래스 객체(`except` 절 동일성 유지)
 from services.fetchers.base import (
@@ -79,7 +81,6 @@ from services.fetchers.base import (
 )
 
 
-DEFAULT_TIMEOUT_SECONDS = 600  # 기본 10분 (지시서)
 JOB_TTL = job_runner.JOB_TTL  # V-R4 재수출(같은 값)
 
 _LOGGER = logging.getLogger(__name__)
@@ -114,52 +115,11 @@ def _raise_if_cancelled(job: dict) -> None:
     job_runner.raise_if_cancelled(job)
 
 
-def _write_tmp_file(job_id: str, filename: str, data: bytes) -> Path:
-    storage_paths.CONVERT_TMP_DIR.mkdir(exist_ok=True)
-    tmp_path = storage_paths.CONVERT_TMP_DIR / f"{job_id}_{storage_paths._safe_name(filename)}"
-    tmp_path.write_bytes(data)
-    return tmp_path
-
-
 # ---------------------------------------------------------------------------
 # claude CLI 실행 — stream-json (S8, 잡 진행 가시화)
 # ---------------------------------------------------------------------------
 # claude CLI 인자 조립 정본 = `claude_cli_adapter.stream_args`(stage-67 G) — 같은 객체 재수출.
 _claude_cli_args = claude_cli_adapter.stream_args
-
-
-# ---------------------------------------------------------------------------
-# API 엔진 실행 — anthropic SDK 스트리밍 (F34)
-# ---------------------------------------------------------------------------
-_IMAGE_MEDIA_TYPES = {
-    "png": "image/png",
-    "jpg": "image/jpeg",
-    "jpeg": "image/jpeg",
-    "gif": "image/gif",
-    "webp": "image/webp",
-}
-
-
-def _api_content_blocks_for_file(path: Path, *, group: str, file_type: str) -> List[dict]:
-    """CLI는 Read 도구로 파일을 읽지만 API는 도구가 없으므로 파일 내용을 메시지에 직접
-    포함한다 — PDF는 base64 document 블록, 이미지는 image 블록.
-
-    `group`·`file_type`은 판별 계층(§4.18 ①②③, `_detect_import_format`)의 매직 바이트
-    판정 결과를 그대로 받는다 — **확장자 재분기 없음**(S16 검토 적발: 확장자 없는 `%PDF`·
-    PNG가 `path.suffix` 재분기로 utf-8 강제 디코드 텍스트 블록에 새던 결함의 수정. 내용
-    판별이 정본, §4.18 ②-3). 이 함수는 group이 `pdf`·`image`일 때만 호출된다(text·docx·
-    xlsx는 embedded-text 경로로 우회) — 아래 텍스트 폴백은 방어적 코드일 뿐 정상 경로에서
-    도달하지 않는다."""
-    data = path.read_bytes()
-    if group == "pdf":
-        b64 = base64.b64encode(data).decode("ascii")
-        return [{"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64}}]
-    if group == "image":
-        media_type = _IMAGE_MEDIA_TYPES.get(file_type, "image/png")
-        b64 = base64.b64encode(data).decode("ascii")
-        return [{"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}}]
-    text = data.decode("utf-8", errors="replace")  # 방어적 폴백(도달 불가 경로)
-    return [{"type": "text", "text": f"\n\n## 원본 파일 내용 ({path.name})\n\n{text}\n"}]
 
 
 # ---------------------------------------------------------------------------
@@ -222,34 +182,6 @@ def _process_job(job_id: str) -> None:
     job_runner.process_job(job_id)  # V-R4 어댑터
 
 
-def _classify_job_failure(exc: Exception, job: dict, job_id: str) -> dict:
-    """`job_runner.configure(classify_failure=…)`로 주입되는 실패 분류 — 이동 전 `_process_job` 실패 가지의
-    예외 종류별 분기(순서·메시지·로그 문구·로거 이름 무변). `_JOBS_LOCK` 아래에서 호출된다.
-    반환 = `{"error", "error_info", "raw_output"}`. (`job_id`는 미분류 예외 로그 문구용 — 지시서 시그니처
-    `fn(exc, job)`에 로그 문구 무변을 위해 1개 추가.)"""
-    if isinstance(exc, (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError)):
-        # 엔진 원문(CLI stderr·anthropic 예외 문자열)은 error_info로만 노출한다.
-        error = None
-    elif isinstance(exc, (AdapterServiceError, ParseFailedError, TooLargeError, DocParseFailedError)):
-        # S14: 원인이 분명한 수집 실패(포맷 비지원·쿼터·키·구조 변경).
-        # S16: 판별·추출 계층 구조화 실패(too_large·docx/xlsx 파서 예외) —
-        # error_info가 사람 말로 안내하므로 traceback을 남기지 않는다.
-        error = None
-    elif isinstance(exc, AppError):
-        # SSRF 차단·JSON 파싱 실패 등 이미 안전한 한국어 메시지는 그대로 보존.
-        error = exc.message
-    else:
-        # 미분류 예외 — UI에는 일반 메시지만 가지만, 원인 추적을 위해
-        # 서버 콘솔에는 traceback을 남긴다(미로깅 시 원인 파악 불가).
-        error = None
-        _LOGGER.exception("잡 %s(%s) 처리 중 미분류 예외", job_id, job.get("kind"))
-    error_info = job.get("_error_info")
-    if error_info is None:
-        error_info = llm_output._fallback_error_info(exc, job_kind=job.get("kind") or "convert")
-    raw_output = getattr(exc, "raw_output", None) if isinstance(exc, InvalidLlmOutputError) else None
-    return {"error": error, "error_info": error_info, "raw_output": raw_output}
-
-
 # ---------------------------------------------------------------------------
 # S22(F48 — 설계 §4.24) — 전역 잡 목록·취소·대기열 일시정지 (본체 = `job_runner`, 아래는 V-R4 어댑터)
 # ---------------------------------------------------------------------------
@@ -293,232 +225,8 @@ def list_jobs_overview() -> dict:
     return job_runner.list_overview()
 
 
-# ---------------------------------------------------------------------------
-# job_runner 배선 — 실패 분류 주입 · 핸들러 등록(늦은 결합) · 훅 콜백(PR-B 임시)
-# ---------------------------------------------------------------------------
-def _cleanup_job_tmp(paths: List[str]) -> List[str]:
-    """`job_runner.configure(cleanup=…)`로 주입되는 임시 파일 삭제 — **이 모듈의 유일한 삭제 지점**.
-    `CONVERT_TMP_DIR` 직속 파일만 지운다(그 밖 경로는 건드리지 않는다 — 불변 규칙 4). `CONVERT_TMP_DIR`은 호출
-    시점에 읽는다(테스트 격리). 삭제 실패(`OSError` — Windows에서 종료 직후 잠긴 파일 등)는 경고 로그를 남기고
-    실패한 경로를 돌려준다(`job_runner`가 재시도 목록에 넣어 `purge_expired` 때 다시 시도한다)."""
-    failed: List[str] = []
-    base = storage_paths.CONVERT_TMP_DIR.resolve()
-    for p in paths:
-        try:
-            target = Path(p)
-            if target.resolve().parent != base:
-                continue
-            target.unlink(missing_ok=True)
-        except OSError:
-            _LOGGER.warning("임시 파일 삭제 실패(다음 정리 때 재시도): %s", p, exc_info=True)
-            failed.append(p)
-    return failed
-
-
-def _read_job_source(job: dict) -> Optional[bytes]:
-    """잡 원본 바이트의 정본 = `_tmp_path` 파일. `_tmp_path`가 없으면(구조화 fetch 등) None."""
-    tmp_path = job.get("_tmp_path")
-    if not tmp_path:
-        return None
-    return Path(tmp_path).read_bytes()
-
-
-def _loads_json(text: Optional[str]) -> Any:
-    if not text:
-        return None
-    try:
-        return json.loads(text)
-    except (TypeError, ValueError):
-        return None
-
-
-def rebuild_job_record(row: Dict[str, Any]) -> dict:
-    """stage-70(§2 B) — `jobs` 행(dict) → 잡 레코드. `_new_job_base`가 만든 기본 모양에 payload·컬럼 값을 덮어쓴다(레코드 키
-    추가·개명 0 — 추가 = `_interrupted` 1개). `queued` 행 = 재투입용 대기 레코드(내부 literal `status='running'`) ·
-    종료 행 = `done|error|cancelled`(`interrupted` 행은 내부 `status='error'` + `_interrupted=True`). 호출자(`job_recovery`)가
-    행 선별·`interrupted`의 `_error_info` 값·세션 의존 kind의 ref 비우기를 맡는다."""
-    payload = _loads_json(row.get("payload_json"))
-    payload = payload if isinstance(payload, dict) else {}
-    engine = payload.get("_engine")
-    job = _new_job_base(
-        row["kind"],
-        resolved_engine=engine,
-        requested_engine=payload.get("_engine_requested") or engine,
-        model=payload.get("_model"),
-    )
-    job.update(payload)
-    job["kind"] = row["kind"]
-    job["created_at"] = row["created_at"]
-    job["_run_id"] = row.get("run_id")
-    job["_dequeued_at"] = row.get("started_at")
-    status = row.get("status")
-    if status == "queued":
-        return job  # 대기 레코드 — 내부 literal 'running'(대기·실행 공용)
-    job["_started_at"] = row.get("started_at") or row["created_at"]
-    job["_finished_at"] = row.get("finished_at")
-    err = _loads_json(row.get("error_json"))
-    err = err if isinstance(err, dict) else {}
-    if status == "done":
-        job["status"] = "done"
-        job["result"] = _loads_json(row.get("result_json"))
-    elif status == "cancelled":
-        job["status"] = "cancelled"
-    else:  # error · interrupted
-        job["status"] = "error"
-        job["error"] = err.get("error")
-        job["_error_info"] = err.get("error_info")
-        if status == "interrupted":
-            job["_interrupted"] = True
-    return job
-
-
-def sweep_convert_tmp(keep_paths: Sequence[str]) -> int:
-    """stage-70(§2 L) — 기동 청소: `CONVERT_TMP_DIR` **직속 정규 파일** 중 `keep_paths`(재투입·진행 중 잡의 파일)가 아닌 것을
-    정리한다. 하위 디렉터리·디렉터리 밖 = 무접촉. 삭제는 `_cleanup_job_tmp`(주입 콜백 — 이 모듈의 유일한 삭제 지점)에
-    경로 목록을 넘겨서만 한다(실패분은 재시도 목록으로). 반환 = 정리를 시도한 파일 수."""
-    base = storage_paths.CONVERT_TMP_DIR
-    if not base.is_dir():
-        return 0
-    keep = set()
-    for p in keep_paths:
-        try:
-            keep.add(Path(p).resolve())
-        except OSError:
-            continue
-    orphans: List[str] = []
-    for entry in base.iterdir():
-        try:
-            if entry.is_symlink() or not entry.is_file():
-                continue
-            if entry.resolve() in keep:
-                continue
-        except OSError:
-            continue
-        orphans.append(str(entry))
-    return job_runner.release_paths(orphans)
-
-
-# 실패 분류·임시 파일 정리 주입. 잡 이벤트 구독자(반입 건 훅·실패 수집)는 각 서비스 모듈이 import 시 등록한다.
-job_runner.configure(
-    cleanup=_cleanup_job_tmp,
-    classify_failure=_classify_job_failure,
-)
-
-# 10 kind 전부 명시 등록(이동 전 `else` = explain 포함). 늦은 결합 — 테스트가 `cs._do_*`를 바꿔 끼운다.
-# stage-70(설계 §4.37) — 레인(bulk|interactive)·재투입 가능 여부(requeue)는 이 10줄이 유일한 정본이다(레인별 큐·워커 분배 = `job_runner.submit`).
-job_runner.register_handler("convert", lambda job_id, job: _do_convert(job_id, job), lane="bulk", requeue=True)
-job_runner.register_handler("fetch", lambda job_id, job: _do_fetch(job_id, job), lane="bulk", requeue=True)
-job_runner.register_handler("regenerate", lambda job_id, job: _do_regenerate(job_id, job), lane="interactive", requeue=True)
-# S18(F44 ①, 설계 §4.20) — 답지 반입 LLM 가공 잡(convert 잡 큐 재사용).
-job_runner.register_handler("answer_key", lambda job_id, job: _do_answer_key_job(job_id, job), lane="interactive", requeue=False)
-# S19(F45, 설계 §4.21) — 응용 모의고사 생성 잡: LLM 산출 + 검증 게이트 + 저장까지 이 잡 안에서 끝난다.
-job_runner.register_handler("applied_exam", lambda job_id, job: _do_applied_exam_job(job_id, job), lane="interactive", requeue=False)
-# S20(F46, 설계 §4.22 ②) — 반입 개선 제안 생성 잡(convert 잡 큐 재사용).
-job_runner.register_handler("improve_proposal", lambda job_id, job: _do_improve_proposal_job(job_id, job), lane="interactive", requeue=False)
-# S20(F46, 설계 §4.22 ④) — 반입 개선 회귀 재검증 잡(사례별 순차, 검증 전용).
-job_runner.register_handler("improve_regression", lambda job_id, job: _do_improve_regression_job(job_id, job), lane="bulk", requeue=False)
-# S23(F49, 설계 §4.25) — 분할 반입 LLM 정밀 분석 잡(공유 잡 큐 재사용).
-job_runner.register_handler("split_analyze", lambda job_id, job: _do_split_analyze_job(job_id, job), lane="bulk", requeue=True)
-# S59(FB-41, 설계 §4.35) — 추가 해설: 완료 시 잡 안에서 저장(apply 단계 없음).
-job_runner.register_handler("explain_extra", lambda job_id, job: _do_explain_extra_job(job_id, job), lane="interactive", requeue=True)
-# S18(F44 ②, 설계 §4.20) — F30 재생성 잡 인프라 복제.
-job_runner.register_handler("explain", lambda job_id, job: _do_explain_job(job_id, job), lane="interactive", requeue=True)
-
-
-# ---------------------------------------------------------------------------
-# 변환(F23·F34·F35-1) — 파일 업로드/URL → LLM 엔진 → 반입 preview로 자동 연결
-# ---------------------------------------------------------------------------
-def _assemble_source_prompt(instructions: str, attach: str) -> str:
-    """원본 첨부 프롬프트 조립 1곳 — `지시문 + 구분자 + 첨부 꼬리`(꼬리 = `prompts/attach.*.md`)."""
-    return f"{instructions}\n\n---\n\n{attach}"
-
-
-def _api_text_block(filename: str, text: str) -> List[dict]:
-    """API 엔진용 텍스트 첨부 블록(임베드 텍스트를 content block으로) — convert·답지 공용."""
-    return [{"type": "text", "text": f"\n\n## 원본 파일 내용 ({filename})\n\n{text}\n"}]
-
-
-def _source_attach_mode(engine: str, group: str) -> str:
-    """엔진 × 판별군 → 원본 첨부 방식(순수 결정표 — 파일·잡 접근 0). 반환 = `cli_path`·`codex_extract`·
-    `api_file`·`embedded`·`embedded_api`(= `prompts/attach.*.<mode>.md` 꼬리 종류).
-    B군(docx/xlsx)은 3엔진 모두 추출 텍스트 삽입, text는 CLI만 경로 전달(codex·API는 텍스트 삽입)."""
-    if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-        return "embedded" if group in ("docx", "xlsx") else "cli_path"
-    if engine == llm_engine_service.ENGINE_CODEX_CLI:
-        return "embedded" if group in ("text", "docx", "xlsx") else "codex_extract"
-    return "embedded_api" if group in ("text", "docx", "xlsx") else "api_file"
-
-
-def _build_convert_prompt_cli(convert_md: str, tmp_path: Path) -> str:
-    return _assemble_source_prompt(
-        convert_md, prompt_store.render("attach.convert.cli_path", file_path=str(tmp_path.resolve()))
-    )
-
-
-def _build_convert_prompt_api(
-    convert_md: str, tmp_path: Path, *, group: str, file_type: str
-) -> Tuple[str, List[dict]]:
-    """`group`·`file_type`은 판별 계층(§4.18 ①②③) 결과 — `_api_content_blocks_for_file`이
-    확장자 재분기 없이 그대로 쓴다(pdf/image 전용 호출, 검토 적발 수정)."""
-    blocks = _api_content_blocks_for_file(tmp_path, group=group, file_type=file_type)
-    prompt_text = _assemble_source_prompt(
-        convert_md, prompt_store.render("attach.convert.api_file", file_name=tmp_path.name)
-    )
-    return prompt_text, blocks
-
-
-def _build_convert_prompt_codex(convert_md: str, tmp_path: Path, *, group: Optional[str] = None) -> str:
-    """codex-cli 전용 — G2 실증(2026-07-28)에 따라 원본을 pypdf로 추출한 텍스트를 프롬프트에
-    직접 삽입한다(직접 PDF 읽기는 샌드박스 제약으로 재현 불안정 — 설계 §4.17 ④). 추출은
-    `codex_adapter.build_text_for_prompt`가 담당(중복 구현 금지).
-
-    `group`은 판별 계층(§4.18 ①②③) 결과 — 지정되면 확장자 재분기 없이 pdf/image 여부를
-    가른다(검토 적발 수정). 미지정이면 `build_text_for_prompt`가 확장자로 판별한다."""
-    extracted = codex_adapter.build_text_for_prompt(tmp_path, group=group)
-    return _assemble_source_prompt(
-        convert_md,
-        prompt_store.render("attach.convert.codex_extract", file_name=tmp_path.name, extracted=extracted),
-    )
-
-
 def _register_job_proc(job_id: str, proc: Optional[subprocess.Popen]) -> None:
     job_runner.register_job_proc(job_id, proc)  # V-R4 어댑터(본체 = `job_runner`)
-
-
-# ---------------------------------------------------------------------------
-# S16(F42) — A군(codex·api 전체 + CLI cp949)·B군(3엔진 공통) 프롬프트: 판별·추출된
-# 텍스트를 파일 경로가 아니라 프롬프트 본문에 직접 삽입한다(§4.18 ①③④ — Claude Code
-# Read는 docx/xlsx를 못 읽고, cp949는 Read가 utf-8 전제라 그대로 넘기면 깨진다).
-# ---------------------------------------------------------------------------
-def _build_embedded_text_prompt(convert_md: str, filename: str, text: str) -> str:
-    return _assemble_source_prompt(
-        convert_md, prompt_store.render("attach.convert.embedded", file_name=filename, text=text)
-    )
-
-
-def _build_embedded_text_prompt_api(convert_md: str, filename: str, text: str) -> Tuple[str, List[dict]]:
-    prompt_text = _assemble_source_prompt(
-        convert_md, prompt_store.render("attach.convert.embedded_api", file_name=filename)
-    )
-    blocks = _api_text_block(filename, text)
-    return prompt_text, blocks
-
-
-def _ensure_cli_recoded_tmp(job_id: str, job: dict, source_filename: str, text: str) -> Path:
-    """cp949 판별 파일을 CLI 엔진에 넘길 utf-8 재인코딩 tmp — **CLI가 실제로 선택된
-    시점에만** 지연 생성한다(S16 검토 9: codex·api는 `detected.text`를 직접 쓰므로
-    불필요한 파일을 만들지 않는다). 폴백으로 CLI를 여러 번 재시도해도 잡당 1회만 만들고
-    캐시된 경로를 재사용한다. sources/ 원본은 원 바이트 그대로 불변(재인코딩은 파생물뿐,
-    §4.18 ③)."""
-    with _JOBS_LOCK:
-        cached = job.get("_cli_recoded_path")
-    if cached:
-        return Path(cached)
-    recoded_path = _write_tmp_file(job_id, f"utf8_{source_filename}", text.encode("utf-8"))
-    with _JOBS_LOCK:
-        job["_extra_tmp_paths"] = list(job.get("_extra_tmp_paths") or []) + [str(recoded_path)]
-        job["_cli_recoded_path"] = str(recoded_path)
-    return recoded_path
 
 
 def _do_convert(job_id: str, job: dict) -> dict:
@@ -527,7 +235,7 @@ def _do_convert(job_id: str, job: dict) -> dict:
         filename, data, _content_type = fetch_source._download_source_url(
             job["_url"], on_activity=lambda: _touch_activity(job_id)
         )
-        tmp_path = _write_tmp_file(job_id, filename, data)
+        tmp_path = jobs_base._write_tmp_file(job_id, filename, data)
         with _JOBS_LOCK:
             job["_tmp_path"] = str(tmp_path)
             job["_source_filename"] = filename
@@ -541,7 +249,7 @@ def _do_convert(job_id: str, job: dict) -> dict:
     if tmp_path is None:
         raise ValidationAppError("변환할 원본 파일이 없습니다")
 
-    source_bytes = _read_job_source(job)
+    source_bytes = jobs_base._read_job_source(job)
     source_filename = job.get("_source_filename") or tmp_path.name
 
     # S16(F42): 반입 파일 판별(§4.18 ①②③) — 미지원·판별 불가·상한 초과는 여기서 예외로
@@ -556,28 +264,28 @@ def _do_convert(job_id: str, job: dict) -> dict:
 
     # S13(F40-③): 사용자가 지정한 분류 경로가 있으면 사이트 반입과 **같은 지시 생성기**로
     # "suggest_categories는 정확히 이 경로 하나로 고정" 지시를 붙인다(설계 §4.11).
-    directives = _manual_category_directives(job.get("_category_path"))
+    directives = prompting._manual_category_directives(job.get("_category_path"))
     suffix = f"\n\n{directives}" if directives else ""
 
     def _build_prompt(engine: str) -> Tuple[str, Optional[List[dict]]]:
-        mode = _source_attach_mode(engine, detected.group)
+        mode = prompting._source_attach_mode(engine, detected.group)
         if mode == "cli_path":
             # cp949 재인코딩 tmp는 CLI가 **실제로 선택됐을 때만** 만든다(codex·api는
             # detected.text를 직접 쓰므로 불필요 — S16 검토 9, 지연 생성 + 캐시).
             cli_path = tmp_path
             if detected.group == "text" and detected.encoding == "cp949":
-                cli_path = _ensure_cli_recoded_tmp(job_id, job, source_filename, detected.text)
-            return _build_convert_prompt_cli(convert_md, cli_path) + suffix, None
+                cli_path = jobs_base._ensure_cli_recoded_tmp(job_id, job, source_filename, detected.text)
+            return prompting._build_convert_prompt_cli(convert_md, cli_path) + suffix, None
         if mode == "codex_extract":
-            return _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group) + suffix, None
+            return prompting._build_convert_prompt_codex(convert_md, tmp_path, group=detected.group) + suffix, None
         if mode == "embedded":
             # B군(docx/xlsx)은 Read 도구로 못 읽으므로 3엔진 공통으로 추출 텍스트를
             # 프롬프트에 직접 삽입한다(§4.18 ④ — 결정표가 embedded로 보낸다) — A군은 기존대로 파일 경로 전달.
-            return _build_embedded_text_prompt(convert_md, source_filename, detected.text) + suffix, None
+            return prompting._build_embedded_text_prompt(convert_md, source_filename, detected.text) + suffix, None
         if mode == "embedded_api":
-            prompt_text, blocks = _build_embedded_text_prompt_api(convert_md, source_filename, detected.text)
+            prompt_text, blocks = prompting._build_embedded_text_prompt_api(convert_md, source_filename, detected.text)
         else:  # api_file
-            prompt_text, blocks = _build_convert_prompt_api(
+            prompt_text, blocks = prompting._build_convert_prompt_api(
                 convert_md, tmp_path, group=detected.group, file_type=detected.file_type
             )
         return prompt_text + suffix, blocks
@@ -604,7 +312,7 @@ def _do_convert(job_id: str, job: dict) -> dict:
             db,
             json_bytes=json_bytes,
             source_filename=None if skip_source_save else job.get("_source_filename"),
-            source_bytes=None if skip_source_save else _read_job_source(job),
+            source_bytes=None if skip_source_save else jobs_base._read_job_source(job),
             # S13(F40-①): LLM 비용을 치른 산출 JSON을 import/auto/에 보존해
             # TTL 만료·서버 재시작 뒤에도 복구할 수 있게 한다(설계 §4.3).
             preserve=True,
@@ -622,87 +330,6 @@ def _do_convert(job_id: str, job: dict) -> dict:
 # ---------------------------------------------------------------------------
 # 사이트 반입(F35-2, 설계 §4.13) — 어댑터 수집 → (파일 또는 구조화 문항) → convert 재사용
 # ---------------------------------------------------------------------------
-
-
-def _fetch_category_path(cert_name: Optional[str], level_hint: str, exam_key: Optional[str]) -> Optional[str]:
-    """어댑터 확정 분류 경로 '{자격증}/{필기|실기}/{회차 폴더}' — 프롬프트에 강제 지시.
-
-    키→폴더명 파생은 `fetch_service.exam_folder_name`과 단일 공유(설계 §4.13 — 불일치 금지).
-    `YYYY-N`(회차 번호) → "YYYY년 N회", `YYYY-MM-DD`(S12 날짜형) → "YYYY년 M월 D일"."""
-    if not cert_name or not exam_key:
-        return None
-    folder = fetch_service.exam_folder_name(exam_key)
-    if not folder:
-        return None
-    return f"{cert_name}/{level_hint}/{folder}"
-
-
-def _category_directive_lines(
-    category_path: Optional[str], source_label: Optional[str]
-) -> List[str]:
-    """분류 경로·source_detail 지시 문자열 **단일 생성기** (설계 §4.11 F40-③ / §4.13).
-
-    사이트 반입(`_fetch_directives`)과 파일·URL 반입(`category_path` 파라미터)이 이 함수를
-    공유한다 — 중복 구현 금지. 경로는 정확히 1건으로 고정 지시하며, 경로 문자열은
-    json.dumps로 escape해 프롬프트 안의 JSON 표기를 깨뜨리지 않는다."""
-    lines: List[str] = []
-    if category_path:
-        lines.append(
-            f"- 모든 문항의 `suggest_categories`는 정확히 "
-            f"{json.dumps([category_path], ensure_ascii=False)}로 고정하라(다른 경로 추가 금지)."
-        )
-        # B4-S2/S3(설계 §4.11 추기) — taxonomy.md의 "회차+과목 2경로" 규칙과 이 고정
-        # 지시가 충돌할 때는 이 지시가 우선한다는 것을 명시한다(2경로로 쪼개 만들지 않게).
-        lines.append(
-            "- 이 지시는 위 부속 분류 정책의 2경로 규칙보다 우선한다 — 다른 경로를 추가로 "
-            "만들지 마라."
-        )
-    label = (source_label or "").strip()
-    lines.append(
-        '- 각 문항의 `source_detail`은 "'
-        + (label[:40] if label else "해당 회차")
-        + ' M번" 형식으로(M=문항 번호) 채우라.'
-    )
-    return lines
-
-
-def _fetch_directives(fetched, *, cli: bool) -> str:
-    """수집 결과 메타를 반입 JSON 규격에 반영하도록 LLM에 강제 지시(설계 §4.13)."""
-    cat_path = _fetch_category_path(
-        getattr(fetched, "cert_name", None),
-        getattr(fetched, "level_hint", "필기"),
-        getattr(fetched, "exam_key", None),
-    )
-    exam_label = getattr(fetched, "exam_label", None) or ""
-    note = getattr(fetched, "note", None) or ""
-    lines = [
-        "## 사이트 반입 — 추가 지시(엄수)",
-        "이 원본은 자격증 기출 한 회차다. 각 문항을 반입 JSON 문서(type: past_question)로 만들라.",
-    ]
-    lines.extend(_category_directive_lines(cat_path, exam_label))
-    if note:
-        lines.append(f'- 최상위 `source.note`는 정확히 "{note}"로 채우라.')
-    lines.append("- 보기·정답·해설이 원본에 있으면 반드시 포함하고, 없는 정보를 지어내지 마라.")
-    lines.append("- 그림/이미지가 본문에 Markdown 링크로 있으면 그대로 보존하라.")
-    if isinstance(fetched, FetchedExam) and any(getattr(q, "subject", None) for q in fetched.questions):
-        lines.append(
-            "- 원본에 \"과목: …\" 줄이 있으면 그 과목명을 해당 문항의 `tags`에 태그로 제안하라"
-            "(분류 경로는 위 회차 경로 고정 — 과목별 하위 분류는 만들지 마라)."
-        )
-    return "\n".join(lines)
-
-
-def _manual_category_directives(category_path: Optional[str]) -> Optional[str]:
-    """파일·URL 반입에서 사용자가 지정한 분류 경로를 프롬프트에 고정 지시로 붙인다.
-
-    **자동 반입이 아니다**(R7) — preview의 분류 제안을 고정할 뿐, 확정은 사용자 승인이며
-    없는 경로는 기존 commit의 누락 노드 생성 계약(`exists:false` → 승인 시 생성) 그대로다."""
-    if not category_path:
-        return None
-    label = category_path.split("/")[-1]
-    lines = ["## 분류 경로 — 추가 지시(엄수)"]
-    lines.extend(_category_directive_lines(category_path, label))
-    return "\n".join(lines)
 
 
 def _save_fetch_images(job_id: str, questions, client) -> None:
@@ -776,7 +403,7 @@ def _do_fetch(job_id: str, job: dict) -> dict:
 
     if isinstance(fetched, FetchedFile):
         _set_phase(job_id, "preparing")
-        tmp_path = _write_tmp_file(job_id, fetched.filename, fetched.data)
+        tmp_path = jobs_base._write_tmp_file(job_id, fetched.filename, fetched.data)
         # S16(F42 §4.18 ②-4 v1.19): file_mode 대표 파일도 convert와 같은 단일 판별 게이트를
         # 통과한다 — qnet은 현재 항상 PDF만 넘기므로(어댑터 자체 `_magic_ok` 선행 검사)
         # 실동작 변화는 없지만, 판별 계층이 전 경로 공통이 되도록 구조를 완성한다. 여기서
@@ -791,7 +418,7 @@ def _do_fetch(job_id: str, job: dict) -> dict:
             # S16 검토 8: 추출 텍스트가 있으면(text/docx/xlsx) 그 길이를, 없으면(pdf/image —
             # qnet 실사용 경로) 원본 바이트 길이를 ETA 표본 기준으로 쓴다.
             job["_input_size"] = format_detect._detection_input_size(detected, len(fetched.data))
-        directives = _fetch_directives(fetched, cli=job["_engine"] == llm_engine_service.ENGINE_CLAUDE_CLI)
+        directives = prompting._fetch_directives(fetched, cli=job["_engine"] == llm_engine_service.ENGINE_CLAUDE_CLI)
         file_mode = True
         # 판별 계층이 이미 텍스트를 갖고 있으면(text/docx/xlsx) 재추출 없이 그대로 원문
         # 대조 소재로 쓴다(§4.17 ⑥) — pdf/image는 기존대로 create_preview가 자체 추출.
@@ -801,7 +428,7 @@ def _do_fetch(job_id: str, job: dict) -> dict:
         _save_fetch_images(job_id, fetched.questions, client)
         _set_phase(job_id, "preparing")
         structured = _fetched_exam_to_text(fetched)
-        directives = _fetch_directives(fetched, cli=False) + "\n\n## 원본(구조화 텍스트)\n\n" + structured
+        directives = prompting._fetch_directives(fetched, cli=False) + "\n\n## 원본(구조화 텍스트)\n\n" + structured
         with _JOBS_LOCK:
             job["_input_size"] = len(structured.encode("utf-8"))
         file_mode = False
@@ -817,17 +444,17 @@ def _do_fetch(job_id: str, job: dict) -> dict:
             # S16(F42 §4.18 ②-4): 판별 계층(`detected`) 결과로 pdf/image를 가른다 —
             # 확장자 재분기 없음(단일 게이트). qnet은 현재 항상 pdf만 이 경로에 온다.
             if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-                prompt = _build_convert_prompt_cli(convert_md, tmp_path) + "\n\n" + directives
+                prompt = prompting._build_convert_prompt_cli(convert_md, tmp_path) + "\n\n" + directives
                 return prompt, None
             elif engine == llm_engine_service.ENGINE_CODEX_CLI:
                 prompt = (
-                    _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group)
+                    prompting._build_convert_prompt_codex(convert_md, tmp_path, group=detected.group)
                     + "\n\n"
                     + directives
                 )
                 return prompt, None
             else:
-                prompt_text, blocks = _build_convert_prompt_api(
+                prompt_text, blocks = prompting._build_convert_prompt_api(
                     convert_md, tmp_path, group=detected.group, file_type=detected.file_type
                 )
                 return prompt_text + "\n\n" + directives, blocks
@@ -848,7 +475,7 @@ def _do_fetch(job_id: str, job: dict) -> dict:
             db,
             json_bytes=json_bytes,
             source_filename=job.get("_source_filename"),
-            source_bytes=_read_job_source(job),
+            source_bytes=jobs_base._read_job_source(job),
             # S13(F40-①): LLM 비용을 치른 산출 JSON을 import/auto/에 보존해
             # TTL 만료·서버 재시작 뒤에도 복구할 수 있게 한다(설계 §4.3).
             preserve=True,
@@ -871,7 +498,7 @@ def start_fetch_job(
     exam_ref: str,
     source_url: Optional[str] = None,
     engine: str = "auto",
-    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    timeout_seconds: int = jobs_base.DEFAULT_TIMEOUT_SECONDS,
     exam_key: Optional[str] = None,
     model: Optional[str] = None,
     run_id: Optional[int] = None,
@@ -890,10 +517,10 @@ def start_fetch_job(
     if not cert_ref or not exam_ref:
         raise ValidationAppError("cert_ref·exam_ref가 필요합니다")
 
-    resolved_engine, selected_model, pre_fallback = _resolve_engine_and_model(db, engine, model)
+    resolved_engine, selected_model, pre_fallback = jobs_base._resolve_engine_and_model(db, engine, model)
 
     job_id = f"ftc_{uuid.uuid4().hex[:8]}"
-    job = _new_job_base("fetch", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model)
+    job = jobs_base._new_job_base("fetch", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model)
     if pre_fallback:
         job["_fallback_used"] = True
     job.update(
@@ -916,79 +543,13 @@ def start_fetch_job(
     return job_id
 
 
-def _resolve_engine_and_model(
-    db: Session, engine: str, model: Optional[str]
-) -> Tuple[str, Optional[str], bool]:
-    """10개 진입점 공통 헬퍼(설계 §4.24 ⓒ·§4.25 개정 표 — 검증 로직 이원화 금지, S23에서
-    `split_analyze`가 10번째로 합류) — `assert_engine_selectable`
-    (엔진 상태 + model 규칙 (a)(b))을 거친 뒤 (resolved_engine, selected_model, pre_fallback)을
-    반환한다.
-
-    `model`이 지정됐고 사전 폴백(원격 한도 기억에 의한 즉시 엔진 전환)이 일어나지 않았으면
-    그 값을 잡의 초기 모델로 그대로 쓴다(1회성 — settings 무변경). 사전 폴백이 일어났으면
-    요청 model은 버리고 새 엔진의 설정값으로 재산출한다(설계 §4.24 결정 ④ⓓ "폴백 시 소멸" —
-    런타임 폴백(`_handle_engine_failure`)과 대칭)."""
-    llm_engine_service.assert_engine_selectable(db, engine, model=model)
-    resolved_engine = llm_engine_service.resolve_engine(db, engine)
-    applied_engine = llm_engine_service.apply_remembered_limit(db, resolved_engine)
-    pre_fallback = applied_engine != resolved_engine
-    resolved_engine = applied_engine
-    if model and not pre_fallback:
-        selected_model = model
-    else:
-        selected_model = llm_engine_service.get_selected_model(db, resolved_engine)
-    return resolved_engine, selected_model, pre_fallback
-
-
-def _new_job_base(kind: str, *, resolved_engine: str, requested_engine: str, model: Optional[str]) -> dict:
-    now = dt.datetime.now()
-    return {
-        "kind": kind,
-        "status": "running",
-        "created_at": now,
-        "document_id": None,
-        "result": None,
-        "error": None,
-        "_timeout": DEFAULT_TIMEOUT_SECONDS,
-        "_tmp_path": None,
-        "_url": None,
-        "_source_filename": None,
-        "_engine": resolved_engine,
-        "_engine_requested": requested_engine,
-        "_fallback_used": False,
-        "_model": model,  # 설계 §4.23 ⓑ — 엔진별 선택 모델(공통 필드, invoke 시 엔진별 전달 방식 적용)
-        "_input_size": 0,
-        "_started_at": now,
-        "_last_activity_at": now,
-        "_phase": "preparing",
-        "_phase_detail": None,
-        "_usage": {"input_tokens": 0, "output_tokens": 0, "cost_usd": None},
-        "_error_info": None,
-        "_category_path": None,  # S13(F40-③) — 파일·URL 반입의 분류 경로 고정 지시
-        "_notes": [],  # S14 — 성공 결과 소표기(사이트 반입에서 함께 저장한 원본 등)
-        "_extra_tmp_paths": [],  # S16(F42) — cp949 CLI 재인코딩 tmp 등 부가 파생물(정리 대상)
-        "_cli_recoded_path": None,  # S16(F42) — cp949 CLI 재인코딩 tmp 캐시(잡당 1회 생성)
-        # S22(F48, 설계 §4.24) — 전역 잡 목록·취소·대기열 일시정지용 값 확장(기존 필드·상태
-        # 계약은 불변, 값 추가만 — §4.24 결정 ① "잡 레코드에 부족한 필드가 없으면 값 추가만").
-        "_label": None,  # kind별 서버 완성 라벨(각 start_*_job이 생성 시점에 합성해 채운다)
-        "_cancel_requested": False,  # 취소 확정 여부(폴백 재시도·엔진 호출 조기 종료 신호)
-        "_proc": None,  # 현재 실행 중인 CLI 서브프로세스 핸들(취소 시 프로세스 트리 종료용)
-        "_api_stream": None,  # 현재 실행 중인 API 엔진 스트림 핸들(취소 시 연결 종료용)
-        "_dequeued_at": None,  # 워커가 실제로 이 잡을 집어든 시각(목록의 started_at — §4.24 ①)
-        "_finished_at": None,  # 종료(done·error·cancelled) 확정 시각(목록의 finished_at·정렬 키)
-        # S56(F63, 설계 §4.34 ②) — 반입 건(run) id(시작 API·분할 투입이 심는다 · 없으면 훅 생략).
-        "_run_id": None,
-        "_run_label": None,  # S57(FB-36) — 반입 건 라벨 스냅숏(plant_run_label이 심는다)
-    }
-
-
 def start_convert_job(
     *,
     db: Session,
     upload_filename: str,
     upload_bytes: bytes,
     engine: str = "auto",
-    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    timeout_seconds: int = jobs_base.DEFAULT_TIMEOUT_SECONDS,
     category_path: Optional[str] = None,
     model: Optional[str] = None,
     label: Optional[str] = None,
@@ -1012,14 +573,14 @@ def start_convert_job(
             "prompts/convert.md 프롬프트 파일을 찾을 수 없습니다",
             detail={"path": str(storage_paths.CONVERT_PROMPT_PATH)},
         )
-    resolved_engine, selected_model, pre_fallback = _resolve_engine_and_model(db, engine, model)
+    resolved_engine, selected_model, pre_fallback = jobs_base._resolve_engine_and_model(db, engine, model)
 
     storage_paths.CONVERT_TMP_DIR.mkdir(exist_ok=True)
     job_id = f"cvt_{uuid.uuid4().hex[:8]}"
     tmp_path = storage_paths.CONVERT_TMP_DIR / f"{job_id}_{storage_paths._safe_name(upload_filename)}"
     tmp_path.write_bytes(upload_bytes)
 
-    job = _new_job_base("convert", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model)
+    job = jobs_base._new_job_base("convert", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model)
     if pre_fallback:
         job["_fallback_used"] = True  # 사전 자동 전환 — 런타임 재전환(원 엔진 복귀) 낭비 방지
     job.update(
@@ -1050,7 +611,7 @@ def start_convert_job_from_url(
     db: Session,
     url: str,
     engine: str = "auto",
-    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    timeout_seconds: int = jobs_base.DEFAULT_TIMEOUT_SECONDS,
     category_path: Optional[str] = None,
     model: Optional[str] = None,
     run_id: Optional[int] = None,
@@ -1066,10 +627,10 @@ def start_convert_job_from_url(
         )
     if not url or not url.strip():
         raise ValidationAppError("url이 비어 있습니다")
-    resolved_engine, selected_model, pre_fallback = _resolve_engine_and_model(db, engine, model)
+    resolved_engine, selected_model, pre_fallback = jobs_base._resolve_engine_and_model(db, engine, model)
 
     job_id = f"cvt_{uuid.uuid4().hex[:8]}"
-    job = _new_job_base("convert", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model)
+    job = jobs_base._new_job_base("convert", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model)
     if pre_fallback:
         job["_fallback_used"] = True
     job.update(
@@ -1086,25 +647,6 @@ def start_convert_job_from_url(
     )
     job_runner.submit(job_id, job, wake=_ensure_worker)
     return job_id
-
-
-def job_label(job_id: str) -> Optional[str]:
-    """S56(F63) — 잡의 서버 완성 라벨(`_label`) 조회(반입 건 label을 같은 문구로 맞춘다)."""
-    with _JOBS_LOCK:
-        job = _JOBS.get(job_id)
-        return job.get("_label") if job is not None else None
-
-
-def set_job_run_label(job_ids: Sequence[str], label: Optional[str]) -> None:
-    """S57(FB-36) — 존재하는 잡 레코드에 반입 건 라벨(`_run_label`)을 심는다. 인메모리만 ·
-    label이 비면 no-op."""
-    if not label:
-        return
-    with _JOBS_LOCK:
-        for job_id in job_ids:
-            job = _JOBS.get(job_id)
-            if job is not None:
-                job["_run_label"] = label
 
 
 def get_convert_job(job_id: str) -> dict:
@@ -1150,7 +692,7 @@ def _build_regenerate_prompt(
     if document.type in import_service.QUESTION_TYPES:  # S57(FB-35ⓐ) — 문제 타입만
         spec_block = (
             "\n\n" + prompt_store.load("regenerate.spec_condition")
-            + "\n" + "\n".join(_explanation_spec_lines(choices))
+            + "\n" + "\n".join(prompting._explanation_spec_lines(choices))
         )
     return prompt_store.render(
         "regenerate",
@@ -1228,7 +770,7 @@ def start_regenerate_job(
     reason: str,
     *,
     engine: str = "auto",
-    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    timeout_seconds: int = jobs_base.DEFAULT_TIMEOUT_SECONDS,
     model: Optional[str] = None,
 ) -> str:
     _purge_expired_jobs()
@@ -1279,7 +821,7 @@ def start_regenerate_job(
     prompt = _build_regenerate_prompt(document, tags, choices, reason, source_note, engine=resolved_engine)
 
     job_id = f"rgn_{uuid.uuid4().hex[:8]}"
-    job = _new_job_base("regenerate", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model)
+    job = jobs_base._new_job_base("regenerate", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model)
     if pre_fallback:
         job["_fallback_used"] = True
     job.update(
@@ -1375,7 +917,7 @@ def _answer_key_instructions() -> str:
 
 
 def _build_answer_key_prompt_cli(tmp_path: Path, filename: str) -> str:
-    return _assemble_source_prompt(
+    return prompting._assemble_source_prompt(
         _answer_key_instructions(),
         prompt_store.render("attach.answer_key.cli_path", file_path=str(tmp_path.resolve()), file_name=filename),
     )
@@ -1383,7 +925,7 @@ def _build_answer_key_prompt_cli(tmp_path: Path, filename: str) -> str:
 
 def _build_answer_key_prompt_codex(tmp_path: Path, filename: str, *, group: Optional[str] = None) -> str:
     extracted = codex_adapter.build_text_for_prompt(tmp_path, group=group)
-    return _assemble_source_prompt(
+    return prompting._assemble_source_prompt(
         _answer_key_instructions(),
         prompt_store.render("attach.answer_key.codex_extract", file_name=filename, extracted=extracted),
     )
@@ -1392,25 +934,25 @@ def _build_answer_key_prompt_codex(tmp_path: Path, filename: str, *, group: Opti
 def _build_answer_key_prompt_api(
     tmp_path: Path, filename: str, *, group: str, file_type: str
 ) -> Tuple[str, List[dict]]:
-    blocks = _api_content_blocks_for_file(tmp_path, group=group, file_type=file_type)
-    prompt_text = _assemble_source_prompt(
+    blocks = prompting._api_content_blocks_for_file(tmp_path, group=group, file_type=file_type)
+    prompt_text = prompting._assemble_source_prompt(
         _answer_key_instructions(), prompt_store.render("attach.answer_key.api_file", file_name=filename)
     )
     return prompt_text, blocks
 
 
 def _build_answer_key_embedded_prompt(filename: str, text: str) -> str:
-    return _assemble_source_prompt(
+    return prompting._assemble_source_prompt(
         _answer_key_instructions(),
         prompt_store.render("attach.answer_key.embedded", file_name=filename, text=text),
     )
 
 
 def _build_answer_key_embedded_prompt_api(filename: str, text: str) -> Tuple[str, List[dict]]:
-    prompt_text = _assemble_source_prompt(
+    prompt_text = prompting._assemble_source_prompt(
         _answer_key_instructions(), prompt_store.render("attach.answer_key.embedded_api", file_name=filename)
     )
-    blocks = _api_text_block(filename, text)
+    blocks = prompting._api_text_block(filename, text)
     return prompt_text, blocks
 
 
@@ -1444,18 +986,18 @@ def _do_answer_key_job(job_id: str, job: dict) -> dict:
     tmp_path = Path(job["_tmp_path"]) if job.get("_tmp_path") else None
     if tmp_path is None:
         raise ValidationAppError("가공할 답지 원본이 없습니다")
-    source_bytes = _read_job_source(job)
+    source_bytes = jobs_base._read_job_source(job)
     source_filename = job.get("_source_filename") or tmp_path.name
 
     # 업로드 단계(답지 반입 §1)의 판별과 같은 함수·같은 바이트 — 결정론적으로 같은 결과다.
     detected = format_detect._detect_import_format(source_filename, source_bytes)
 
     def _build_prompt(engine: str) -> Tuple[str, Optional[List[dict]]]:
-        mode = _source_attach_mode(engine, detected.group)
+        mode = prompting._source_attach_mode(engine, detected.group)
         if mode == "cli_path":
             cli_path = tmp_path
             if detected.group == "text" and detected.encoding == "cp949":
-                cli_path = _ensure_cli_recoded_tmp(job_id, job, source_filename, detected.text)
+                cli_path = jobs_base._ensure_cli_recoded_tmp(job_id, job, source_filename, detected.text)
             return _build_answer_key_prompt_cli(cli_path, source_filename), None
         if mode == "codex_extract":
             return _build_answer_key_prompt_codex(tmp_path, source_filename, group=detected.group), None
@@ -1481,7 +1023,7 @@ def start_answer_key_job(
     source_filename: str,
     source_bytes: bytes,
     engine: str = "auto",
-    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    timeout_seconds: int = jobs_base.DEFAULT_TIMEOUT_SECONDS,
     key_id: Optional[str] = None,
     model: Optional[str] = None,
     run_id: Optional[int] = None,
@@ -1491,14 +1033,14 @@ def start_answer_key_job(
     `key_id`(S22 F48 ⓓ) — 잡 목록의 ref 파생용(화면 복원 키). 선택값으로 둔 이유는 기존
     호출부·테스트가 이 값 없이도 호출하던 계약을 깨지 않기 위함(생략 시 ref.key_id=None)."""
     _purge_expired_jobs()
-    resolved_engine, selected_model, pre_fallback = _resolve_engine_and_model(db, engine, model)
+    resolved_engine, selected_model, pre_fallback = jobs_base._resolve_engine_and_model(db, engine, model)
 
     storage_paths.CONVERT_TMP_DIR.mkdir(exist_ok=True)
     job_id = f"ak_{uuid.uuid4().hex[:8]}"
     tmp_path = storage_paths.CONVERT_TMP_DIR / f"{job_id}_{storage_paths._safe_name(source_filename)}"
     tmp_path.write_bytes(source_bytes)
 
-    job = _new_job_base("answer_key", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model)
+    job = jobs_base._new_job_base("answer_key", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model)
     if pre_fallback:
         job["_fallback_used"] = True
     job.update(
@@ -1536,17 +1078,6 @@ def get_answer_key_job(job_id: str) -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
-# LLM 풀이 생성(S18 — F44 ②, 설계 §4.20) — 잡 kind='explain' (F30 재생성 잡 인프라 복제)
-# ---------------------------------------------------------------------------
-def _explanation_spec_lines(choices: Optional[List[str]]) -> List[str]:
-    """S57(FB-35ⓐ) — 해설 작성 규격 블록(줄 목록). 보기 2개 이상 = 객관식 블록 · 그 외 = 단답·서술형.
-    문구 정본 = `prompts/explanation_spec.choice.md`·`prompts/explanation_spec.short.md`(stage-57 규약 D) — 임의 수정 금지."""
-    if choices and len(choices) >= 2:
-        return prompt_store.load("explanation_spec.choice").split("\n")
-    return prompt_store.load("explanation_spec.short").split("\n")
-
-
 def _build_explain_prompt(
     document: models.Document,
     choices: Optional[List[str]],
@@ -1569,7 +1100,7 @@ def _build_explain_prompt(
         choices=json.dumps(choices, ensure_ascii=False) if choices else "(없음)",
         answer=document.answer or "(없음 — 정답도 함께 추론해 산출하라)",
         source_block=source_block,
-        spec="\n".join(_explanation_spec_lines(choices)),  # S57(FB-35ⓐ) — 해설 구성·분량 규격
+        spec="\n".join(prompting._explanation_spec_lines(choices)),  # S57(FB-35ⓐ) — 해설 구성·분량 규격
     )
 
 
@@ -1584,16 +1115,8 @@ def _normalize_explain_draft(payload: Any) -> dict:
     return {"explanation": explanation.strip(), "answer": answer}
 
 
-def _run_text_prompt(job_id: str, job: dict) -> str:
-    """S59 — 텍스트 프롬프트 1회 엔진 호출(`preparing`/`llm_running` 단계 · 폴백 ·
-    `record_engine_result`). `_do_explain_job`의 호출 루프를 그대로 추출 — explain·explain_extra
-    공용(공용 함수 `_run_llm_with_fallback`을 부르는 얇은 껍데기 — 테스트 패치 지점이라 유지)."""
-    _set_phase(job_id, "preparing")
-    return llm_runner._run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
-
-
 def _do_explain_job(job_id: str, job: dict) -> dict:
-    text_result = _run_text_prompt(job_id, job)
+    text_result = jobs_base._run_text_prompt(job_id, job)
     _set_phase(job_id, "parsing")
     payload = llm_output._parse_json_payload(text_result)
     draft = _normalize_explain_draft(payload)
@@ -1605,7 +1128,7 @@ def start_explain_job(
     document_id: int,
     *,
     engine: str = "auto",
-    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    timeout_seconds: int = jobs_base.DEFAULT_TIMEOUT_SECONDS,
     model: Optional[str] = None,
 ) -> str:
     """대상 제한(설계 §4.20 ②) — 문제 타입 + explanation 비어 있음. 있으면 409(교정·재작성은
@@ -1632,12 +1155,12 @@ def start_explain_job(
     if document.source_detail:
         source_note = f"{source_note + chr(10) if source_note else ''}원본 위치: {document.source_detail}"
 
-    resolved_engine, selected_model, pre_fallback = _resolve_engine_and_model(db, engine, model)
+    resolved_engine, selected_model, pre_fallback = jobs_base._resolve_engine_and_model(db, engine, model)
 
     prompt = _build_explain_prompt(document, choices, source_note, engine=resolved_engine)
 
     job_id = f"exp_{uuid.uuid4().hex[:8]}"
-    job = _new_job_base("explain", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model)
+    job = jobs_base._new_job_base("explain", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model)
     if pre_fallback:
         job["_fallback_used"] = True
     job.update(
@@ -1811,7 +1334,7 @@ def start_explain_extra_job(
     engine: str = "auto",
     model: Optional[str] = None,
     overwrite: bool = False,
-    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    timeout_seconds: int = jobs_base.DEFAULT_TIMEOUT_SECONDS,
 ) -> str:
     _purge_expired_jobs()
     document = document_service.get_document_or_404(db, document_id)
@@ -1829,11 +1352,11 @@ def start_explain_extra_job(
         _raise_if_extra_job_active(document_id)
     choices = json.loads(document.choices) if document.choices else None
 
-    resolved_engine, selected_model, pre_fallback = _resolve_engine_and_model(db, engine, model)
+    resolved_engine, selected_model, pre_fallback = jobs_base._resolve_engine_and_model(db, engine, model)
     prompt = _build_explain_extra_prompt(document, choices)
 
     job_id = f"exx_{uuid.uuid4().hex[:8]}"
-    job = _new_job_base(
+    job = jobs_base._new_job_base(
         "explain_extra", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model
     )
     if pre_fallback:
@@ -1857,7 +1380,7 @@ def start_explain_extra_job(
 
 
 def _do_explain_extra_job(job_id: str, job: dict) -> dict:
-    text_result = _run_text_prompt(job_id, job)
+    text_result = jobs_base._run_text_prompt(job_id, job)
     _set_phase(job_id, "parsing")
     payload = llm_output._parse_json_payload(text_result)
     text = _normalize_explain_extra(payload)
@@ -2016,7 +1539,7 @@ def start_applied_exam_job(
     requested_count: int,
     basis_docs: List[dict],
     engine: str = "auto",
-    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    timeout_seconds: int = jobs_base.DEFAULT_TIMEOUT_SECONDS,
     model: Optional[str] = None,
     mode: str = "accumulate",
 ) -> str:
@@ -2026,12 +1549,12 @@ def start_applied_exam_job(
     `_label` 조립에 관여하지 않는다) — `_do_applied_exam_job`→`finalize_generation`→
     `_save_generated`가 `job["_mode"]`로 저장 분기(태그·scan_document)를 결정한다."""
     _purge_expired_jobs()
-    resolved_engine, selected_model, pre_fallback = _resolve_engine_and_model(db, engine, model)
+    resolved_engine, selected_model, pre_fallback = jobs_base._resolve_engine_and_model(db, engine, model)
 
     prompt = _build_applied_exam_prompt(basis_docs, requested_count, mode)
 
     job_id = f"apx_{uuid.uuid4().hex[:8]}"
-    job = _new_job_base(
+    job = jobs_base._new_job_base(
         "applied_exam", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model
     )
     if pre_fallback:
@@ -2120,17 +1643,17 @@ def start_improve_proposal_job(
     prompt: str,
     case_ids: List[str],
     engine: str = "auto",
-    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    timeout_seconds: int = jobs_base.DEFAULT_TIMEOUT_SECONDS,
     model: Optional[str] = None,
 ) -> str:
     """제안 생성 잡 시작(convert 잡 큐 재사용 — kind='improve_proposal', 동시 1개).
     `prompt`는 prepare가 이미 조립·검증(200,000자 상한)을 마친 텍스트 그대로 쓴다
     (재조립하지 않는다 — prepare와 generate 사이 드리프트 방지)."""
     _purge_expired_jobs()
-    resolved_engine, selected_model, pre_fallback = _resolve_engine_and_model(db, engine, model)
+    resolved_engine, selected_model, pre_fallback = jobs_base._resolve_engine_and_model(db, engine, model)
 
     job_id = f"ipp_{uuid.uuid4().hex[:8]}"
-    job = _new_job_base(
+    job = jobs_base._new_job_base(
         "improve_proposal", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model
     )
     if pre_fallback:
@@ -2232,28 +1755,28 @@ def _regression_run_case(job_id: str, job: dict, record: dict) -> Tuple[str, Opt
     convert_md = improve_service.load_convert_prompt_with_casebook()
 
     def _tmp_for_case(name_hint: str, payload: bytes) -> Path:
-        p = _write_tmp_file(job_id, f"{case_id}__{name_hint}", payload)
+        p = jobs_base._write_tmp_file(job_id, f"{case_id}__{name_hint}", payload)
         with _JOBS_LOCK:
             job["_extra_tmp_paths"] = list(job.get("_extra_tmp_paths") or []) + [str(p)]
         return p
 
     def _build_prompt(engine: str) -> Tuple[str, Optional[List[dict]]]:
-        mode = _source_attach_mode(engine, detected.group)
+        mode = prompting._source_attach_mode(engine, detected.group)
         if mode == "cli_path":
             if detected.group == "text" and detected.encoding == "cp949":
                 cli_path = _tmp_for_case(f"utf8_{filename}", detected.text.encode("utf-8"))
             else:
                 cli_path = _tmp_for_case(filename, data)
-            return _build_convert_prompt_cli(convert_md, cli_path), None
+            return prompting._build_convert_prompt_cli(convert_md, cli_path), None
         if mode == "codex_extract":
             tmp_path = _tmp_for_case(filename, data)
-            return _build_convert_prompt_codex(convert_md, tmp_path, group=detected.group), None
+            return prompting._build_convert_prompt_codex(convert_md, tmp_path, group=detected.group), None
         if mode == "embedded":
-            return _build_embedded_text_prompt(convert_md, filename, detected.text), None
+            return prompting._build_embedded_text_prompt(convert_md, filename, detected.text), None
         if mode == "embedded_api":
-            return _build_embedded_text_prompt_api(convert_md, filename, detected.text)
+            return prompting._build_embedded_text_prompt_api(convert_md, filename, detected.text)
         tmp_path = _tmp_for_case(filename, data)  # api_file
-        return _build_convert_prompt_api(
+        return prompting._build_convert_prompt_api(
             convert_md, tmp_path, group=detected.group, file_type=detected.file_type
         )
 
@@ -2341,15 +1864,15 @@ def start_improve_regression_job(
     reg_id: str,
     case_ids: List[str],
     engine: str = "auto",
-    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    timeout_seconds: int = jobs_base.DEFAULT_TIMEOUT_SECONDS,
     model: Optional[str] = None,
 ) -> str:
     """회귀 재검증 잡 시작(convert 잡 큐 재사용 — kind='improve_regression', 동시 1개)."""
     _purge_expired_jobs()
-    resolved_engine, selected_model, pre_fallback = _resolve_engine_and_model(db, engine, model)
+    resolved_engine, selected_model, pre_fallback = jobs_base._resolve_engine_and_model(db, engine, model)
 
     job_id = f"irg_{uuid.uuid4().hex[:8]}"
-    job = _new_job_base(
+    job = jobs_base._new_job_base(
         "improve_regression", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model
     )
     if pre_fallback:
@@ -2416,7 +1939,7 @@ def start_split_analyze_job(
     *,
     split_id: str,
     engine: str = "auto",
-    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    timeout_seconds: int = jobs_base.DEFAULT_TIMEOUT_SECONDS,
     model: Optional[str] = None,
     run_id: Optional[int] = None,
 ) -> str:
@@ -2428,10 +1951,10 @@ def start_split_analyze_job(
     state = split_service.get_state_or_404(split_id)
     split_service.assert_analyze_not_running(split_id)  # 중복 시작 방지(409)
     prompt = split_service.build_analyze_prompt(state)
-    resolved_engine, selected_model, pre_fallback = _resolve_engine_and_model(db, engine, model)
+    resolved_engine, selected_model, pre_fallback = jobs_base._resolve_engine_and_model(db, engine, model)
 
     job_id = f"spa_{uuid.uuid4().hex[:8]}"
-    job = _new_job_base(
+    job = jobs_base._new_job_base(
         "split_analyze", resolved_engine=resolved_engine, requested_engine=engine, model=selected_model
     )
     if pre_fallback:

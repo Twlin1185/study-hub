@@ -18,6 +18,7 @@ import pytest
 
 import models
 from services import codex_adapter, convert_service as cs, improve_service, llm_engine_service, split_service
+from services.jobs import _prompting as prompting
 
 SNAP_DIR = Path(__file__).parent / "prompt_snapshots"
 UPDATE = os.environ.get("PROMPT_SNAPSHOT_UPDATE") == "1"
@@ -37,7 +38,7 @@ MARKER_ORIGIN = "> [AI 생성 해설] 2026-01-01 · Claude CLI — 원본 자료
 @pytest.fixture(autouse=True)
 def _fixed_extractors(monkeypatch):
     monkeypatch.setattr(codex_adapter, "build_text_for_prompt", lambda path, group=None: EXTRACTED)
-    monkeypatch.setattr(cs, "_api_content_blocks_for_file", lambda path, *, group, file_type: FIXED_BLOCKS)
+    monkeypatch.setattr(prompting, "_api_content_blocks_for_file", lambda path, *, group, file_type: FIXED_BLOCKS)
 
 
 def _tmp_file(tmp_path: Path):
@@ -63,29 +64,29 @@ SOURCE_NOTE = '원본: 시험 "기출".pdf 12쪽 \\ {{x}}'
 # ---------------------------------------------------------------------------
 def _convert_cli(tmp_path, mp):
     p, s = _tmp_file(tmp_path)
-    return cs._build_convert_prompt_cli(CONVERT_MD, p), s
+    return prompting._build_convert_prompt_cli(CONVERT_MD, p), s
 
 
 def _convert_codex(tmp_path, mp):
     p, s = _tmp_file(tmp_path)
-    return cs._build_convert_prompt_codex(CONVERT_MD, p, group="pdf"), None  # 파일명(sample.pdf)만 들어간다
+    return prompting._build_convert_prompt_codex(CONVERT_MD, p, group="pdf"), None  # 파일명(sample.pdf)만 들어간다
 
 
 def _convert_api(tmp_path, mp):
     p, s = _tmp_file(tmp_path)
-    return cs._build_convert_prompt_api(CONVERT_MD, p, group="pdf", file_type="pdf")[0], None
+    return prompting._build_convert_prompt_api(CONVERT_MD, p, group="pdf", file_type="pdf")[0], None
 
 
 def _convert_embedded(tmp_path, mp):
-    return cs._build_embedded_text_prompt(CONVERT_MD, FILENAME, TEXT), None
+    return prompting._build_embedded_text_prompt(CONVERT_MD, FILENAME, TEXT), None
 
 
 def _convert_embedded_api(tmp_path, mp):
-    return cs._build_embedded_text_prompt_api(CONVERT_MD, FILENAME, TEXT)[0], None
+    return prompting._build_embedded_text_prompt_api(CONVERT_MD, FILENAME, TEXT)[0], None
 
 
 def _convert_embedded_api_blocks(tmp_path, mp):
-    return cs._build_embedded_text_prompt_api(CONVERT_MD, FILENAME, TEXT)[1][0]["text"], None
+    return prompting._build_embedded_text_prompt_api(CONVERT_MD, FILENAME, TEXT)[1][0]["text"], None
 
 
 def _ak_cli(tmp_path, mp):
@@ -391,4 +392,4 @@ _ATTACH_EXPECTED = {
 @pytest.mark.parametrize("group", ["text", "docx", "xlsx", "pdf", "image"])
 @pytest.mark.parametrize("engine", [CLI, CODEX, API])
 def test_source_attach_mode_table(engine, group):
-    assert cs._source_attach_mode(engine, group) == _ATTACH_EXPECTED[engine][group]
+    assert prompting._source_attach_mode(engine, group) == _ATTACH_EXPECTED[engine][group]

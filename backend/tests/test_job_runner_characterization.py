@@ -6,7 +6,7 @@
 - 상태 객체(같은 객체 재수출): `cs._JOBS` · `cs._JOBS_LOCK` · `cs._QUEUE` · `cs._ETA_SAMPLES`
 - 함수 어댑터: `cs._do_*`(10개) · `cs._set_phase` · `cs._ensure_worker` · `cs.cancel_job` · `cs.dismiss_job` ·
   `cs.pause_queue`/`resume_queue`/`is_queue_paused` · `cs.list_jobs_overview` · `cs.has_active_jobs` ·
-  `cs._purge_expired_jobs` · `cs._new_job_base`
+  `cs._purge_expired_jobs` · `jobs_base._new_job_base`
 - 훅은 구독자 모듈의 **속성**(`import_run_service.hook_job_*` · `improve_service.collect_job_failure`)을 패치해 기록한다.
 
 `cs._CURRENT_JOB_ID` · `cs._QUEUE_PAUSED` · `cs._WORKER_STARTED`는 재수출되지 않으므로 읽지도 쓰지도 않는다 —
@@ -41,6 +41,7 @@ from services import (
     split_service,
 )
 from services import convert_service as cs
+from services.jobs import _base as jobs_base
 from services import format_detect, llm_output, storage_paths
 
 # kind → `convert_service`의 핸들러 함수 이름(10 kind 전수 — `_process_job` 분기 9 + else 1)
@@ -147,7 +148,7 @@ class _Harness:
     # -- 투입(= `start_*`가 하는 일: 등록 + 워커 확인 + 큐 투입) ---------------------------
     def submit(self, kind: str, job_id: str | None = None, *, behavior=None, **overrides):
         job_id = job_id or f"zz_{kind}_{uuid.uuid4().hex[:8]}"
-        job = cs._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
+        job = jobs_base._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
         job["_label"] = f"label-{job_id}"
         job.update(overrides)
         if behavior is not None:
@@ -179,7 +180,7 @@ class _Harness:
         jid = f"zz_drain_{uuid.uuid4().hex[:8]}"
         ev = threading.Event()
         self._sentinels[jid] = ev
-        job = cs._new_job_base("explain", resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
+        job = jobs_base._new_job_base("explain", resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
         with cs._JOBS_LOCK:
             cs._JOBS[jid] = job
         self.job_ids.append(jid)
@@ -750,7 +751,7 @@ REF_CASES = {
 def test_list_item_shape_and_ref_per_kind(kind):
     values, expected_ref = REF_CASES[kind]
     job_id = f"zz_ref_{kind}_{uuid.uuid4().hex[:6]}"
-    job = cs._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model="opus")
+    job = jobs_base._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model="opus")
     job.update(values)
     job.update({"_label": None, "_run_id": 4, "_run_label": "건 라벨"})
     with cs._JOBS_LOCK:
@@ -835,7 +836,7 @@ def test_purge_expired_jobs_drops_only_stale_terminal_jobs(monkeypatch):
     now = dt.datetime.now()
 
     def make(status, **kw):
-        job = cs._new_job_base("convert", resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
+        job = jobs_base._new_job_base("convert", resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
         job.update({"status": status, **kw})
         return job
 

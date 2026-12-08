@@ -21,6 +21,7 @@ from exceptions import ConflictError, NotFoundError, ValidationAppError
 from schemas.embed import EmbedResolveItem
 from schemas.quiz import QuizQuestionOut
 from services import convert_service as cs
+from services.jobs import _base as jobs_base
 from services import job_runner, llm_output
 from services import document_service, llm_engine_service, srs_service, trash_service
 
@@ -185,13 +186,13 @@ def test_start_job_active_and_concept_ok_and_meta(db, quiet_queue):
 # ⓔⓕⓖ 잡 본체 — 저장·덮어쓰기·취소
 # ---------------------------------------------------------------------------
 def _run_job(monkeypatch, session_factory, job, llm_text):
-    monkeypatch.setattr(cs, "_run_text_prompt", lambda job_id, j: llm_text)
+    monkeypatch.setattr(jobs_base, "_run_text_prompt", lambda job_id, j: llm_text)
     monkeypatch.setattr(cs, "SessionLocal", session_factory)
     return cs._do_explain_extra_job("exx_test", job)
 
 
 def _job_for(doc_id, *, overwrite=False, engine="claude-cli"):
-    job = cs._new_job_base("explain_extra", resolved_engine=engine, requested_engine=engine, model=None)
+    job = jobs_base._new_job_base("explain_extra", resolved_engine=engine, requested_engine=engine, model=None)
     job.update({"document_id": doc_id, "_overwrite": overwrite})
     return job
 

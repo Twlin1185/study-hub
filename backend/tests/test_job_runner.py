@@ -212,6 +212,7 @@ from sqlalchemy.orm import sessionmaker  # noqa: E402
 import database  # noqa: E402
 from database import Base  # noqa: E402
 from services import convert_service as cs  # noqa: E402
+from services.jobs import _base as jobs_base
 from services import storage_paths
 from services import import_run_service, llm_engine_service  # noqa: E402
 from test_job_runner_characterization import _Harness, _wait_until, _status  # noqa: E402
@@ -387,13 +388,13 @@ def test_jobs_started_by_start_functions_have_no_source_bytes_key(h, mem_db, mon
     with cs._JOBS_LOCK:
         convert_job, key_job = cs._JOBS[convert_id], cs._JOBS[key_id]
     assert "_source_bytes" not in convert_job and "_source_bytes" not in key_job
-    assert "_source_bytes" not in cs._new_job_base("convert", resolved_engine="x", requested_engine="x", model=None)
+    assert "_source_bytes" not in jobs_base._new_job_base("convert", resolved_engine="x", requested_engine="x", model=None)
     from pathlib import Path
 
     assert Path(convert_job["_tmp_path"]).read_bytes() == b"hello-bytes"  # 정본 = tmp 파일
     assert Path(key_job["_tmp_path"]).read_bytes() == b"key-bytes"
-    assert cs._read_job_source(convert_job) == b"hello-bytes"
-    assert cs._read_job_source({"_tmp_path": None}) is None
+    assert jobs_base._read_job_source(convert_job) == b"hello-bytes"
+    assert jobs_base._read_job_source({"_tmp_path": None}) is None
     # 대기 중 취소 → 즉시 정리까지 start_* 경유로 확인
     cs.cancel_job(convert_id)
     cs.cancel_job(key_id)
@@ -502,7 +503,7 @@ def test_queued_jobs_run_in_registration_order_after_recovery_and_pause_flag_is_
     ids = []
     for i in range(3):  # 워커를 깨우지 않고 큐에만 적재(= 죽어 있는 동안 쌓인 대기열)
         job_id = f"zz_q_{i}_{uuid.uuid4().hex[:6]}"
-        job = cs._new_job_base("explain", resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
+        job = jobs_base._new_job_base("explain", resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
         job["created_at"] = now - dt.timedelta(seconds=10 - i)
         with cs._JOBS_LOCK:
             cs._JOBS[job_id] = job
