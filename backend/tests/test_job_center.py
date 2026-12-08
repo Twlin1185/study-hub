@@ -23,6 +23,7 @@ from database import Base
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import convert_service as cs
 from services import llm_engine_service as engine_svc
+from services import llm_runner
 from services import improve_service
 from services import settings_service
 
@@ -314,7 +315,7 @@ def test_handle_engine_failure_skips_fallback_when_cancelled():
     즉시 False를 반환한다(취소를 엔진 실패로 오분류해 다른 엔진으로 재시도하면 취소가
     무력화된다)."""
     job = _fake_job("convert", _label="취소 중 폴백 방지", _cancel_requested=True)
-    retry = cs._handle_engine_failure("job_x", job, "claude-cli", Exception("boom"), False)
+    retry = llm_runner._handle_engine_failure("job_x", job, "claude-cli", Exception("boom"), False)
     assert retry is False
     assert job["_error_info"] is None  # 분류 자체가 일어나지 않았다
 
@@ -723,7 +724,7 @@ def test_applied_exam_finalize_not_called_when_cancelled_after_llm_return(monkey
         cs.cancel_job(job_id)
         return '{"items": [{"content": "q", "choices": ["a", "b"], "answer": "a", "basis": []}]}'
 
-    monkeypatch.setattr(cs, "_run_claude_cli_streaming", _fake_llm)
+    monkeypatch.setattr(llm_runner, "_run_claude_cli_streaming", _fake_llm)
 
     finalize_calls: list = []
     monkeypatch.setattr(

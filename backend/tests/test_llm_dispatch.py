@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from services import convert_service, improve_service, llm_engine_service, preview_store
-from services import llm_output, storage_paths
+from services import job_runner, llm_output, llm_runner, storage_paths
 from services import codex_adapter
 from services.fetchers import registry as fetch_registry
 from services.fetchers.base import FetchedExam, FetchedFile, FetchedQuestion
@@ -121,11 +121,11 @@ def rig(monkeypatch) -> _Rig:
         r.parsed.append(text)
         raise _StopAfterParse()
 
-    monkeypatch.setattr(convert_service, "_run_claude_cli_streaming", fake_cli)
-    monkeypatch.setattr(convert_service, "_run_codex_streaming", fake_codex)
-    monkeypatch.setattr(convert_service, "_run_api_streaming", fake_api)
-    monkeypatch.setattr(convert_service, "_set_phase", fake_set_phase)
-    monkeypatch.setattr(convert_service, "_handle_engine_failure", fake_handle)
+    monkeypatch.setattr(llm_runner, "_run_claude_cli_streaming", fake_cli)
+    monkeypatch.setattr(llm_runner, "_run_codex_streaming", fake_codex)
+    monkeypatch.setattr(llm_runner, "_run_api_streaming", fake_api)
+    monkeypatch.setattr(job_runner, "set_phase", fake_set_phase)
+    monkeypatch.setattr(llm_runner, "_handle_engine_failure", fake_handle)
     monkeypatch.setattr(llm_output, "_parse_json_payload", fake_parse)
     monkeypatch.setattr(llm_engine_service, "record_engine_result", fake_record)
     monkeypatch.setattr(improve_service, "load_convert_prompt_with_casebook", lambda: "CONVERT_MD")
@@ -575,13 +575,13 @@ def test_cp949_recoded_tmp_created_only_at_fallback_to_cli(name, src, rig, tmp_p
     rig.script[src] = [_exc_for(src)]
     rig.handle_script = [("switch", CLI, None)]
     seen_at_failure: list = []
-    inner_handle = convert_service._handle_engine_failure  # rig가 패치한 가짜
+    inner_handle = llm_runner._handle_engine_failure  # rig가 패치한 가짜
 
     def observing_handle(job_id, job_, engine, exc, attempted_fallback):
         seen_at_failure.append((job_.get("_cli_recoded_path"), list(job_["_extra_tmp_paths"])))
         return inner_handle(job_id, job_, engine, exc, attempted_fallback)
 
-    monkeypatch.setattr(convert_service, "_handle_engine_failure", observing_handle)
+    monkeypatch.setattr(llm_runner, "_handle_engine_failure", observing_handle)
 
     _run(invoke)
 

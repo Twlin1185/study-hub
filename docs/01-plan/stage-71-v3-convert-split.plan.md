@@ -438,3 +438,28 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 - **P4 Grep(조건)**: `import_service.py`에서 `format_detect`·`llm_output`·`fetch_source` 매칭 **0건** — `import_service`가 `format_detect`를 import하지 않는다(조건 충족).
 - **지연 import 현황(§2 J 기준선 14)**: `import_service.py:326·1578` 제거 → **12**(잔여 = `convert_service.py` 4 · `applied_exam_service.py` 2 · `import_run_service.py` 2 · `improve_service.py` 4).
 - **판정 필요**: 없음.
+
+### 7.5 PR-C llm_runner 이전 (2026-12-09 · 브랜치 `stage-71c-llm-runner`)
+
+- **커밋**: `b00b16f`(운영 이동 + 테스트 T1·T5) · 이 소절(문서)이 마지막 커밋.
+- **옮긴 심볼(`convert_service.py` → `llm_runner.py`, 본문 그대로)**: `_job_run_hooks` · `_run_claude_cli_streaming` · `_run_api_streaming` · `_run_codex_streaming`(§7.3 P1 — 어댑터 3종은 소멸이 아니라 이름·시그니처(`job_id` kw 포함)·본문 그대로 정식 경계로 이동 · "테스트 패치 지점" 문구는 정식 경계 설명으로 그대로 둠) · `_handle_engine_failure` · `PromptBuilder` · `_dispatch_engine_call` · `_run_llm_with_fallback`. `_dispatch_engine_call`은 어댑터를 같은 모듈의 전역 이름으로 호출(현행 맨이름 호출 무변).
+- **바뀐 줄(본문 무변 증명)**: 이동 텍스트에서 달라진 것은 ⓘ 이음매 이름 → `job_runner` 정본 접두 11곳(`_JOBS_LOCK`→`job_runner.JOBS_LOCK` · `_JOBS`→`job_runner.JOBS` · `_touch_activity`→`job_runner.touch_activity` · `_register_job_proc`→`job_runner.register_job_proc` · `_JobCancelled`→`job_runner.JobCancelled` · `_raise_if_cancelled`→`job_runner.raise_if_cancelled` · `_set_phase`→`job_runner.set_phase`) ⓙ 자기참조 접두 제거(`llm_runner.RunHooks`·`run_claude_cli(`·`run_api(`·`run_codex(` → 맨이름) 뿐. `convert_service.py` 남은 호출자 9곳은 `llm_runner._run_llm_with_fallback(` 접두. `llm_runner`의 새 import = `database.SessionLocal` · `job_runner` · `settings_service`(+`typing.Tuple`) — 순환 0(`llm_runner`를 import하는 모듈은 `convert_service`·`llm_output`뿐이고 `llm_runner`는 둘 다 import하지 않는다 · `main`·`convert_service`·`llm_output`·`job_runner`·`llm_runner` 새 인터프리터 단독 import 전부 성공).
+- **`llm_runner → services.jobs` 의존: 없음**(어댑터·훅·디스패치는 `_IMAGE_MEDIA_TYPES`·`_api_content_blocks_for_file`을 부르지 않는다 — 그 둘은 convert 빌더용이라 `convert_service`에 남고 PR-D `_prompting` 몫).
+- **줄 수**: `llm_runner.py` 287 → **382**(1,000 이하) · `convert_service.py` 2638 → **2470**.
+- **남긴 다리**: **0**(`API_MAX_OUTPUT_TOKENS` 다리 1줄 삭제 — 상수 사용처가 전부 `llm_runner`로 갔다). 삭제 대상으로 `convert_service.py`에 남겨 둔 것(P7 — PR-G): `_register_job_proc` 어댑터(호출자는 `llm_runner`로 가며 `job_runner.register_job_proc` 직접 호출로 바뀌어 이제 `convert_service` 안 호출자 0) · `_claude_cli_args`.
+- **테스트 diff의 T 분류**(단언·기대값·테스트 수 무변):
+
+| 파일 | T1(접두) | T5(`setattr` 대상) | import 줄 |
+|---|---|---|---|
+| `test_llm_dispatch.py` | 1(`inner_handle = llm_runner._handle_engine_failure`) | 6(어댑터 3 · `_handle_engine_failure` 2 → `llm_runner` · `_set_phase` → `job_runner.set_phase`) | 1 |
+| `test_engine_controls.py` | 2(`_handle_engine_failure(`) | 2(`SessionLocal` → `llm_runner`) | 2(함수 안 `convert_service` → `llm_runner`) |
+| `test_explanation_extra.py` | 0 | 4(`_set_phase` → `job_runner.set_phase`) | 1 |
+| `test_improve.py` | 0 | 1(`_run_claude_cli_streaming`) | 1 |
+| `test_job_center.py` | 1(`_handle_engine_failure(`) | 1(`_run_claude_cli_streaming`) | 1 |
+| `test_doc_format_detect.py` | 0 | 1(`_run_api_streaming`) | 1 |
+| **합계** | **4** | **15** | 7 |
+
+  - T5 중 `_set_phase` 5곳은 `job_runner.set_phase` 패치로 옮겼다 — §7.1 ② 점검대로 `job_runner` 내부 호출자 0이라 가로채는 호출자가 늘지 않고, `convert_service._set_phase` 어댑터도 호출 시점에 `job_runner.set_phase`를 찾아 `rig.phases`가 같은 순서로 쌓인다(전건 통과로 확인). 어댑터 5곳은 시그니처(`job_id` kw)가 그대로라 `call["job_id"]` 단언이 무수정 통과.
+- **게이트**: `-Full` **1666 passed · 0 failed**(감소 0) · `invariant-scan` **PASS**(기준선 diff 0) · 골든 diff 0 · `frontend/**`·`prompts/**`·`alembic/**`·`models`·`schemas/**`·`routers/**` diff 0.
+- **"실행기 호출부" Grep**(`backend/**` 테스트 제외): `run_claude_cli(`·`run_api(`·`run_codex(` — 정의 3줄(`llm_runner.py:58·188·270`) + 호출 3줄(`llm_runner.py:327·341·356` 어댑터 안) = **전부 `llm_runner.py`**, 그 밖 파일 **0**. `_dispatch_engine_call` 정의 **1곳**(`llm_runner.py:414`) · 호출은 같은 파일 `:445·452`뿐.
+- **판정 필요**: 없음.

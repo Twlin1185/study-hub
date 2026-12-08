@@ -21,7 +21,7 @@ from exceptions import ConflictError, NotFoundError, ValidationAppError
 from schemas.embed import EmbedResolveItem
 from schemas.quiz import QuizQuestionOut
 from services import convert_service as cs
-from services import llm_output
+from services import job_runner, llm_output
 from services import document_service, llm_engine_service, srs_service, trash_service
 
 MARKER_ORIGIN = "> [AI 생성 해설] 2026-01-01 · Claude CLI — 원본 자료에 없는 LLM 생성 풀이입니다. 오류가 보이면 오류 신고로 재생성하세요."
@@ -203,7 +203,7 @@ def test_job_saves_with_marker_and_leaves_other_columns(db, session_factory, mon
         explanation_blocks='{"version":1,"blocks":[]}',
         blocks_version=1,
     )
-    monkeypatch.setattr(cs, "_set_phase", lambda *a, **k: None)
+    monkeypatch.setattr(job_runner, "set_phase", lambda *a, **k: None)
     result = _run_job(
         monkeypatch, session_factory, _job_for(doc.id), '{"explanation_extra": "**단계별로 왜 그런가** 본문"}'
     )
@@ -220,7 +220,7 @@ def test_job_saves_with_marker_and_leaves_other_columns(db, session_factory, mon
 
 
 def test_job_overwrite_and_save_time_recheck(db, session_factory, monkeypatch):
-    monkeypatch.setattr(cs, "_set_phase", lambda *a, **k: None)
+    monkeypatch.setattr(job_runner, "set_phase", lambda *a, **k: None)
     doc = _doc(db, extra="> [AI 추가 해설] old\n\n옛 본문")
     _run_job(monkeypatch, session_factory, _job_for(doc.id, overwrite=True), '{"explanation_extra": "새 본문"}')
     db.expire_all()
@@ -234,7 +234,7 @@ def test_job_overwrite_and_save_time_recheck(db, session_factory, monkeypatch):
 
 
 def test_job_cancelled_saves_nothing(db, session_factory, monkeypatch):
-    monkeypatch.setattr(cs, "_set_phase", lambda *a, **k: None)
+    monkeypatch.setattr(job_runner, "set_phase", lambda *a, **k: None)
     doc = _doc(db)
     job = _job_for(doc.id)
     job["_cancel_requested"] = True
@@ -245,7 +245,7 @@ def test_job_cancelled_saves_nothing(db, session_factory, monkeypatch):
 
 
 def test_job_invalid_output_saves_nothing(db, session_factory, monkeypatch):
-    monkeypatch.setattr(cs, "_set_phase", lambda *a, **k: None)
+    monkeypatch.setattr(job_runner, "set_phase", lambda *a, **k: None)
     doc = _doc(db)
     with pytest.raises(llm_output.InvalidLlmOutputError):
         _run_job(monkeypatch, session_factory, _job_for(doc.id), '{"explanation_extra": ""}')

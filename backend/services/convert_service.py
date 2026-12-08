@@ -82,8 +82,6 @@ from services.fetchers.base import (
 DEFAULT_TIMEOUT_SECONDS = 600  # 기본 10분 (지시서)
 JOB_TTL = job_runner.JOB_TTL  # V-R4 재수출(같은 값)
 
-API_MAX_OUTPUT_TOKENS = llm_runner.API_MAX_OUTPUT_TOKENS  # stage-71 다리 — 상수 정본 = llm_runner(PR-C에서 이 줄 삭제)
-
 _LOGGER = logging.getLogger(__name__)
 
 # stage-69(V3-05) — 잡 레지스트리·큐·워커·취소·일시정지·ETA는 `job_runner`로 이동했다.
@@ -130,44 +128,6 @@ def _write_tmp_file(job_id: str, filename: str, data: bytes) -> Path:
 _claude_cli_args = claude_cli_adapter.stream_args
 
 
-def _job_run_hooks(job_id: str) -> llm_runner.RunHooks:
-    """실행기(`llm_runner`)가 잡 레지스트리에 닿는 지점을 콜백으로 묶는다 — 락 범위는 이동 전과
-    같다. 잡이 레지스트리에 없으면 핸들 등록·해제는 무동작, 취소 확인은 False(`if job is not None`)."""
-
-    def _on_api_stream(stream: Optional[Any]) -> None:
-        with _JOBS_LOCK:
-            job = _JOBS.get(job_id)
-            if job is not None:
-                job["_api_stream"] = stream
-
-    def _is_cancelled() -> bool:
-        with _JOBS_LOCK:
-            job = _JOBS.get(job_id)
-            return bool(job is not None and job.get("_cancel_requested"))
-
-    return llm_runner.RunHooks(
-        on_activity=lambda **kwargs: _touch_activity(job_id, **kwargs),
-        on_process=lambda proc: _register_job_proc(job_id, proc),
-        on_api_stream=_on_api_stream,
-        is_cancelled=_is_cancelled,
-        cancel_exc=_JobCancelled,
-    )
-
-
-def _run_claude_cli_streaming(
-    prompt: str, *, timeout_seconds: int, job_id: str, model: Optional[str] = None
-) -> str:
-    """`--output-format stream-json`으로 실행해 스트림 이벤트마다 잡의 last_activity_at·
-    usage를 갱신한다. 반환값은 최종 result 텍스트(기존 `_extract_text_result`와 동일 의미).
-
-    `model`(설계 §4.23 ⓑ) — `None`이면 `--model` 플래그를 전달하지 않는다(사용자 CLI
-    구성 기본값 — 무설정 시 동작 불변). 본체는 `llm_runner.run_claude_cli` — 이 어댑터는
-    잡 결합(`_job_run_hooks`)만 주입한다(테스트 패치 지점)."""
-    return llm_runner.run_claude_cli(
-        prompt, timeout_seconds=timeout_seconds, model=model, hooks=_job_run_hooks(job_id)
-    )
-
-
 # ---------------------------------------------------------------------------
 # API 엔진 실행 — anthropic SDK 스트리밍 (F34)
 # ---------------------------------------------------------------------------
@@ -202,25 +162,6 @@ def _api_content_blocks_for_file(path: Path, *, group: str, file_type: str) -> L
     return [{"type": "text", "text": f"\n\n## 원본 파일 내용 ({path.name})\n\n{text}\n"}]
 
 
-def _run_api_streaming(
-    prompt_text: str,
-    *,
-    file_blocks: Optional[List[dict]],
-    timeout_seconds: int,
-    job_id: str,
-    model: str,
-) -> str:
-    # 본체는 `llm_runner.run_api` — 이 어댑터는 잡 결합(`_job_run_hooks`)만 주입한다(테스트 패치 지점).
-    return llm_runner.run_api(
-        prompt_text,
-        file_blocks=file_blocks,
-        timeout_seconds=timeout_seconds,
-        model=model,
-        max_tokens=API_MAX_OUTPUT_TOKENS,
-        hooks=_job_run_hooks(job_id),
-    )
-
-
 # ---------------------------------------------------------------------------
 # 잡 진행 가시화 (S8, 설계 §4.11 progress) — phase/활동/usage/ETA
 # ---------------------------------------------------------------------------
@@ -247,105 +188,6 @@ def _estimate_eta_ms(kind: str, size: int) -> Optional[int]:
 
 def _progress_snapshot(job: dict) -> dict:
     return job_runner.progress_snapshot(job)  # V-R4 어댑터
-
-
-# ---------------------------------------------------------------------------
-# 오류 처리 — 구조화 + 한도 기억 + (fallback='auto'면) 1회 자동 엔진 전환
-# ---------------------------------------------------------------------------
-def _handle_engine_failure(
-    job_id: str, job: dict, engine: str, exc: Exception, attempted_fallback: bool
-) -> bool:
-    """엔진 실패를 error_info로 구조화하고 한도를 기억한다. fallback='auto'이고 priority상
-    다음 available 엔진이 있으며 아직 폴백을 시도하지 않았다면 job['_engine']을 바꾸고
-    True(재시도)를 반환한다. 그렇지 않으면 job['_error_info']를 채우고 False를 반환한다
-    (호출부가 그대로 raise). 다음 후보는 항상 `llm.priority` 배열에서 찾는다(설계 §4.17 ③)
-    — `other = "api" if engine == "cli" else "cli"` 류의 이항 분기는 두지 않는다.
-
-    S22(F48 ②) — 취소가 확정된 잡은 폴백을 시도하지 않는다(취소 도중 발생한 예외를 "엔진
-    실패"로 오분류해 다른 엔진으로 재시도하면 취소가 무력화된다) — 분류·한도 기억·재시도
-    판단 전부 건너뛰고 즉시 False를 반환해 호출부가 그대로 raise하게 둔다(`_process_job`이
-    이미 'cancelled'로 확정된 잡은 이 예외를 오류로 기록하지 않는다)."""
-    if job.get("_cancel_requested"):
-        return False
-    base = llm_engine_service.classify_engine_failure(engine, exc)
-
-    db = SessionLocal()
-    try:
-        error_info = llm_engine_service.build_error_info(db, engine, base)
-        llm_engine_service.remember_limit(db, engine, error_info)
-        fallback_policy = settings_service.get_setting(db, "llm.fallback", "ask")
-        next_engine = error_info.get("fallback_engine")
-        # 검토 지적 ① — 폴백 시 선택 모델도 다음 엔진 기준으로 함께 갱신한다(같은 db
-        # 세션 안에서 조회). 갱신하지 않으면 이전 엔진의 모델 id가 새 엔진에 그대로
-        # 넘어가 존재하지 않는 모델로 호출되는 사고가 난다(설계 §4.23 ⓑ).
-        next_model = llm_engine_service.get_selected_model(db, next_engine) if next_engine else None
-    finally:
-        db.close()
-
-    llm_engine_service.record_engine_result(engine, success=False, error_kind=error_info["kind"])
-
-    if not attempted_fallback and fallback_policy == "auto" and next_engine:
-        with _JOBS_LOCK:
-            job["_engine"] = next_engine
-            job["_model"] = next_model
-            job["_fallback_used"] = True
-        return True
-
-    with _JOBS_LOCK:
-        job["_error_info"] = error_info
-    return False
-
-
-# ---------------------------------------------------------------------------
-# 엔진 호출 공용 함수 (stage-67 V3-03) — 실행기 3종을 부르는 유일한 곳 + 폴백 루프
-# ---------------------------------------------------------------------------
-PromptBuilder = Callable[[str], Tuple[str, Optional[List[dict]]]]  # engine -> (prompt, api_file_blocks)
-
-
-def _dispatch_engine_call(job_id: str, job: dict, engine: str, build_prompt: PromptBuilder) -> str:
-    """현재 엔진용 프롬프트를 조립(`build_prompt(engine)`)해 해당 실행기를 1회 호출하고 성공을
-    기록한다. 실행기는 호출 시점에 모듈 전역 이름으로 찾는다(테스트 패치 지점)."""
-    prompt, blocks = build_prompt(engine)
-    if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
-        text_result = _run_claude_cli_streaming(
-            prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-        )
-    elif engine == llm_engine_service.ENGINE_CODEX_CLI:
-        text_result = _run_codex_streaming(
-            prompt, timeout_seconds=job["_timeout"], job_id=job_id, model=job.get("_model")
-        )
-    else:
-        text_result = _run_api_streaming(
-            prompt,
-            file_blocks=blocks,
-            timeout_seconds=job["_timeout"],
-            job_id=job_id,
-            model=job.get("_model") or llm_engine_service.DEFAULT_API_MODEL,
-        )
-    llm_engine_service.record_engine_result(engine, success=True)
-    return text_result
-
-
-def _run_llm_with_fallback(
-    job_id: str, job: dict, build_prompt: PromptBuilder, *, fallback: bool = True
-) -> str:
-    """엔진 호출 + (fallback=True) 취소 체크·`llm_running` 단계·실패 처리·1회 자동 엔진 전환 루프.
-    `fallback=False`는 단발 호출(취소 체크·단계 표시·실패 처리 0 — 회귀 재검증 전용).
-    `preparing`·`parsing` 단계는 호출부 몫이다."""
-    if not fallback:
-        return _dispatch_engine_call(job_id, job, job["_engine"], build_prompt)
-    attempted_fallback = False
-    while True:
-        _raise_if_cancelled(job)  # S22(F48 ②) — 취소 확정 시 다음 엔진 호출 전에 조기 종료
-        engine = job["_engine"]
-        _set_phase(job_id, "llm_running")
-        try:
-            return _dispatch_engine_call(job_id, job, engine, build_prompt)
-        except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
-            if _handle_engine_failure(job_id, job, engine, exc, attempted_fallback):
-                attempted_fallback = True
-                continue
-            raise
 
 
 # ---------------------------------------------------------------------------
@@ -643,16 +485,6 @@ def _register_job_proc(job_id: str, proc: Optional[subprocess.Popen]) -> None:
     job_runner.register_job_proc(job_id, proc)  # V-R4 어댑터(본체 = `job_runner`)
 
 
-def _run_codex_streaming(
-    prompt: str, *, timeout_seconds: int, job_id: str, model: Optional[str] = None
-) -> str:
-    """`model`(설계 §4.23 ⓑ) — `None`이면 `-m` 플래그를 전달하지 않는다(현행 동작 불변).
-    본체는 `llm_runner.run_codex` — 이 어댑터는 잡 결합(`_job_run_hooks`)만 주입한다(테스트 패치 지점)."""
-    return llm_runner.run_codex(
-        prompt, timeout_seconds=timeout_seconds, model=model, hooks=_job_run_hooks(job_id)
-    )
-
-
 # ---------------------------------------------------------------------------
 # S16(F42) — A군(codex·api 전체 + CLI cp949)·B군(3엔진 공통) 프롬프트: 판별·추출된
 # 텍스트를 파일 경로가 아니라 프롬프트 본문에 직접 삽입한다(§4.18 ①③④ — Claude Code
@@ -750,7 +582,7 @@ def _do_convert(job_id: str, job: dict) -> dict:
             )
         return prompt_text + suffix, blocks
 
-    text_result = _run_llm_with_fallback(job_id, job, _build_prompt)
+    text_result = llm_runner._run_llm_with_fallback(job_id, job, _build_prompt)
 
     _set_phase(job_id, "parsing")
     payload = llm_output._parse_json_payload(text_result)
@@ -1003,7 +835,7 @@ def _do_fetch(job_id: str, job: dict) -> dict:
             prompt = f"{convert_md}\n\n---\n\n{directives}\n\n최종 출력은 순수 JSON 객체 하나만."
             return prompt, None
 
-    text_result = _run_llm_with_fallback(job_id, job, _build_prompt)
+    text_result = llm_runner._run_llm_with_fallback(job_id, job, _build_prompt)
 
     _set_phase(job_id, "parsing")
     payload = llm_output._parse_json_payload(text_result)
@@ -1382,7 +1214,7 @@ def _normalize_regenerate_draft(payload: dict) -> dict:
 
 def _do_regenerate(job_id: str, job: dict) -> dict:
     _set_phase(job_id, "preparing")
-    text_result = _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
+    text_result = llm_runner._run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
 
     _set_phase(job_id, "parsing")
     payload = llm_output._parse_json_payload(text_result)
@@ -1635,7 +1467,7 @@ def _do_answer_key_job(job_id: str, job: dict) -> dict:
             tmp_path, source_filename, group=detected.group, file_type=detected.file_type
         )
 
-    text_result = _run_llm_with_fallback(job_id, job, _build_prompt)
+    text_result = llm_runner._run_llm_with_fallback(job_id, job, _build_prompt)
 
     _set_phase(job_id, "parsing")
     payload = llm_output._parse_json_payload(text_result)
@@ -1757,7 +1589,7 @@ def _run_text_prompt(job_id: str, job: dict) -> str:
     `record_engine_result`). `_do_explain_job`의 호출 루프를 그대로 추출 — explain·explain_extra
     공용(공용 함수 `_run_llm_with_fallback`을 부르는 얇은 껍데기 — 테스트 패치 지점이라 유지)."""
     _set_phase(job_id, "preparing")
-    return _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
+    return llm_runner._run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
 
 
 def _do_explain_job(job_id: str, job: dict) -> dict:
@@ -2160,7 +1992,7 @@ def _normalize_applied_exam_items(payload: Any) -> List[dict]:
 
 def _do_applied_exam_job(job_id: str, job: dict) -> dict:
     _set_phase(job_id, "preparing")
-    text_result = _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
+    text_result = llm_runner._run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
 
     _set_phase(job_id, "parsing")
     payload = llm_output._parse_json_payload(text_result)
@@ -2251,7 +2083,7 @@ def get_applied_exam_job(gen_id: str, job_id: str) -> dict:
 # ---------------------------------------------------------------------------
 def _do_improve_proposal_job(job_id: str, job: dict) -> dict:
     _set_phase(job_id, "preparing")
-    text_result = _run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
+    text_result = llm_runner._run_llm_with_fallback(job_id, job, lambda engine: (job["_prompt"], None))
 
     _set_phase(job_id, "parsing")
     payload = llm_output._parse_json_payload(text_result)
@@ -2427,7 +2259,7 @@ def _regression_run_case(job_id: str, job: dict, record: dict) -> Tuple[str, Opt
 
     try:
         # 단발 호출(fallback=False) — 취소 체크·단계 표시·`_handle_engine_failure` 없음(현행 보존).
-        text_result = _run_llm_with_fallback(job_id, job, _build_prompt, fallback=False)
+        text_result = llm_runner._run_llm_with_fallback(job_id, job, _build_prompt, fallback=False)
     except (ClaudeCliError, llm_engine_service.ApiEngineError, codex_adapter.CodexCliError) as exc:
         base = llm_engine_service.classify_engine_failure(engine, exc)
         new_kind = base.get("kind") or "other"
@@ -2569,7 +2401,7 @@ def _do_split_analyze_job(job_id: str, job: dict) -> dict:
 
     _set_phase(job_id, "preparing")
     prompt = job["_prompt"]
-    text_result = _run_llm_with_fallback(job_id, job, lambda engine: (prompt, None))
+    text_result = llm_runner._run_llm_with_fallback(job_id, job, lambda engine: (prompt, None))
 
     _set_phase(job_id, "parsing")
     payload = llm_output._parse_json_payload(text_result)
