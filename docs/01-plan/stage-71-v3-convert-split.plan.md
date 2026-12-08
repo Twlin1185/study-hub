@@ -445,7 +445,7 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 - **옮긴 심볼(`convert_service.py` → `llm_runner.py`, 본문 그대로)**: `_job_run_hooks` · `_run_claude_cli_streaming` · `_run_api_streaming` · `_run_codex_streaming`(§7.3 P1 — 어댑터 3종은 소멸이 아니라 이름·시그니처(`job_id` kw 포함)·본문 그대로 정식 경계로 이동 · "테스트 패치 지점" 문구는 정식 경계 설명으로 그대로 둠) · `_handle_engine_failure` · `PromptBuilder` · `_dispatch_engine_call` · `_run_llm_with_fallback`. `_dispatch_engine_call`은 어댑터를 같은 모듈의 전역 이름으로 호출(현행 맨이름 호출 무변).
 - **바뀐 줄(본문 무변 증명)**: 이동 텍스트에서 달라진 것은 ⓘ 이음매 이름 → `job_runner` 정본 접두 11곳(`_JOBS_LOCK`→`job_runner.JOBS_LOCK` · `_JOBS`→`job_runner.JOBS` · `_touch_activity`→`job_runner.touch_activity` · `_register_job_proc`→`job_runner.register_job_proc` · `_JobCancelled`→`job_runner.JobCancelled` · `_raise_if_cancelled`→`job_runner.raise_if_cancelled` · `_set_phase`→`job_runner.set_phase`) ⓙ 자기참조 접두 제거(`llm_runner.RunHooks`·`run_claude_cli(`·`run_api(`·`run_codex(` → 맨이름) 뿐. `convert_service.py` 남은 호출자 9곳은 `llm_runner._run_llm_with_fallback(` 접두. `llm_runner`의 새 import = `database.SessionLocal` · `job_runner` · `settings_service`(+`typing.Tuple`) — 순환 0(`llm_runner`를 import하는 모듈은 `convert_service`·`llm_output`뿐이고 `llm_runner`는 둘 다 import하지 않는다 · `main`·`convert_service`·`llm_output`·`job_runner`·`llm_runner` 새 인터프리터 단독 import 전부 성공).
 - **`llm_runner → services.jobs` 의존: 없음**(어댑터·훅·디스패치는 `_IMAGE_MEDIA_TYPES`·`_api_content_blocks_for_file`을 부르지 않는다 — 그 둘은 convert 빌더용이라 `convert_service`에 남고 PR-D `_prompting` 몫).
-- **줄 수**: `llm_runner.py` 287 → **382**(1,000 이하) · `convert_service.py` 2638 → **2470**.
+- **줄 수**: `llm_runner.py` 287 → **457**(1,000 이하) · `convert_service.py` 2638 → **2470**.
 - **남긴 다리**: **0**(`API_MAX_OUTPUT_TOKENS` 다리 1줄 삭제 — 상수 사용처가 전부 `llm_runner`로 갔다). 삭제 대상으로 `convert_service.py`에 남겨 둔 것(P7 — PR-G): `_register_job_proc` 어댑터(호출자는 `llm_runner`로 가며 `job_runner.register_job_proc` 직접 호출로 바뀌어 이제 `convert_service` 안 호출자 0) · `_claude_cli_args`.
 - **테스트 diff의 T 분류**(단언·기대값·테스트 수 무변):
 
@@ -462,4 +462,45 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
   - T5 중 `_set_phase` 5곳은 `job_runner.set_phase` 패치로 옮겼다 — §7.1 ② 점검대로 `job_runner` 내부 호출자 0이라 가로채는 호출자가 늘지 않고, `convert_service._set_phase` 어댑터도 호출 시점에 `job_runner.set_phase`를 찾아 `rig.phases`가 같은 순서로 쌓인다(전건 통과로 확인). 어댑터 5곳은 시그니처(`job_id` kw)가 그대로라 `call["job_id"]` 단언이 무수정 통과.
 - **게이트**: `-Full` **1666 passed · 0 failed**(감소 0) · `invariant-scan` **PASS**(기준선 diff 0) · 골든 diff 0 · `frontend/**`·`prompts/**`·`alembic/**`·`models`·`schemas/**`·`routers/**` diff 0.
 - **"실행기 호출부" Grep**(`backend/**` 테스트 제외): `run_claude_cli(`·`run_api(`·`run_codex(` — 정의 3줄(`llm_runner.py:58·188·270`) + 호출 3줄(`llm_runner.py:327·341·356` 어댑터 안) = **전부 `llm_runner.py`**, 그 밖 파일 **0**. `_dispatch_engine_call` 정의 **1곳**(`llm_runner.py:414`) · 호출은 같은 파일 `:445·452`뿐.
+- **판정 필요**: 없음.
+
+### 7.6 PR-D jobs 뼈대 (2026-12-09 · 브랜치 `stage-71d-jobs-skeleton`)
+
+- **커밋**: `696d929`(운영 이동 + 호출부 접두 + 기준선 자리 이동 + 테스트 T1·T5) · 이 소절(문서 · §7.5 `llm_runner.py` 줄 수 정정 "287 → 382" → **"287 → 457"** 포함)이 마지막 커밋.
+- **옮긴 심볼(본문 그대로 — 바뀐 것은 이음매 이름 → `job_runner` 정본 접두 7곳뿐: `_JOBS_LOCK`→`job_runner.JOBS_LOCK` · `_set_phase`→`job_runner.set_phase`)**
+  - `services/jobs/_base.py`(256줄): `DEFAULT_TIMEOUT_SECONDS` · `_write_tmp_file` · `_classify_job_failure` · `_cleanup_job_tmp` · `_read_job_source` · `_loads_json` · `rebuild_job_record` · `sweep_convert_tmp` · `_ensure_cli_recoded_tmp` · `_resolve_engine_and_model` · `_new_job_base` · `_run_text_prompt`.
+  - `services/jobs/_prompting.py`(214줄): `_IMAGE_MEDIA_TYPES` · `_api_content_blocks_for_file` · `_assemble_source_prompt` · `_api_text_block` · `_source_attach_mode` · convert 빌더 3 + 임베디드 2(`_build_convert_prompt_cli/api/codex` · `_build_embedded_text_prompt(_api)`) · 지시 줄 생성기 4(`_fetch_category_path` · `_category_directive_lines` · `_fetch_directives` · `_manual_category_directives`) · `_explanation_spec_lines`. `## 원본 출처` 리터럴은 PR-H까지 그대로.
+  - `services/jobs/__init__.py`(37줄): `job_runner.configure(cleanup=_base._cleanup_job_tmp, classify_failure=_base._classify_job_failure)` + `register_handler` 10줄(주석 포함 본문 그대로 · lane/requeue 값 무변).
+  - `job_runner.py`: `job_label` · `set_job_run_label` 추가(레지스트리만 — import = 표준 라이브러리(+`Sequence`) + `exceptions` 그대로) → `import_run_service`의 지연 import 2줄 제거(`job_runner.job_label(`·`set_job_run_label(` 최상위 접두) · `job_recovery`의 `rebuild_job_record`·`sweep_convert_tmp` 참조 → `jobs_base.`.
+- **줄 수**: `convert_service.py` 2470 → **1993** · `job_runner.py` 1086 → **1105** · `jobs/_base.py` 256 · `jobs/_prompting.py` 214 · `jobs/__init__.py` 37.
+- **배선 현황 · 순환 실측**(§2 D 보고 조건 — 해당 없음, 깔끔히 풀림)
+  - 방향: `convert_service` →(최상위) `services.jobs._base`·`_prompting` → 패키지 `__init__` 선행 실행 → `__init__`이 `from services import convert_service`(부분 초기화 모듈 — 속성은 **호출 시점**에만 조회: 핸들러는 늦은 결합 lambda) · 반대 진입(`services.jobs`·`services.jobs._base` 먼저)은 `__init__` → `convert_service` → `jobs._base`(패키지 부분 초기화 중 서브모듈 import)로 안전. `_base`·`_prompting`은 `convert_service`·kind 모듈을 import하지 않는다(`_wiring.py` 분리 불필요).
+  - **등록 시점**: `convert_service` 단독 import · `services.jobs` · `services.jobs._base` · `job_recovery`(`_base` 경유) · `backup_service` · `main` 어느 진입이든 10 kind 등록됨(새 인터프리터 개별 import로 `sorted(job_runner._HANDLERS)` = 10 kind 확인). `import_run_service` 단독 import는 종전에도 등록이 없다(무변).
+  - **구독 순서**: 위 진입점 전부 `['services.improve_service', 'services.import_run_service']`(PR-A 서브프로세스 테스트 `_ENTRY_MODULE = services.convert_service` 통과 · `__init__` 맨 위에 `improve_service` → `import_run_service` 순서를 명시).
+- **남긴 다리**: ⓘ `jobs/__init__.py`의 `from services import convert_service` + lambda 10개가 `convert_service._do_*`를 가리킴(PR-E/F에서 kind 모듈로 교체) ⓙ 이 PR이 새로 만든 재수출 **0**(이동한 심볼은 호출자를 `jobs_base.`·`prompting.`·`job_runner.`로 직접 바꿈 — `convert_service.py`의 import 별칭: `from services.jobs import _base as jobs_base` · `from services.jobs import _prompting as prompting` — PR-E/F의 kind 모듈도 같은 별칭을 쓴다). 기존 V-R4 이음매·`_register_job_proc`·`_claude_cli_args`는 PR-G.
+- **기준선 자리 이동(§2 H)**: `scripts/invariant-baseline.json` — `fs-mutate`
+  - before: `"backend/services/convert_service.py":  2,` (실제 일치 1 — `_cleanup_job_tmp`의 `target.unlink(`)
+  - after: `"backend/services/jobs/_base.py":  1,` (실제 일치 **1**) — 같은 줄 자리에서 교체. `fs-mutate` 합계 16 → **15**(증가 0 · 느슨했던 1 정리) · 다른 규칙·파일 항목 diff 0 · `-UpdateBaseline` 미사용(수동 1줄). 삭제 호출 본문 무변.
+- **테스트 diff의 T 분류**(단언·기대값·테스트 수 무변):
+
+| 파일 | T1(접두) | T5(`setattr` 대상) | 비고 |
+|---|---|---|---|
+| `test_doc_format_detect.py` | 7 | 0 | import 줄 2(`jobs_base`·`prompting`) |
+| `test_prompt_snapshots.py` | 7 | 1(`_api_content_blocks_for_file` → `prompting`) | |
+| `test_import_runs.py` | 7 | 0 | |
+| `test_convert_directives.py` | 5 | 0 | |
+| `test_job_center.py` | 5 | 0 | |
+| `test_job_runner_characterization.py` | 5 | 0 | |
+| `test_job_runner.py` | 4 | 0 | |
+| `test_job_recovery.py` | 3 | 0 | |
+| `test_split_import.py` | 2 | 0 | |
+| `test_explanation_extra.py` | 1 | 1(`_run_text_prompt` → `jobs_base`) | |
+| `test_job_lanes.py` · `test_job_persistence_characterization.py` · `test_job_retention.py` · `test_job_store.py` · `test_llm_dispatch.py` | 각 1 | 0 | `test_llm_dispatch.py`는 `_fixed_builder`의 `getattr(convert_service, func_name)`을 `getattr(jobs_base if hasattr(jobs_base, func_name) else convert_service, func_name)`로 — **이름 해석 모듈 선택**(T5 변형 1줄 — `_run_text_prompt`가 `_base`로 가 이름→모듈 매핑이 둘이 됨 · 단언 무변) |
+| `test_convert_split_characterization.py`(PR-A 특성) | 0 | 0 | 별칭 블록 2줄: `jobs_base`(실제 import) · `labels = job_runner`(T2 — §7.2 끝 메모대로) |
+| **합계** | **51** | **2 (+선택 1)** | 테스트에서 `cs.job_label`·`set_job_run_label` 사용 0이라 T2 접두 치환은 특성 파일 별칭 1건뿐 |
+
+  conftest 격리 대상 수 무변(8).
+- **게이트**: `-Full` **1666 passed · 0 failed**(감소 0) · `invariant-scan` **PASS**(기준선 diff = 위 자리 이동 1줄뿐) · 골든 diff 0 · `frontend/**`·`prompts/**`·`alembic/**`·`models`·`schemas/**`·`routers/**` diff 0.
+- **`job_runner.py` import(Grep)**: 표준 라이브러리(`datetime`·`logging`·`os`·`queue`·`subprocess`·`threading`·`typing`) + `exceptions` — 서비스 import 0 유지.
+- **지연 import 수**(§2 J 기준선 14 → PR-B 12): `import_run_service.py:519·1211` 제거 → **10**(잔여 = `convert_service.py` 4 · `applied_exam_service.py` 2 · `improve_service.py` 4 — 전부 PR-F 정리 대상). 모듈 단독 import 순환 0(`jobs._prompting`·`jobs._base`·`jobs`·`convert_service`·`job_recovery`·`import_run_service`·`llm_runner`·`job_runner`·`main`).
 - **판정 필요**: 없음.
