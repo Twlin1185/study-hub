@@ -25,6 +25,7 @@ import main
 import models
 from services import backup_service, import_run_service, improve_service, job_recovery, job_runner
 from services import convert_service as cs
+from services.jobs import _base as jobs_base
 from services import storage_paths
 
 KIND_HANDLERS = {
@@ -61,7 +62,7 @@ def _jid(prefix: str = "zz_jr") -> str:
 
 
 def _record(kind: str, **overrides) -> dict:
-    job = cs._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model="m1")
+    job = jobs_base._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model="m1")
     job["_label"] = f"label-{kind}"
     job.update(overrides)
     return job
@@ -621,7 +622,7 @@ def test_startup_sweep_deletes_unreferenced_files_only_directly_under_convert_tm
 
 def test_startup_sweep_goes_through_cleanup_job_tmp(paused, monkeypatch):
     seen: list = []
-    real = cs._cleanup_job_tmp
+    real = jobs_base._cleanup_job_tmp
 
     def spy(paths):
         seen.append(sorted(Path(p).name for p in paths))
@@ -633,7 +634,7 @@ def test_startup_sweep_goes_through_cleanup_job_tmp(paused, monkeypatch):
         (storage_paths.CONVERT_TMP_DIR / "cvt_o2.txt").write_text("x", encoding="utf-8")
         job_recovery.recover_on_startup()
     finally:
-        job_runner.configure(cleanup=cs._cleanup_job_tmp)
+        job_runner.configure(cleanup=jobs_base._cleanup_job_tmp)
     assert seen == [["cvt_o1.txt", "cvt_o2.txt"]]  # 삭제 호출 1곳(경로 목록을 넘긴다)
 
 

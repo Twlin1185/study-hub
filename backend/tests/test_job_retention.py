@@ -9,11 +9,12 @@ from sqlalchemy import func, select
 
 import models
 from services import convert_service as cs
+from services.jobs import _base as jobs_base
 from services import import_run_service, job_recovery, job_runner, job_store
 
 
 def _record(kind: str, **overrides) -> dict:
-    job = cs._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
+    job = jobs_base._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
     job.update(overrides)
     return job
 

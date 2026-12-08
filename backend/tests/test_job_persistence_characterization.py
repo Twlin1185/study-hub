@@ -35,6 +35,7 @@ from database import Base
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import backup_service, import_run_service, improve_service, job_runner
 from services import convert_service as cs
+from services.jobs import _base as jobs_base
 
 KIND_HANDLERS = {
     "convert": "_do_convert",
@@ -77,7 +78,7 @@ def _status(job_id: str):
 
 
 def _fake_record(kind: str, **overrides) -> dict:
-    job = cs._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
+    job = jobs_base._new_job_base(kind, resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
     job["_label"] = f"label-{kind}"
     job.update(overrides)
     return job

@@ -29,6 +29,8 @@ from docx import Document as DocxDocument
 from openpyxl import Workbook
 
 from services import codex_adapter, convert_service, doc_extract, import_service
+from services.jobs import _base as jobs_base
+from services.jobs import _prompting as prompting
 from services import fetch_source, format_detect, llm_output, llm_runner, storage_paths
 from services.fetchers.base import Adapter, FetchedFile
 
@@ -565,7 +567,7 @@ def test_url_content_type_whitelist_includes_new_five_formats():
 def test_api_content_blocks_uses_group_not_extension_for_extensionless_pdf(tmp_path):
     pdf_path = tmp_path / "representative.download"  # 확장자가 pdf가 아님(실측 재현)
     pdf_path.write_bytes(b"%PDF-1.4 fake pdf body")
-    blocks = convert_service._api_content_blocks_for_file(pdf_path, group="pdf", file_type="pdf")
+    blocks = prompting._api_content_blocks_for_file(pdf_path, group="pdf", file_type="pdf")
     assert len(blocks) == 1
     assert blocks[0]["type"] == "document"
     assert blocks[0]["source"]["media_type"] == "application/pdf"
@@ -574,7 +576,7 @@ def test_api_content_blocks_uses_group_not_extension_for_extensionless_pdf(tmp_p
 def test_api_content_blocks_uses_group_not_extension_for_extensionless_png(tmp_path):
     png_path = tmp_path / "attachment.bin"
     png_path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"rest")
-    blocks = convert_service._api_content_blocks_for_file(png_path, group="image", file_type="png")
+    blocks = prompting._api_content_blocks_for_file(png_path, group="image", file_type="png")
     assert len(blocks) == 1
     assert blocks[0]["type"] == "image"
     assert blocks[0]["source"]["media_type"] == "image/png"
@@ -584,7 +586,7 @@ def test_api_content_blocks_group_pdf_wins_even_if_suffix_says_txt(tmp_path):
     """검토 재현 케이스 그대로 — `.txt`로 끝나는데 내용은 PDF인 파일."""
     path = tmp_path / "실제내용.txt"
     path.write_bytes(b"%PDF-1.4 fake pdf body")
-    blocks = convert_service._api_content_blocks_for_file(path, group="pdf", file_type="pdf")
+    blocks = prompting._api_content_blocks_for_file(path, group="pdf", file_type="pdf")
     assert blocks[0]["type"] == "document"  # 텍스트 블록(utf-8 replace)으로 새지 않는다
 
 
@@ -592,7 +594,7 @@ def test_build_convert_prompt_api_forwards_group_to_content_blocks(tmp_path):
     pdf_path = tmp_path / "no_extension"
     pdf_path.write_bytes(b"%PDF-1.4 fake pdf body")
     convert_md = "지시문"
-    _prompt_text, blocks = convert_service._build_convert_prompt_api(
+    _prompt_text, blocks = prompting._build_convert_prompt_api(
         convert_md, pdf_path, group="pdf", file_type="pdf"
     )
     assert blocks[0]["type"] == "document"
@@ -652,14 +654,14 @@ def test_ensure_cli_recoded_tmp_creates_utf8_file_and_caches(tmp_path, monkeypat
     job = {"_extra_tmp_paths": [], "_cli_recoded_path": None}
     text = "한국어 재인코딩 검증"
 
-    path1 = convert_service._ensure_cli_recoded_tmp("job1", job, "기출.txt", text)
+    path1 = jobs_base._ensure_cli_recoded_tmp("job1", job, "기출.txt", text)
     assert path1.exists()
     assert path1.read_text(encoding="utf-8") == text
     assert job["_cli_recoded_path"] == str(path1)
     assert str(path1) in job["_extra_tmp_paths"]
 
     # 재호출 시 새로 만들지 않고 캐시된 경로를 반환한다(잡당 1회).
-    path2 = convert_service._ensure_cli_recoded_tmp("job1", job, "기출.txt", text)
+    path2 = jobs_base._ensure_cli_recoded_tmp("job1", job, "기출.txt", text)
     assert path2 == path1
     assert len(job["_extra_tmp_paths"]) == 1
 
@@ -724,7 +726,7 @@ def test_do_fetch_file_mode_routes_by_detected_group_not_extension(monkeypatch, 
         convert_service.import_service, "create_preview", lambda *a, **k: _FakePreview()
     )
 
-    job = convert_service._new_job_base(
+    job = jobs_base._new_job_base(
         "fetch",
         resolved_engine=convert_service.llm_engine_service.ENGINE_CLAUDE_API,
         requested_engine="auto",

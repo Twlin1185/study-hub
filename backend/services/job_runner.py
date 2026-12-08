@@ -18,7 +18,7 @@ import os
 import queue
 import subprocess
 import threading
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from exceptions import ConflictError, NotFoundError
 
@@ -1084,3 +1084,22 @@ def register_job_proc(job_id: str, proc: Optional[subprocess.Popen]) -> None:
         job = JOBS.get(job_id)
         if job is not None:
             job["_proc"] = proc
+
+
+def job_label(job_id: str) -> Optional[str]:
+    """S56(F63) — 잡의 서버 완성 라벨(`_label`) 조회(반입 건 label을 같은 문구로 맞춘다)."""
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        return job.get("_label") if job is not None else None
+
+
+def set_job_run_label(job_ids: Sequence[str], label: Optional[str]) -> None:
+    """S57(FB-36) — 존재하는 잡 레코드에 반입 건 라벨(`_run_label`)을 심는다. 인메모리만 ·
+    label이 비면 no-op."""
+    if not label:
+        return
+    with JOBS_LOCK:
+        for job_id in job_ids:
+            job = JOBS.get(job_id)
+            if job is not None:
+                job["_run_label"] = label

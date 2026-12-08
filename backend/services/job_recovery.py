@@ -17,6 +17,7 @@ from sqlalchemy import inspect
 
 import database
 from services import convert_service, import_run_service, job_runner, job_store
+from services.jobs import _base as jobs_base
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -109,7 +110,7 @@ def _terminal_record(row: Dict[str, Any]) -> Optional[dict]:
     status = row["status"]
     if status == "done" and (kind in SESSION_KINDS or not row.get("result_json")):
         return None  # 결과를 볼 화면(세션)이 없다 / 결과 원문이 영속되지 않았다(재시작 뒤 조회 404 = 종전)
-    job = convert_service.rebuild_job_record(row)
+    job = jobs_base.rebuild_job_record(row)
     if status == "interrupted" and not isinstance(job.get("_error_info"), dict):
         job["_error_info"] = interrupted_error_info()
     if kind in SESSION_KINDS:
@@ -187,7 +188,7 @@ def recover_on_startup() -> Dict[str, Any]:
     requeue_records: List[tuple] = []
     for row in requeue_rows:
         try:
-            requeue_records.append((row["id"], convert_service.rebuild_job_record(row), row))
+            requeue_records.append((row["id"], jobs_base.rebuild_job_record(row), row))
         except Exception:  # noqa: BLE001
             _LOGGER.warning("잡 %s 재구성 실패 — interrupted로 닫습니다", row["id"], exc_info=True)
             try:
@@ -217,7 +218,7 @@ def recover_on_startup() -> Dict[str, Any]:
         for _jid, job, _row in requeue_records:
             if job.get("_tmp_path"):
                 keep.append(job["_tmp_path"])
-        convert_service.sweep_convert_tmp(keep)
+        jobs_base.sweep_convert_tmp(keep)
     except Exception:  # noqa: BLE001
         _LOGGER.warning("convert_tmp 기동 청소 실패(기동은 계속)", exc_info=True)
 

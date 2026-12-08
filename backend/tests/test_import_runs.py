@@ -32,6 +32,7 @@ import models
 from database import Base, get_db
 from schemas.import_schema import CommitRequest, ImportDecision
 from services import convert_service as cs
+from services.jobs import _base as jobs_base
 from services import (
     import_run_service,
     import_service,
@@ -98,7 +99,7 @@ def fake_jobs(monkeypatch):
 
     def _register(kind: str, job_label: str, **kw) -> str:
         job_id = f"tst_{uuid.uuid4().hex[:8]}"
-        job = cs._new_job_base(kind, resolved_engine="claude-cli", requested_engine="auto", model=None)
+        job = jobs_base._new_job_base(kind, resolved_engine="claude-cli", requested_engine="auto", model=None)
         job["_run_id"] = kw.get("run_id")
         job["_label"] = job_label
         job["_split_id"] = kw.get("split_id")
@@ -342,7 +343,7 @@ def test_start_rejected_hides_run_and_reraises(client, Session, monkeypatch):
 # ---------------------------------------------------------------------------
 def _enqueue_fake_convert(run_id: int) -> str:
     job_id = f"tst_{uuid.uuid4().hex[:8]}"
-    job = cs._new_job_base("convert", resolved_engine="claude-cli", requested_engine="auto", model=None)
+    job = jobs_base._new_job_base("convert", resolved_engine="claude-cli", requested_engine="auto", model=None)
     job["_run_id"] = run_id
     with cs._JOBS_LOCK:
         cs._JOBS[job_id] = job
@@ -405,7 +406,7 @@ def test_worker_error_records_job_failed_with_error_kind(Session, monkeypatch):
 def test_cancel_job_records_job_cancelled(Session):
     run_id = _new_run(Session)
     job_id = f"tst_{uuid.uuid4().hex[:8]}"
-    job = cs._new_job_base("convert", resolved_engine="claude-cli", requested_engine="auto", model=None)
+    job = jobs_base._new_job_base("convert", resolved_engine="claude-cli", requested_engine="auto", model=None)
     job["_run_id"] = run_id
     with cs._JOBS_LOCK:
         cs._JOBS[job_id] = job
@@ -421,7 +422,7 @@ def test_cancel_job_records_job_cancelled(Session):
 
 def test_job_without_run_id_skips_hooks(Session):
     """레거시 잡(`_run_id` 없음) — 훅 스냅샷 None(DB 접근 0)."""
-    job = cs._new_job_base("convert", resolved_engine="claude-cli", requested_engine="auto", model=None)
+    job = jobs_base._new_job_base("convert", resolved_engine="claude-cli", requested_engine="auto", model=None)
     assert cs._run_hook_snapshot("x", job) is None
 
 
@@ -532,7 +533,7 @@ def test_commit_failure_rolls_back_run_transition(client, Session):
 def test_dismiss_rules(client, Session):
     # 진행 중 + 활성 잡 존재 = 409.
     job_id = f"tst_{uuid.uuid4().hex[:8]}"
-    job = cs._new_job_base("convert", resolved_engine="claude-cli", requested_engine="auto", model=None)
+    job = jobs_base._new_job_base("convert", resolved_engine="claude-cli", requested_engine="auto", model=None)
     with cs._JOBS_LOCK:
         cs._JOBS[job_id] = job
     try:
@@ -756,14 +757,14 @@ def test_job_item_run_label(client, Session, fake_jobs):
     ids = []
     for _ in range(2):
         jid = f"tst_{uuid.uuid4().hex[:8]}"
-        job = cs._new_job_base("convert", resolved_engine="claude-cli", requested_engine="auto", model=None)
+        job = jobs_base._new_job_base("convert", resolved_engine="claude-cli", requested_engine="auto", model=None)
         job["_run_id"] = split_run
         with cs._JOBS_LOCK:
             cs._JOBS[jid] = job
         ids.append(jid)
     plain_id = f"tst_{uuid.uuid4().hex[:8]}"
     with cs._JOBS_LOCK:
-        cs._JOBS[plain_id] = cs._new_job_base(
+        cs._JOBS[plain_id] = jobs_base._new_job_base(
             "convert", resolved_engine="claude-cli", requested_engine="auto", model=None
         )
     try:

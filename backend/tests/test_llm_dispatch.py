@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from services import convert_service, improve_service, llm_engine_service, preview_store
+from services.jobs import _base as jobs_base
 from services import job_runner, llm_output, llm_runner, storage_paths
 from services import codex_adapter
 from services.fetchers import registry as fetch_registry
@@ -134,7 +135,7 @@ def rig(monkeypatch) -> _Rig:
 
 
 def _base_job(engine: str, model, **extra) -> dict:
-    job = convert_service._new_job_base("x", resolved_engine=engine, requested_engine="auto", model=model)
+    job = jobs_base._new_job_base("x", resolved_engine=engine, requested_engine="auto", model=model)
     job["_timeout"] = TIMEOUT
     job.update(extra)
     return job
@@ -280,7 +281,7 @@ def _build_fetch_structured(engine, model, tmp_path, monkeypatch, enc):
 def _fixed_builder(func_name: str, **extra):
     def build(engine, model, tmp_path, monkeypatch, enc):
         job = _base_job(engine, model, _prompt="FIXED_PROMPT 고정 프롬프트", **extra)
-        fn = getattr(convert_service, func_name)
+        fn = getattr(jobs_base if hasattr(jobs_base, func_name) else convert_service, func_name)
         return job, (lambda: fn(JOB_ID, job)), _check_fixed
 
     return build
