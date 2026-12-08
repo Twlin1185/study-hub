@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import importlib
+
 import queue
 import threading
 import time
@@ -15,6 +17,8 @@ from fastapi.testclient import TestClient
 
 import main
 from services import convert_service as cs
+from services.jobs import convert as convert_job
+from services.jobs import regenerate as regenerate_job
 from services.jobs import _base as jobs_base
 from services import job_runner
 
@@ -107,8 +111,8 @@ class _Lab:
 @pytest.fixture
 def lab(monkeypatch, simulate_process_death):
     lab = _Lab()
-    for name in KIND_HANDLERS.values():
-        monkeypatch.setattr(cs, name, lab.handler)
+    for kind, name in KIND_HANDLERS.items():
+        monkeypatch.setattr(importlib.import_module(f"services.jobs.{kind}") if kind in ("convert", "fetch", "regenerate", "explain", "explain_extra") else cs, name, lab.handler)
     cs.resume_queue()
     simulate_process_death()
     job_runner.on_event(lab.on_event)
@@ -324,7 +328,7 @@ def test_interactive_worker_death_does_not_block_the_bulk_lane_and_is_recovered_
     def die(job_id, job):
         raise _WorkerKill()
 
-    monkeypatch.setattr(cs, "_do_regenerate", die)
+    monkeypatch.setattr(regenerate_job, "_do_regenerate", die)
     dying = lab.submit("regenerate", document_id=1)
     assert _wait_until(lambda: job_runner._IWORKER_THREAD is not None and not job_runner._IWORKER_THREAD.is_alive())
     assert caught == [_WorkerKill]
@@ -338,7 +342,7 @@ def test_interactive_worker_death_does_not_block_the_bulk_lane_and_is_recovered_
     assert job_runner._IWORKER_THREAD.is_alive() and job_runner._WORKER_THREAD is bulk_thread
     assert _status(dying) == "error" and cs._JOBS[dying]["_error_info"]["kind"] == "other"
     assert job_runner.ICURRENT_JOB_ID is None
-    monkeypatch.setattr(cs, "_do_regenerate", lab.handler)
+    monkeypatch.setattr(regenerate_job, "_do_regenerate", lab.handler)
     nxt = lab.submit("regenerate", document_id=1)
     assert _wait_until(lambda: _status(nxt) == "done")
 
@@ -352,7 +356,7 @@ def test_bulk_worker_death_does_not_block_the_interactive_lane(lab, monkeypatch)
     def die(job_id, job):
         raise _WorkerKill()
 
-    monkeypatch.setattr(cs, "_do_convert", die)
+    monkeypatch.setattr(convert_job, "_do_convert", die)
     dying = lab.submit("convert", _url="https://example.test/d")
     assert _wait_until(lambda: job_runner._WORKER_THREAD is not None and not job_runner._WORKER_THREAD.is_alive())
     other = lab.submit("regenerate", wake=lambda: None, document_id=1)

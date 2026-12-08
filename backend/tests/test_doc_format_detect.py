@@ -29,6 +29,8 @@ from docx import Document as DocxDocument
 from openpyxl import Workbook
 
 from services import codex_adapter, convert_service, doc_extract, import_service
+from services.jobs import convert as convert_job
+from services.jobs import fetch as fetch_job
 from services.jobs import _base as jobs_base
 from services.jobs import _prompting as prompting
 from services import fetch_source, format_detect, llm_output, llm_runner, storage_paths
@@ -672,7 +674,7 @@ def test_ensure_cli_recoded_tmp_only_called_from_cli_branch_in_source():
     뿐임을 소스 검색으로 고정한다(회귀 방지, 검토 9)."""
     import inspect
 
-    src = inspect.getsource(convert_service._do_convert)
+    src = inspect.getsource(convert_job._do_convert)
     assert src.count("_ensure_cli_recoded_tmp(") == 1
 
 
@@ -743,7 +745,7 @@ def test_do_fetch_file_mode_routes_by_detected_group_not_extension(monkeypatch, 
         }
     )
 
-    result = convert_service._do_fetch("ftc_test", job)
+    result = fetch_job._do_fetch("ftc_test", job)
 
     assert result == {"result_preview_id": "imp_fake"}
     assert captured["file_blocks"][0]["type"] == "document"  # 확장자 재분기였다면 텍스트 블록

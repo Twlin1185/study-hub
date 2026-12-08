@@ -32,6 +32,8 @@ import models
 from database import Base, get_db
 from schemas.import_schema import CommitRequest, ImportDecision
 from services import convert_service as cs
+from services.jobs import convert as convert_job
+from services.jobs import fetch as fetch_job
 from services.jobs import _base as jobs_base
 from services import (
     import_run_service,
@@ -110,17 +112,17 @@ def fake_jobs(monkeypatch):
         return job_id
 
     monkeypatch.setattr(
-        cs,
+        convert_job,
         "start_convert_job",
         lambda **kw: _register("convert", kw.get("label") or f"『{kw['upload_filename']}』 변환", **kw),
     )
     monkeypatch.setattr(
-        cs,
+        convert_job,
         "start_convert_job_from_url",
         lambda **kw: _register("convert", f"『{kw['url'].strip()}』 변환", **kw),
     )
     monkeypatch.setattr(
-        cs,
+        fetch_job,
         "start_fetch_job",
         lambda **kw: _register("fetch", f"『{kw['cert_ref']} {kw['exam_ref']}』 사이트 반입", **kw),
     )
@@ -329,7 +331,7 @@ def test_start_rejected_hides_run_and_reraises(client, Session, monkeypatch):
     def _boom(**kw):
         raise ValidationAppError("엔진을 쓸 수 없습니다")
 
-    monkeypatch.setattr(cs, "start_convert_job", _boom)
+    monkeypatch.setattr(convert_job, "start_convert_job", _boom)
     res = client.post("/api/convert", files={"file": ("x.txt", b"abc", "text/plain")})
     assert res.status_code == 422
     with Session() as db:
@@ -353,7 +355,7 @@ def _enqueue_fake_convert(run_id: int) -> str:
 
 
 def test_worker_done_records_job_started_and_preview_ready(Session, monkeypatch):
-    monkeypatch.setattr(cs, "_do_convert", lambda job_id, job: {"result_preview_id": "pv_done01"})
+    monkeypatch.setattr(convert_job, "_do_convert", lambda job_id, job: {"result_preview_id": "pv_done01"})
     run_id = _new_run(Session)
     job_id = _enqueue_fake_convert(run_id)
     try:
@@ -384,7 +386,7 @@ def test_worker_error_records_job_failed_with_error_kind(Session, monkeypatch):
             job["_error_info"] = {"kind": "too_large", "message": "원본이 너무 큽니다 — 분할 반입을 이용하세요"}
         raise ValidationAppError("원본이 너무 큽니다")
 
-    monkeypatch.setattr(cs, "_do_convert", _fail)
+    monkeypatch.setattr(convert_job, "_do_convert", _fail)
     run_id = _new_run(Session)
     job_id = _enqueue_fake_convert(run_id)
     try:

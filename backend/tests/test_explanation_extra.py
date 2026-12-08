@@ -21,6 +21,8 @@ from exceptions import ConflictError, NotFoundError, ValidationAppError
 from schemas.embed import EmbedResolveItem
 from schemas.quiz import QuizQuestionOut
 from services import convert_service as cs
+from services.jobs import explain_extra as explain_extra_job
+from services.jobs import regenerate as regenerate_job
 from services.jobs import _base as jobs_base
 from services import job_runner, llm_output
 from services import document_service, llm_engine_service, srs_service, trash_service
@@ -98,7 +100,7 @@ def _doc(db, *, doc_no="DOC-X1", type_="question", explanation="원 해설 본�
 # ---------------------------------------------------------------------------
 def test_prompt_contains_spec_lines(db):
     doc = _doc(db)
-    prompt = cs._build_explain_extra_prompt(doc, ["a", "b"])
+    prompt = explain_extra_job._build_explain_extra_prompt(doc, ["a", "b"])
     for needle in (
         # 규약 E 개정(2026-12-04 사용자 피드백) — 라벨 4토막이 아니라 이어지는 서술형.
         "자연스럽게 이어지는 글로 쓴다",
@@ -120,26 +122,26 @@ def test_prompt_contains_spec_lines(db):
 
 def test_prompt_strips_origin_marker_line(db):
     doc = _doc(db, explanation=f"{MARKER_ORIGIN}\n\n진짜 해설")
-    prompt = cs._build_explain_extra_prompt(doc, None)
+    prompt = explain_extra_job._build_explain_extra_prompt(doc, None)
     assert "## 기존 해설" in prompt
     assert "진짜 해설" in prompt
     # 프롬프트 지시문 자체의 "> [AI 생성 해설" 언급(형식 제한 줄)을 제외한 마커 인용구 줄이 없다.
     assert MARKER_ORIGIN not in prompt
     assert "원본 자료에 없는 LLM 생성 풀이" not in prompt
-    assert cs._strip_explain_marker(f"{MARKER_ORIGIN}\n\n\n본문") == "본문"
-    assert cs._strip_explain_marker("마커 없음") == "마커 없음"
+    assert explain_extra_job._strip_explain_marker(f"{MARKER_ORIGIN}\n\n\n본문") == "본문"
+    assert explain_extra_job._strip_explain_marker("마커 없음") == "마커 없음"
 
 
 # ---------------------------------------------------------------------------
 # ⓒ 정규화
 # ---------------------------------------------------------------------------
 def test_normalize_explain_extra():
-    assert cs._normalize_explain_extra({"explanation_extra": "  본문  "}) == "본문"
+    assert explain_extra_job._normalize_explain_extra({"explanation_extra": "  본문  "}) == "본문"
     with pytest.raises(ValidationAppError):
-        cs._normalize_explain_extra(["x"])
+        explain_extra_job._normalize_explain_extra(["x"])
     for bad in ({}, {"explanation_extra": ""}, {"explanation_extra": "   "}, {"explanation_extra": 3}):
         with pytest.raises(llm_output.InvalidLlmOutputError):
-            cs._normalize_explain_extra(bad)
+            explain_extra_job._normalize_explain_extra(bad)
 
 
 # ---------------------------------------------------------------------------
@@ -148,38 +150,38 @@ def test_normalize_explain_extra():
 def test_start_requires_explanation(db, quiet_queue):
     doc = _doc(db, explanation=None)
     with pytest.raises(ValidationAppError) as ei:
-        cs.start_explain_extra_job(db, doc.id, engine="claude-cli")
+        explain_extra_job.start_explain_extra_job(db, doc.id, engine="claude-cli")
     assert ei.value.detail["reason"] == "explanation_required"
     doc2 = _doc(db, doc_no="DOC-X2", explanation="   ")
     with pytest.raises(ValidationAppError):
-        cs.start_explain_extra_job(db, doc2.id, engine="claude-cli")
+        explain_extra_job.start_explain_extra_job(db, doc2.id, engine="claude-cli")
 
 
 def test_start_extra_exists_without_overwrite(db, quiet_queue):
     doc = _doc(db, extra="> [AI 추가 해설] x\n\n기존")
     with pytest.raises(ConflictError) as ei:
-        cs.start_explain_extra_job(db, doc.id, engine="claude-cli")
+        explain_extra_job.start_explain_extra_job(db, doc.id, engine="claude-cli")
     assert ei.value.detail["reason"] == "extra_exists"
-    job_id = cs.start_explain_extra_job(db, doc.id, engine="claude-cli", overwrite=True)
+    job_id = explain_extra_job.start_explain_extra_job(db, doc.id, engine="claude-cli", overwrite=True)
     assert job_id.startswith("exx_")
 
 
 def test_start_job_active_and_concept_ok_and_meta(db, quiet_queue):
     concept = _doc(db, type_="concept", explanation="개념 해설")  # 타입 무관
-    job_id = cs.start_explain_extra_job(db, concept.id, engine="claude-cli")
+    job_id = explain_extra_job.start_explain_extra_job(db, concept.id, engine="claude-cli")
     with cs._JOBS_LOCK:
         job = cs._JOBS[job_id]
     assert job["kind"] == "explain_extra"
     assert job["_label"] == f"『{concept.doc_no} 제목』 추가 해설"
     assert cs._job_ref(job) == {"document_id": concept.id}
     with pytest.raises(ConflictError) as ei:
-        cs.start_explain_extra_job(db, concept.id, engine="claude-cli")
+        explain_extra_job.start_explain_extra_job(db, concept.id, engine="claude-cli")
     assert ei.value.detail == {"reason": "job_active", "job_id": job_id}
     # 다른 문서는 동시 요청 가능
     other = _doc(db, doc_no="DOC-X3")
-    assert cs.start_explain_extra_job(db, other.id, engine="claude-cli") != job_id
+    assert explain_extra_job.start_explain_extra_job(db, other.id, engine="claude-cli") != job_id
     with pytest.raises(NotFoundError):
-        cs.start_explain_extra_job(db, 99999, engine="claude-cli")
+        explain_extra_job.start_explain_extra_job(db, 99999, engine="claude-cli")
 
 
 # ---------------------------------------------------------------------------
@@ -187,8 +189,8 @@ def test_start_job_active_and_concept_ok_and_meta(db, quiet_queue):
 # ---------------------------------------------------------------------------
 def _run_job(monkeypatch, session_factory, job, llm_text):
     monkeypatch.setattr(jobs_base, "_run_text_prompt", lambda job_id, j: llm_text)
-    monkeypatch.setattr(cs, "SessionLocal", session_factory)
-    return cs._do_explain_extra_job("exx_test", job)
+    monkeypatch.setattr(explain_extra_job, "SessionLocal", session_factory)
+    return explain_extra_job._do_explain_extra_job("exx_test", job)
 
 
 def _job_for(doc_id, *, overwrite=False, engine="claude-cli"):
@@ -262,15 +264,15 @@ def test_get_status_done_error_and_404(db):
     with cs._JOBS_LOCK:
         cs._JOBS["exx_status1"] = job
     try:
-        res = cs.get_explain_extra_job(doc.id, "exx_status1")
+        res = explain_extra_job.get_explain_extra_job(doc.id, "exx_status1")
         assert res["status"] == "done" and res["explanation_extra"].endswith("본문")
         with pytest.raises(NotFoundError):
-            cs.get_explain_extra_job(doc.id + 1, "exx_status1")  # 문서 불일치
+            explain_extra_job.get_explain_extra_job(doc.id + 1, "exx_status1")  # 문서 불일치
         with pytest.raises(NotFoundError):
-            cs.get_explain_extra_job(doc.id, "exx_missing")
+            explain_extra_job.get_explain_extra_job(doc.id, "exx_missing")
         job["status"] = "running"
         job["result"] = None
-        assert cs.get_explain_extra_job(doc.id, "exx_status1")["explanation_extra"] is None
+        assert explain_extra_job.get_explain_extra_job(doc.id, "exx_status1")["explanation_extra"] is None
     finally:
         with cs._JOBS_LOCK:
             cs._JOBS.pop("exx_status1", None)
@@ -400,7 +402,7 @@ def test_regenerate_apply_clears_extra(db):
             "_engine": "claude-cli",
             "created_at": dt.datetime.now(),
         }
-    cs.apply_regenerate_job(db, doc.id, "rgn_exx_test")
+    regenerate_job.apply_regenerate_job(db, doc.id, "rgn_exx_test")
     db.expire_all()
     fresh = db.get(models.Document, doc.id)
     assert fresh.explanation == "새 해설"
@@ -427,20 +429,20 @@ def test_concurrent_start_registers_exactly_one(tmp_path, quiet_queue, monkeypat
     setup = session_factory()
     doc = _doc(setup)
     setup.close()
-    orig = cs._build_explain_extra_prompt
+    orig = explain_extra_job._build_explain_extra_prompt
 
     def slow_prompt(document, choices):  # 검사와 등록 사이 지연 주입 — 경합 창 확대
         time.sleep(0.2)
         return orig(document, choices)
 
-    monkeypatch.setattr(cs, "_build_explain_extra_prompt", slow_prompt)
+    monkeypatch.setattr(explain_extra_job, "_build_explain_extra_prompt", slow_prompt)
     outcomes: list = []
 
     def worker():
         s = None
         try:
             s = session_factory()  # 스레드별 세션
-            outcomes.append(("ok", cs.start_explain_extra_job(s, doc.id, engine="claude-cli")))
+            outcomes.append(("ok", explain_extra_job.start_explain_extra_job(s, doc.id, engine="claude-cli")))
         except ConflictError as exc:
             outcomes.append(("conflict", exc.detail["reason"]))
         except BaseException as exc:  # noqa: BLE001
@@ -508,7 +510,7 @@ def test_regenerate_apply_keeps_question_title_but_changes_concept_title(db):
                                      "explanation": "새 해설", "difficulty": None, "tags": []}},
                 "error": None, "_error_info": None, "_engine": "claude-cli", "created_at": dt.datetime.now(),
             }
-        cs.apply_regenerate_job(db, doc.id, jid)
+        regenerate_job.apply_regenerate_job(db, doc.id, jid)
     db.expire_all()
     assert db.get(models.Document, q.id).title == "제목"
     assert db.get(models.Document, pq.id).title == "제목"

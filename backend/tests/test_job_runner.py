@@ -212,6 +212,7 @@ from sqlalchemy.orm import sessionmaker  # noqa: E402
 import database  # noqa: E402
 from database import Base  # noqa: E402
 from services import convert_service as cs  # noqa: E402
+from services.jobs import convert as convert_kind
 from services.jobs import _base as jobs_base
 from services import storage_paths
 from services import import_run_service, llm_engine_service  # noqa: E402
@@ -378,7 +379,7 @@ def mem_db():
 def test_jobs_started_by_start_functions_have_no_source_bytes_key(h, mem_db, monkeypatch):
     monkeypatch.setattr(llm_engine_service, "is_engine_available", lambda eid: True)
     cs.pause_queue()
-    convert_id = cs.start_convert_job(
+    convert_id = convert_kind.start_convert_job(
         db=mem_db, upload_filename="a.txt", upload_bytes=b"hello-bytes", engine="claude-cli"
     )
     key_id = cs.start_answer_key_job(

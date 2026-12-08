@@ -19,6 +19,8 @@
 """
 from __future__ import annotations
 
+import importlib
+
 import datetime as dt
 import logging
 import subprocess
@@ -101,7 +103,7 @@ class _Harness:
         self.procs: list = []
         self._eta_snapshot = {k: list(v) for k, v in cs._ETA_SAMPLES.items()}
         for kind, fname in KIND_HANDLERS.items():
-            monkeypatch.setattr(cs, fname, self._make_handler(kind, fname))
+            monkeypatch.setattr(importlib.import_module(f"services.jobs.{kind}") if kind in ("convert", "fetch", "regenerate", "explain", "explain_extra") else cs, fname, self._make_handler(kind, fname))
         self._install_hooks()
         cs.resume_queue()
 

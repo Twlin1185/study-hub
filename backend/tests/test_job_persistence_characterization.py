@@ -18,6 +18,8 @@
 """
 from __future__ import annotations
 
+import importlib
+
 import datetime as dt
 import threading
 import time
@@ -35,6 +37,7 @@ from database import Base
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import backup_service, import_run_service, improve_service, job_runner
 from services import convert_service as cs
+from services.jobs import explain as explain_job
 from services.jobs import _base as jobs_base
 
 KIND_HANDLERS = {
@@ -332,7 +335,7 @@ def test_pause_resume_http_toggle_queue_flag_and_keep_concurrency_one(http, resu
 
 def test_cancel_and_dismiss_http_contract(http, resumed_queue, registry_cleanup, monkeypatch):
     called: list = []
-    monkeypatch.setattr(cs, "_do_explain_job", lambda job_id, job: called.append(job_id) or {"x": 1})
+    monkeypatch.setattr(explain_job, "_do_explain_job", lambda job_id, job: called.append(job_id) or {"x": 1})
     assert http.post("/api/llm/queue/pause").status_code == 200  # 대기 잡이 시작되지 않게 보류
 
     jid = f"zz_cd_{uuid.uuid4().hex[:8]}"
@@ -387,7 +390,7 @@ class _Rig:
         self.started: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
         for kind, fname in KIND_HANDLERS.items():
-            monkeypatch.setattr(cs, fname, self._make(kind))
+            monkeypatch.setattr(importlib.import_module(f"services.jobs.{kind}") if kind in ("convert", "fetch", "regenerate", "explain", "explain_extra") else cs, fname, self._make(kind))
         monkeypatch.setattr(improve_service, "collect_job_failure", lambda *a, **k: None)
 
     def _make(self, kind: str):

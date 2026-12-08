@@ -14,7 +14,7 @@
     `원문[start:end]` 결정론 재절단한다. 상태 JSON에는 작은 발췌(head 200자·경계 발췌
     ~200자·서두/말미 표본)만 남긴다 — 전문은 절대 저장하지 않는다.
   - 조각 잡(변환)은 **기존 convert 잡**을 재사용하되 원본을 재저장하지 않는다
-    (`convert_service.start_convert_job(skip_source_save=True, ...)`).
+    (`convert_job.start_convert_job(skip_source_save=True, ...)`).
   - DDL·Alembic·settings 키 0건 — 저장 지점은 `sources/`(원본 1회)·`import/split/` JSON
     (최근 20건)·인메모리(TTL 1시간)뿐이다.
 """
@@ -46,6 +46,7 @@ from services import (
     prompt_store,
     ttl_store,
 )
+from services.jobs import convert as convert_job
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -785,7 +786,7 @@ def enqueue_split(
         rep_id = group[0]["chunk_id"]
         cat_path = (category_paths or {}).get(rep_id)
         upload_filename = f"{state['source_filename']}__{rep_id}.txt"
-        job_id = convert_service.start_convert_job(
+        job_id = convert_job.start_convert_job(
             db=db,
             upload_filename=upload_filename,
             upload_bytes=piece_text.encode("utf-8"),

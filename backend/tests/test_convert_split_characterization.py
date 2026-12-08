@@ -51,7 +51,11 @@ from services import convert_service as _cs  # noqa: E402
 from services import category_path, fetch_source, format_detect, llm_output, storage_paths  # noqa: E402,F401  PR-B 잎 모듈
 from services.jobs import _base as jobs_base  # noqa: E402  PR-D `services/jobs/_base`(`_new_job_base`·`rebuild_job_record`)
 labels = job_runner  # PR-D `job_label`·`set_job_run_label` → `job_runner`
-convert_job = fetch_job = regenerate_job = explain_job = explain_extra_job = _cs  # PR-E
+from services.jobs import convert as convert_job  # noqa: E402  PR-E
+from services.jobs import explain as explain_job  # noqa: E402
+from services.jobs import explain_extra as explain_extra_job  # noqa: E402
+from services.jobs import fetch as fetch_job  # noqa: E402
+from services.jobs import regenerate as regenerate_job  # noqa: E402
 answer_key_job = applied_exam_job = improve_proposal_job = improve_regression_job = split_analyze_job = _cs  # PR-F
 _ENTRY_MODULE = "services.convert_service"  # 10 kind 배선을 일으키는 진입 모듈 — PR-G 뒤 "services.jobs"
 

@@ -22,6 +22,11 @@ from sqlalchemy.orm import sessionmaker
 from database import Base
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import convert_service as cs
+from services.jobs import convert as convert_job
+from services.jobs import explain as explain_job
+from services.jobs import explain_extra as explain_extra_job
+from services.jobs import fetch as fetch_job
+from services.jobs import regenerate as regenerate_job
 from services.jobs import _base as jobs_base
 from services import llm_engine_service as engine_svc
 from services import llm_runner
@@ -112,7 +117,7 @@ def test_cancel_queued_job_marks_cancelled_and_worker_skips_it(monkeypatch, rest
         calls.append(job_id)
         return {"draft": {"explanation": "x", "answer": None}}
 
-    monkeypatch.setattr(cs, "_do_explain_job", _fake_do_explain)
+    monkeypatch.setattr(explain_job, "_do_explain_job", _fake_do_explain)
 
     job_id = "exp_cancel_queued_test"
     job = _fake_job("explain", document_id=1, _label="취소 대상")
@@ -275,7 +280,7 @@ def test_race_cancel_wins_discards_later_success_result(monkeypatch, clean_curre
         cs.cancel_job(jid)
         return {"result_preview_id": "should_be_discarded"}
 
-    monkeypatch.setattr(cs, "_do_convert", _fake_do_convert)
+    monkeypatch.setattr(convert_job, "_do_convert", _fake_do_convert)
     try:
         cs._process_job(job_id)  # 워커가 실제로 부르는 함수 그대로 호출
         with cs._JOBS_LOCK:
@@ -299,7 +304,7 @@ def test_race_cancel_wins_does_not_record_error_from_kill_byproduct(monkeypatch,
         cs.cancel_job(jid)
         raise cs.ClaudeCliError("킬로 인한 비정상 종료(부산물)")
 
-    monkeypatch.setattr(cs, "_do_convert", _fake_do_convert)
+    monkeypatch.setattr(convert_job, "_do_convert", _fake_do_convert)
     try:
         cs._process_job(job_id)  # 예외를 밖으로 던지면 안 된다(워커 스레드가 계속 돌아야 함)
         with cs._JOBS_LOCK:
@@ -348,7 +353,7 @@ def test_pause_defers_next_job_start_but_registration_still_queues(monkeypatch, 
         calls.append(job_id)
         return {"draft": {"explanation": "x", "answer": None}}
 
-    monkeypatch.setattr(cs, "_do_explain_job", _fake_do_explain)
+    monkeypatch.setattr(explain_job, "_do_explain_job", _fake_do_explain)
 
     job_id = "exp_pause_defer_test"
     job = _fake_job("explain", document_id=99, _label="일시정지 중 등록")
@@ -514,23 +519,23 @@ def test_ten_entrypoints_apply_requested_model_via_common_helper(
     _register_fake_split_state("spl_entrypoint_test")
 
     starters = {
-        "convert": lambda: cs.start_convert_job(
+        "convert": lambda: convert_job.start_convert_job(
             db=db, upload_filename="a.txt", upload_bytes=b"hello", engine="claude-cli", model="opus"
         ),
-        "convert_from_url": lambda: cs.start_convert_job_from_url(
+        "convert_from_url": lambda: convert_job.start_convert_job_from_url(
             db=db, url="https://example.com/a.pdf", engine="claude-cli", model="opus"
         ),
-        "fetch": lambda: cs.start_fetch_job(
+        "fetch": lambda: fetch_job.start_fetch_job(
             db=db, adapter_id="qnet", cert_ref="x", exam_ref="y", engine="claude-cli", model="opus"
         ),
-        "regenerate": lambda: cs.start_regenerate_job(
+        "regenerate": lambda: regenerate_job.start_regenerate_job(
             db, doc_regen.id, "사유", engine="claude-cli", model="opus"
         ),
         "answer_key": lambda: cs.start_answer_key_job(
             db, source_filename="a.txt", source_bytes=b"hello", engine="claude-cli", model="opus"
         ),
-        "explain": lambda: cs.start_explain_job(db, doc_explain.id, engine="claude-cli", model="opus"),
-        "explain_extra": lambda: cs.start_explain_extra_job(db, doc_extra.id, engine="claude-cli", model="opus"),
+        "explain": lambda: explain_job.start_explain_job(db, doc_explain.id, engine="claude-cli", model="opus"),
+        "explain_extra": lambda: explain_extra_job.start_explain_extra_job(db, doc_extra.id, engine="claude-cli", model="opus"),
         "applied_exam": lambda: cs.start_applied_exam_job(
             db=db, gen_id="g1", scope_label="s", requested_count=1, basis_docs=[], engine="claude-cli", model="opus"
         ),

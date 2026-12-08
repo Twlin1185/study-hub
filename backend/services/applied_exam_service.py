@@ -298,7 +298,7 @@ def get_status(gen_id: str) -> AppliedExamStatus:
 # ---------------------------------------------------------------------------
 # S24(F50 ②) — tags 정규화. **관례 정합(stage-reviewer 지적 — 경미 3)**: 배열이 아니거나
 # 원소 중 하나라도 문자열이 아니면 **배열 전체를 무시**한다(부분 필터가 아니다) —
-# `convert_service._normalize_regenerate_draft`(tags 처리, F44 전례)와 동일 규약. 그
+# `jobs.regenerate._normalize_regenerate_draft`(tags 처리, F44 전례)와 동일 규약. 그
 # 검사를 통과한(전부 문자열인) 배열에 한해서만 공백 정리·빈 값 제거·중복 제거(원 순서
 # 유지)를 적용한다. 위반이어도 예외를 던지지 않고 조용히 빈 리스트로 귀결된다 — 태그는
 # 채점 무관 부속 메타라 검증 게이트의 폐기 사유(discarded[])에 추가하지 않는다(문항

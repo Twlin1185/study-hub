@@ -16,6 +16,9 @@ from pathlib import Path
 import pytest
 
 from services import convert_service, improve_service, llm_engine_service, preview_store
+from services.jobs import convert as convert_job
+from services.jobs import fetch as fetch_job
+from services.jobs import regenerate as regenerate_job
 from services.jobs import _base as jobs_base
 from services import job_runner, llm_output, llm_runner, storage_paths
 from services import codex_adapter
@@ -192,7 +195,7 @@ def _build_convert(engine, model, tmp_path, monkeypatch, enc):
         engine, model, _tmp_path=str(src), _source_filename="기출.txt", _category_path=CATEGORY_PATH
     )
     job["_source_bytes"] = src.read_bytes()
-    invoke = lambda: convert_service._do_convert(JOB_ID, job)  # noqa: E731
+    invoke = lambda: convert_job._do_convert(JOB_ID, job)  # noqa: E731
     return job, invoke, lambda e, c, j, en: _check_text_source(e, c, j, en, with_category=True)
 
 
@@ -254,7 +257,7 @@ def _build_fetch_file(engine, model, tmp_path, monkeypatch, enc):
         else:
             assert call["file_blocks"][0]["type"] == "document"
 
-    return job, (lambda: convert_service._do_fetch(JOB_ID, job)), check
+    return job, (lambda: fetch_job._do_fetch(JOB_ID, job)), check
 
 
 def _build_fetch_structured(engine, model, tmp_path, monkeypatch, enc):
@@ -275,13 +278,13 @@ def _build_fetch_structured(engine, model, tmp_path, monkeypatch, enc):
         assert MARKER in prompt  # 구조화 텍스트가 directives에 포함
         assert call["file_blocks"] is None
 
-    return job, (lambda: convert_service._do_fetch(JOB_ID, job)), check
+    return job, (lambda: fetch_job._do_fetch(JOB_ID, job)), check
 
 
 def _fixed_builder(func_name: str, **extra):
     def build(engine, model, tmp_path, monkeypatch, enc):
         job = _base_job(engine, model, _prompt="FIXED_PROMPT 고정 프롬프트", **extra)
-        fn = getattr(jobs_base if hasattr(jobs_base, func_name) else convert_service, func_name)
+        fn = getattr(next(m for m in (jobs_base, regenerate_job, convert_service) if hasattr(m, func_name)), func_name)
         return job, (lambda: fn(JOB_ID, job)), _check_fixed
 
     return build
@@ -709,7 +712,7 @@ def test_smoke_convert_builder_inputs_and_create_preview_source_bytes(group, eng
     job = _base_job(engine, None, _tmp_path=str(src), _source_filename=filename)
     job["_source_bytes"] = data  # 단계 4 전후 공통 — 정본 바이트는 `_tmp_path` 파일과 같다
 
-    result = convert_service._do_convert(JOB_ID, job)
+    result = convert_job._do_convert(JOB_ID, job)
 
     assert result == {"result_preview_id": "pv_smoke"}
     assert rig.engines_called() == [engine]
@@ -734,7 +737,7 @@ def test_smoke_convert_skip_source_save_passes_no_source_to_create_preview(group
     job = _base_job(CLI, None, _tmp_path=str(src), _source_filename=filename, _skip_source_save=True)
     job["_source_bytes"] = data
 
-    convert_service._do_convert(JOB_ID, job)
+    convert_job._do_convert(JOB_ID, job)
 
     (kwargs,) = smoke.previews
     assert kwargs["source_bytes"] is None and kwargs["source_filename"] is None

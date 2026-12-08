@@ -504,3 +504,33 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 - **`job_runner.py` import(Grep)**: 표준 라이브러리(`datetime`·`logging`·`os`·`queue`·`subprocess`·`threading`·`typing`) + `exceptions` — 서비스 import 0 유지.
 - **지연 import 수**(§2 J 기준선 14 → PR-B 12): `import_run_service.py:519·1211` 제거 → **10**(잔여 = `convert_service.py` 4 · `applied_exam_service.py` 2 · `improve_service.py` 4 — 전부 PR-F 정리 대상). 모듈 단독 import 순환 0(`jobs._prompting`·`jobs._base`·`jobs`·`convert_service`·`job_recovery`·`import_run_service`·`llm_runner`·`job_runner`·`main`).
 - **판정 필요**: 없음.
+
+### 7.7 PR-E kind 이동 1 (2026-12-09 · 브랜치 `stage-71e-kinds-1`)
+
+- **커밋**: `4efc8f2`(운영 이동 + 호출부 접두 + 테스트 T1·T5 — kind 5개를 한 커밋으로: `convert_service.py` 한 파일에서 5구간이 동시에 빠져 비대화형 스테이징으로 kind별 hunk 분리 불가 · 아래 대조로 갈음) · 이 소절(문서)이 마지막 커밋.
+- **kind별 옮긴 심볼 · 줄 수**(전부 ≤ 400 — 사유 기재 불요)
+
+| 모듈 | 줄 수 | 심볼 |
+|---|---|---|
+| `jobs/convert.py` | 246 | `_do_convert` · `start_convert_job` · `start_convert_job_from_url` · `get_convert_job` |
+| `jobs/fetch.py` | 232 | `_save_fetch_images` · `_fetched_exam_to_text` · `_do_fetch` · `start_fetch_job` (+ 사이트 반입 배너) |
+| `jobs/regenerate.py` | 252 | `_build_regenerate_prompt` · `_normalize_regenerate_draft` · `_do_regenerate` · `start_regenerate_job` · `get_regenerate_job` · `apply_regenerate_job` |
+| `jobs/explain.py` | 200 | `_build_explain_prompt` · `_normalize_explain_draft` · `_do_explain_job` · `start_explain_job` · `get_explain_job` · 표식 상수 2 · `_build_explain_marker` · `apply_explain_job` |
+| `jobs/explain_extra.py` | 196 | 표식 상수 2 · `_strip_explain_marker` · `_build_explain_extra_prompt` · `_normalize_explain_extra` · `_build_explain_extra_marker` · `_raise_if_extra_job_active` · `start_explain_extra_job` · `_do_explain_extra_job` · `get_explain_extra_job` · `delete_explanation_extra` |
+
+  `convert_service.py` 1993 → **965** · `jobs/__init__.py` 37 → 42.
+- **본문 무변 대조**: HEAD의 `convert_service.py`에 없는 새 줄(= 바뀐 줄)이 kind당 16~22줄(+ 모듈 docstring·import) — 전부 ⓘ V-R4 어댑터 호출 → `job_runner` 정본 접두(`_set_phase`→`job_runner.set_phase` · `_touch_activity`→`touch_activity` · `_progress_snapshot`→`progress_snapshot` · `_purge_expired_jobs()`→`purge_expired()` · `_ensure_worker`→`ensure_worker` · `_JOBS`·`_JOBS_LOCK`→`JOBS`·`JOBS_LOCK` · `_raise_if_cancelled`→`raise_if_cancelled`) ⓙ `fetchers.registry` 지연 import 2줄 삭제(→ 최상위 import). 그 밖 본문·주석·docstring 무변.
+- **kind ↔ kind 공유**: AST 전수 — kind 5개 사이·kind 5개와 `convert_service`에 남은 5개 사이 함수·상수 간선 **0**(B-0 호출 그래프와 동일, `_base`/`_prompting` 추가 배정 0). Grep `jobs/*.py`에서 다른 kind 모듈 import **0**(`jobs/__init__.py`만 5개를 import).
+- **배선**: `jobs/__init__.py`가 5 kind 모듈을 import하고 등록 lambda 5개를 `convert_job._do_convert` 등 kind 모듈 속성으로 교체(나머지 5는 `convert_service._do_*` 다리). 구독 순서는 `__init__` 맨 위 import 순서(improve → import_run) 그대로 — 새 인터프리터에서 `convert_service` · `services.jobs` · 5 kind 모듈 각각 · `split_service` · `job_recovery` · 라우터 3 · `main` 어느 진입이든 `_HANDLERS` 10 · 구독 `['improve_service', 'import_run_service']`(`import_run_service` 단독은 종전대로 0 · PR-A 서브프로세스 테스트 통과). 순환 0(`_wiring.py` 불필요).
+- **외부 참조 이전**: `routers/convert.py`(3) · `routers/documents.py`(9) · `routers/fetch.py`(1) · `split_service.py`(`start_convert_job` 2) — `from services.jobs import <kind> as <kind>_job` + `<kind>_job.X(` 접두(각 라우터에서 `convert_service` import 제거) · `applied_exam_service.py:301`은 주석 포인터(`jobs.regenerate._normalize_regenerate_draft`).
+- **`fetchers.registry` 최상위 승격**: `jobs/fetch.py` 최상위 `from services.fetchers import registry as fetch_registry`(순환 0 — §7.1 ④ 예상대로).
+- **남긴 다리**: `jobs/__init__.py`의 `from services import convert_service` + lambda 5개(PR-F) · 새 재수출 0 · V-R4 이음매·`_register_job_proc`·`_claude_cli_args`는 PR-G.
+- **테스트 diff의 T 분류**(단언·기대값·테스트 수 무변)
+  - T1(접두 `<kind>_job.`) **65**: `test_explanation_extra.py` 24 · `test_prompt_snapshots.py` 10 · `test_job_center.py` 6 · `test_engine_controls.py` 6(함수 안 import 5줄 가산) · `test_answer_key_explain.py` 5 · `test_llm_dispatch.py` 5 · `test_job_recovery.py` 3 · `test_doc_format_detect.py` 2 · `test_explanation_spec.py` 2 · `test_applied_exam.py` 1 · `test_job_runner.py` 1(그 파일은 지역변수 `convert_job`과 충돌해 모듈 별칭만 `convert_kind` — 이름 충돌 회피).
+  - T5(`setattr` 대상 모듈) **리터럴 21 + 루프 4**: `test_import_runs.py` 6(`start_*`·`_do_convert`) · `test_job_store.py` 5 · `test_job_center.py` 4 · `test_job_lanes.py` 3 · `test_explanation_extra.py` 2(`_build_explain_extra_prompt` · `SessionLocal` → `explain_extra_job`) · `test_job_persistence_characterization.py` 1 + `_do_*` 바꿔 끼우기 **루프 4곳**(`test_job_lanes.py` · `test_job_recovery.py` · `test_job_persistence_characterization.py` · `test_job_runner_characterization.py`).
+  - **P2 루프의 중간 꼴(PR-F 말미에 최종 꼴로)**: `for kind, name in KIND_HANDLERS.items(): monkeypatch.setattr(importlib.import_module(f"services.jobs.{kind}") if kind in ("convert", "fetch", "regenerate", "explain", "explain_extra") else cs, name, handler)` — 아직 `convert_service`에 있는 5 kind를 위한 삼항 한 줄뿐이며 PR-F에서 `importlib.import_module(f"services.jobs.{kind}")`만 남긴다(`import importlib` 1줄 가산).
+  - `test_llm_dispatch.py::_fixed_builder`의 이름 해석: `getattr(next(m for m in (jobs_base, regenerate_job, convert_service) if hasattr(m, func_name)), func_name)` — PR-D의 1줄 확장(승인된 T5 변형) · PR-F에서 나머지 kind 모듈이 늘면 같은 방식.
+  - PR-A 특성 파일: 별칭 블록 `convert_job … explain_extra_job`을 실제 import 5줄로 교체(본문 무변).
+- **게이트**: `-Full` **1666 passed · 0 failed**(감소 0) · `invariant-scan` **PASS**(기준선 diff **0** — `jobs/*.py`에 fs-mutate 신규 일치 0) · 골든 diff 0 · `routers/**` diff = import 줄·접두뿐 · `frontend/**`·`prompts/**`·`alembic/**`·`models`·`schemas/**` diff 0.
+- **지연 import 수**(직전 10): `convert_service.py`의 `fetchers.registry` 2줄이 최상위로 승격 → **8**(잔여 = `convert_service.py` 2(`split_service`) · `applied_exam_service.py` 2 · `improve_service.py` 4 — PR-F 정리 대상).
+- **판정 필요**: 없음.
