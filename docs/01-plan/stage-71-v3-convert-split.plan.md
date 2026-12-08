@@ -534,3 +534,38 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 - **게이트**: `-Full` **1666 passed · 0 failed**(감소 0) · `invariant-scan` **PASS**(기준선 diff **0** — `jobs/*.py`에 fs-mutate 신규 일치 0) · 골든 diff 0 · `routers/**` diff = import 줄·접두뿐 · `frontend/**`·`prompts/**`·`alembic/**`·`models`·`schemas/**` diff 0.
 - **지연 import 수**(직전 10): `convert_service.py`의 `fetchers.registry` 2줄이 최상위로 승격 → **8**(잔여 = `convert_service.py` 2(`split_service`) · `applied_exam_service.py` 2 · `improve_service.py` 4 — PR-F 정리 대상).
 - **판정 필요**: 없음.
+
+### 7.8 PR-F kind 이동 2 (2026-12-09 · 브랜치 `stage-71f-kinds-2`)
+
+- **커밋**: `bf8466a`(운영 이동 + 호출부 접두 + 지연 import 정리 + 테스트 T1·T5 — kind 5개 한 커밋: `convert_service.py` 한 파일에서 5구간이 동시에 빠져 비대화형 스테이징으로 kind별 hunk 분리 불가) · 이 소절(문서)이 마지막 커밋.
+- **kind별 옮긴 심볼 · 줄 수**(전부 ≤ 400)
+
+| 모듈 | 줄 수 | 심볼 |
+|---|---|---|
+| `jobs/answer_key.py` | 192 | 답지 빌더 5(`_build_answer_key_prompt_cli/codex/api` · `_build_answer_key_embedded_prompt(_api)`) · `_answer_key_instructions` · `_normalize_answer_key_items` · `_do_answer_key_job` · `start_answer_key_job` · `get_answer_key_job` |
+| `jobs/applied_exam.py` | 180 | `_build_applied_exam_prompt` · `_normalize_applied_exam_items` · `_do_applied_exam_job` · `start_applied_exam_job` · `get_applied_exam_job` |
+| `jobs/improve_proposal.py` | 110 | `_do_improve_proposal_job` · `start_improve_proposal_job` · `get_improve_proposal_job` |
+| `jobs/improve_regression.py` | 238 | `_regression_kind_of` · `_REGRESSION_KIND_LABELS` · `_regression_kind_label` · `_regression_run_case` · `_do_improve_regression_job` · `start_improve_regression_job` · `get_improve_regression_job` |
+| `jobs/split_analyze.py` | 102 | `_do_split_analyze_job` · `start_split_analyze_job` · `get_split_analyze_job` + `_split_service()` 접근 함수 |
+
+  분할 산출 모듈 전체 줄 수(§2 B · 1,000 이하): `jobs/` 13개 최대 **256**(`_base.py`) · `convert_service.py` **231**(1993 → 965 → 231) · 잎 5 최대 311 · `llm_runner.py` 457.
+- **본문 무변 대조**: HEAD `convert_service.py`에 없는 새 줄 kind당 13~22줄 — 전부 V-R4 어댑터 호출 → `job_runner` 정본 접두(`set_phase` · `purge_expired` · `ensure_worker` · `JOBS`·`JOBS_LOCK` · `progress_snapshot` · `raise_if_cancelled`) + `split_analyze`의 `split_service.X` → `_split_service().X`(아래). 새 kind↔kind 공유·`_base`/`_prompting` 추가 배정 **0**(AST 전수 — 간선 0).
+- **배선**: `jobs/__init__.py` — 등록 lambda 10개 전부 kind 모듈 속성으로, **`from services import convert_service` 다리 제거**(`convert_service`를 import하지 않는다). 구독 순서 = `__init__` 맨 위 `improve_service` → `import_run_service` import 순서. PR-A 서브프로세스 테스트 `_ENTRY_MODULE`을 `"services.jobs"`로 바꿔도 통과(T1 — 별칭 블록 5줄도 실제 import).
+- **역방향 지연 import 정리(§2 J ⓚ)** — 직전 8 → **4**(목표 ≤ 5)
+
+| 쌍 | 지연 줄 | 방향 | 사유 |
+|---|---|---|---|
+| `applied_exam` | `applied_exam_service.py:232`(`_applied_exam_job()` 접근 함수 1개 — 호출 2곳 공유) | 서비스 쪽 지연 | kind 모듈이 `applied_exam_service`를 최상위 import · 서비스가 kind를 최상위 import하면 순환 |
+| `improve_proposal` | `improve_service.py:869`(`_improve_proposal_job()`) | 서비스 쪽 지연 | 위 + **`improve_service`가 `services.jobs`를 최상위 import하면 패키지 `__init__`이 `import_run_service`를 먼저 끌어와 `improve_service` 하단의 구독 등록보다 앞서 등록 → 이벤트 구독 순서(수집 → 반입 건 훅) 역전** — 지연이 순서 보호도 겸함 |
+| `improve_regression` | `improve_service.py:971`(`_improve_regression_job()`) | 서비스 쪽 지연 | 위와 같음 |
+| `split_analyze` | `jobs/split_analyze.py:20`(`_split_service()` — 호출 5곳 공유) | **kind 쪽 지연**(현행 유지) | `split_service`가 이미 `jobs.convert`·`jobs.split_analyze`를 최상위 import(→ 패키지 `__init__` 선행 실행)하므로 kind가 `split_service`를 최상위 import하면 `split_service → jobs.* → split_analyze → split_service` 순환 |
+
+  `answer_key_service`는 kind(`jobs.answer_key`)를 최상위 import(kind가 `answer_key_service`를 쓰지 않아 순환 0) → 지연 0 · `split_service`→`split_analyze_job.get_split_analyze_job`도 최상위. 지연 import Grep(`^\s{4,}(from|import) services` · convert 계열 판정 대상) = **4줄** 위 표 그대로(`convert_service.py`·`import_run_service.py`·`import_service.py`의 convert 관련 지연 0 — 남은 `import_run_service.py:1004·1028`·`import_service.py:1210`은 convert 계열과 무관한 쌍(§2 J 제외 대상)).
+- **외부 참조 이전**: `answer_key_service.py`(`get_answer_key_job` 3 · `start_answer_key_job` 1 → `answer_key_job.`) · `split_service.py`(`get_split_analyze_job` 2) · `routers/split.py`(`start_split_analyze_job` 1 — `convert_service` import 제거) · `applied_exam_service.py` · `improve_service.py`(접근 함수 경유 8곳). `convert_service.UnsupportedFormatError`(fetchers.base 재수출) 사용 2곳(`answer_key_service.py:127` · `split_service.py:432`)은 PR-G 몫으로 남김.
+- **테스트 diff의 T 분류**(단언·기대값·테스트 수 무변): T1(접두) **39**(`test_applied_exam.py` 8 · `test_job_center.py` 7 · `test_prompt_snapshots.py` 7 · `test_llm_dispatch.py` 6 · `test_engine_controls.py` 5(+함수 안 import 6줄) · `test_improve.py` 3 · `test_answer_key_explain.py` 1 · `test_job_runner.py` 1 · `test_split_import.py` 1) · T5(`setattr` 대상 모듈) 리터럴 **4**(`test_import_runs.py` 2 · `test_answer_key_explain.py` 1 · `test_job_center.py` 1) + **P2 루프 4곳을 최종 꼴로**(`test_job_lanes.py` · `test_job_recovery.py` · `test_job_persistence_characterization.py` · `test_job_runner_characterization.py` — 삼항 삭제 → `importlib.import_module(f"services.jobs.{kind}")`) · `test_llm_dispatch.py::_fixed_builder` 이름 해석을 kind 모듈 6개(`jobs_base` · `regenerate_job` · `answer_key_job` · `applied_exam_job` · `improve_proposal_job` · `split_analyze_job`) 순회로 확장(승인된 T5 변형) · PR-A 특성 파일 `_ENTRY_MODULE`·별칭 블록(T1).
+- **게이트**: `-Full` **1666 passed · 0 failed**(감소 0) · `invariant-scan` **PASS**(기준선 diff 0 · `jobs/*.py` fs-mutate 신규 일치 0) · 골든 diff 0 · `routers/**` diff = import 줄·접두뿐 · `frontend/**`·`prompts/**`·`alembic/**`·`models`·`schemas/**` diff 0.
+- **순환 0 확인**(새 인터프리터 단독 import 24종): kind 10 · `_base` · `_prompting` · `services.jobs` · `convert_service` · `applied_exam_service` · `improve_service` · `split_service` · `answer_key_service` · `import_service` · `import_run_service` · `job_recovery` · `backup_service` · `llm_runner` · `main` 전부 성공. 등록된 핸들러 10(서비스 단독 import — `applied_exam_service`·`improve_service`·`import_service`·`import_run_service`·`llm_runner` — 는 종전대로 0) · 구독 순서 `['improve_service', 'import_run_service']`(`improve_service` 단독은 자기 구독 1개뿐 — 종전 동일).
+- **kind↔kind import**: Grep `jobs/*.py` — 다른 kind 모듈 import **0**(`jobs/__init__.py`만 10개를 import).
+- **PR-G 입력 — `convert_service.py`(231줄)에 남은 최상위 심볼**(전부 V-R4 이음매·PR-G 삭제 대상 · 이동표 밖 심볼 **없음**): 재수출 `JOB_TTL` · `_JOBS` · `_JOBS_LOCK` · `_QUEUE` · `_QUEUE_RESUME_EVENT` · `_JobCancelled` · `_ETA_LOCK` · `_ETA_SAMPLES` · `_ETA_MAX_SAMPLES` · `_TERMINAL_JOB_STATES` · `_claude_cli_args`(P7) · 모듈 클래스 `_ConvertServiceModule`(+ `sys.modules[...].__class__ = …`) · 어댑터 `_raise_if_cancelled` · `_set_phase` · `_touch_activity` · `_record_eta_sample` · `_estimate_eta_ms` · `_progress_snapshot` · `_purge_expired_jobs` · `has_active_jobs` · `_ensure_worker` · `_worker_loop` · `_run_hook_snapshot` · `_process_job` · `_terminate_process_tree` · `cancel_job` · `dismiss_job` · `pause_queue` · `resume_queue` · `is_queue_paused` · `_job_list_status` · `_job_ref` · `_job_list_item` · `list_jobs_overview` · `_register_job_proc`(P7) · `_LOGGER` + 이동으로 남은 import·`from services.jobs import _base as jobs_base`·`_prompting as prompting` · 재수출 import(`ClaudeCliError` · `UnsupportedFormatError` · `TooLargeError` · `DocParseFailedError` · `InvalidLlmOutputError` 등).
+  PR-G에서 호출자 이전이 필요한 외부 사용(Grep): `routers/llm.py`(`list_jobs_overview`·`cancel_job`·`dismiss_job`·`pause_queue`·`resume_queue`) · `backup_service.py`(`has_active_jobs` 2) · `job_recovery.py`(`_ensure_worker` wake) · `answer_key_service.py:127`·`split_service.py:432`(`UnsupportedFormatError`) · 테스트의 `cs.` 이음매(§7.1 ② 대응표).
+- **판정 필요**: 없음.
