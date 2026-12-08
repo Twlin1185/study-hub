@@ -36,7 +36,6 @@ import models
 from database import Base
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import backup_service, import_run_service, improve_service, job_runner
-from services import convert_service as cs
 from services.jobs import explain as explain_job
 from services.jobs import _base as jobs_base
 
@@ -75,8 +74,8 @@ def _wait_until(pred, timeout: float = 8.0, interval: float = 0.01) -> bool:
 
 
 def _status(job_id: str):
-    with cs._JOBS_LOCK:
-        job = cs._JOBS.get(job_id)
+    with job_runner.JOBS_LOCK:
+        job = job_runner.JOBS.get(job_id)
         return None if job is None else job.get("status")
 
 
@@ -90,9 +89,9 @@ def _fake_record(kind: str, **overrides) -> dict:
 @pytest.fixture
 def resumed_queue():
     """일시정지 플래그를 건드리는 테스트가 실패해도 다른 테스트로 새지 않게 한다."""
-    cs.resume_queue()
+    job_runner.resume()
     yield
-    cs.resume_queue()
+    job_runner.resume()
 
 
 @pytest.fixture
@@ -100,9 +99,9 @@ def registry_cleanup():
     """테스트가 `_JOBS`에 심은 잡 id를 종료 시 제거한다."""
     ids: list[str] = []
     yield ids
-    with cs._JOBS_LOCK:
+    with job_runner.JOBS_LOCK:
         for jid in ids:
-            cs._JOBS.pop(jid, None)
+            job_runner.JOBS.pop(jid, None)
 
 
 @pytest.fixture
@@ -227,12 +226,12 @@ def restore_env(tmp_path, monkeypatch, registry_cleanup):
     monkeypatch.setattr(backup_service, "create_backup", fake_create_backup)
 
     # 앞선 테스트 파일이 레지스트리에 남긴 미종료 레코드는 이 가드 테스트의 전제를 흐린다 — 잠시 치웠다가 되돌린다.
-    with cs._JOBS_LOCK:
+    with job_runner.JOBS_LOCK:
         stashed = {
-            jid: job for jid, job in cs._JOBS.items() if job.get("status") not in ("done", "error", "cancelled")
+            jid: job for jid, job in job_runner.JOBS.items() if job.get("status") not in ("done", "error", "cancelled")
         }
         for jid in stashed:
-            cs._JOBS.pop(jid)
+            job_runner.JOBS.pop(jid)
 
     class Env:
         db = fake_db
@@ -241,15 +240,15 @@ def restore_env(tmp_path, monkeypatch, registry_cleanup):
         @staticmethod
         def add_active_job(kind: str = "explain") -> str:
             jid = f"zz_restore_{uuid.uuid4().hex[:8]}"
-            with cs._JOBS_LOCK:
-                cs._JOBS[jid] = _fake_record(kind)  # 내부 literal 'running' = 대기·실행 공용
+            with job_runner.JOBS_LOCK:
+                job_runner.JOBS[jid] = _fake_record(kind)  # 내부 literal 'running' = 대기·실행 공용
             registry_cleanup.append(jid)
             return jid
 
     yield Env
-    with cs._JOBS_LOCK:
+    with job_runner.JOBS_LOCK:
         for jid, job in stashed.items():
-            cs._JOBS.setdefault(jid, job)
+            job_runner.JOBS.setdefault(jid, job)
     assert fake_db.read_bytes() == b"sentinel"  # 어떤 경로로도 DB 파일을 덮어쓰지 않았다
 
 
@@ -271,8 +270,8 @@ def test_restore_is_refused_while_a_job_is_active(restore_env, http):
 
 def test_restore_guard_counts_queued_and_running_but_not_terminal_jobs(restore_env):
     jid = restore_env.add_active_job("convert")
-    with cs._JOBS_LOCK:
-        cs._JOBS[jid]["status"] = "done"
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[jid]["status"] = "done"
     # 종료 잡만 남으면 가드를 통과해 사전 스냅숏 단계(대체 함수)에 도달한다.
     with pytest.raises(_GuardPassed):
         backup_service.restore_backup("bk_guard", "RESTORE")
@@ -307,8 +306,8 @@ def test_restore_checks_confirm_phrase_and_backup_existence_before_the_job_guard
 # ===========================================================================
 def test_list_http_response_has_queue_shape_and_item_keys_superset(http, resumed_queue, registry_cleanup):
     jid = f"zz_list_{uuid.uuid4().hex[:8]}"
-    with cs._JOBS_LOCK:
-        cs._JOBS[jid] = _fake_record("fetch", _run_id=3, _run_label="건 라벨")
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[jid] = _fake_record("fetch", _run_id=3, _run_label="건 라벨")
     registry_cleanup.append(jid)
 
     body = http.get("/api/llm/jobs").json()
@@ -340,7 +339,7 @@ def test_cancel_and_dismiss_http_contract(http, resumed_queue, registry_cleanup,
 
     jid = f"zz_cd_{uuid.uuid4().hex[:8]}"
     registry_cleanup.append(jid)
-    job_runner.submit(jid, _fake_record("explain", document_id=1), wake=cs._ensure_worker)
+    job_runner.submit(jid, _fake_record("explain", document_id=1), wake=job_runner.ensure_worker)
 
     # 진행 중(대기)인 잡은 지울 수 없다 — 409 · 문구 · detail
     res = http.delete(f"/api/llm/jobs/{jid}")
@@ -418,7 +417,7 @@ class _Rig:
         job_id = f"zz_{kind}_{uuid.uuid4().hex[:8]}"
         job = _fake_record(kind, created_at=dt.datetime.now() - dt.timedelta(seconds=age_seconds))
         registry_cleanup.append(job_id)
-        job_runner.submit(job_id, job, wake=cs._ensure_worker)  # `start_*`와 같은 3단계(등록 → 워커 확인 → 큐 투입)
+        job_runner.submit(job_id, job, wake=job_runner.ensure_worker)  # `start_*`와 같은 3단계(등록 → 워커 확인 → 큐 투입)
         return job_id
 
 
@@ -439,10 +438,10 @@ def rig(monkeypatch, resumed_queue, registry_cleanup):
 def test_same_lane_kinds_run_serially_in_registration_order_after_resume(
     rig, http, registry_cleanup, kinds
 ):
-    cs.pause_queue()  # 투입이 끝날 때까지 시작을 보류했다가 재개 — 등록순이 곧 실행 순서임을 본다
+    job_runner.pause()  # 투입이 끝날 때까지 시작을 보류했다가 재개 — 등록순이 곧 실행 순서임을 본다
     n = len(kinds)
     ids = [rig.submit(kind, registry_cleanup, age_seconds=n - i + 10) for i, kind in enumerate(kinds)]
-    cs.resume_queue()
+    job_runner.resume()
     assert _wait_until(lambda: all(_status(j) == "done" for j in ids))
     assert [j for j in rig.order if j in ids] == ids  # 등록순 실행
     assert rig.max_active == 1  # 같은 레인 안에서는 동시 1
@@ -469,7 +468,7 @@ def test_same_lane_list_is_running_then_queued_registration_then_terminal_latest
     rig.gates[running], rig.started[running] = threading.Event(), threading.Event()
     registry_cleanup.append(running)
     job_runner.submit(
-        running, _fake_record(kinds[0], created_at=dt.datetime.now() - dt.timedelta(seconds=50)), wake=cs._ensure_worker
+        running, _fake_record(kinds[0], created_at=dt.datetime.now() - dt.timedelta(seconds=50)), wake=job_runner.ensure_worker
     )
     assert rig.started[running].wait(5)
 

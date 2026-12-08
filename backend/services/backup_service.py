@@ -17,7 +17,7 @@ from sqlalchemy import text
 
 from database import BASE_DIR, DB_PATH, engine
 from exceptions import ConflictError, NotFoundError, ValidationAppError
-from services import convert_service, job_recovery
+from services import job_recovery, job_runner, jobs  # noqa: F401  (`jobs` import = 10 kind 등록)
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")  # stage-58 규약 B
 
@@ -111,7 +111,7 @@ def restore_backup(backup_id: str, confirm: str) -> Dict:
         raise not_found
 
     # stage-58 규약 J — 활성 잡(대기·실행 중)이 있으면 복원 거부.
-    if convert_service.has_active_jobs():
+    if job_runner.has_active_jobs():
         raise ConflictError(
             "진행 중인 작업이 있어 복원할 수 없습니다 — 작업 센터에서 끝나기를 기다리거나 취소하세요",
             detail={"reason": "active_jobs"},
@@ -120,7 +120,7 @@ def restore_backup(backup_id: str, confirm: str) -> Dict:
     # 복원 전 자동 스냅샷 1개 생성 — 복원이 잘못됐을 때 되돌릴 수 있게(지시서 요구사항).
     pre_restore = create_backup(label="pre_restore")
     # 스냅샷(VACUUM INTO + sources zip)은 수 초 걸릴 수 있다 — 그 사이 들어온 잡을 한 번 더 걸러낸다.
-    if convert_service.has_active_jobs():
+    if job_runner.has_active_jobs():
         raise ConflictError(
             "진행 중인 작업이 있어 복원할 수 없습니다 — 작업 센터에서 끝나기를 기다리거나 취소하세요",
             detail={"reason": "active_jobs"},

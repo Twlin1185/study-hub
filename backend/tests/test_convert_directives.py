@@ -7,7 +7,6 @@ from __future__ import annotations
 import pytest
 
 from exceptions import ValidationAppError
-from services import convert_service
 from services.jobs import _prompting as prompting
 from services import category_path, llm_output
 

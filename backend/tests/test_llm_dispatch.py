@@ -1,6 +1,6 @@
 """stage-67(V3-03) V-0 — 엔진 디스패치 10묶음 / 9함수의 **현행 동작을 고정하는 특성 테스트**.
 
-이 파일은 `convert_service`의 엔진 호출 루프가 공용 함수로 교체되기 **전** 코드에서 먼저 통과시키고,
+이 파일은 분할 전 단일 서비스 모듈의 엔진 호출 루프가 공용 함수로 교체되기 **전** 코드에서 먼저 통과시키고,
 교체 커밋들 동안 **수정 없이** 계속 통과해야 한다(= "동작 무변"의 증명).
 
 관찰 지점은 모듈 전역 이름뿐이다 — 실행기 3종(`_run_claude_cli_streaming`·`_run_codex_streaming`·
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from services import convert_service, improve_service, llm_engine_service, preview_store
+from services import improve_service, llm_engine_service, preview_store
 from services.jobs import answer_key as answer_key_job
 from services.jobs import applied_exam as applied_exam_job
 from services.jobs import improve_proposal as improve_proposal_job
@@ -67,7 +67,7 @@ class _Rig:
 
 def _exc_for(engine: str) -> Exception:
     if engine == CLI:
-        return convert_service.ClaudeCliError("cli boom")
+        return llm_runner.ClaudeCliError("cli boom")
     if engine == CODEX:
         return codex_adapter.CodexCliError("codex boom")
     return llm_engine_service.ApiEngineError("api boom", kind="other")
@@ -199,7 +199,6 @@ def _build_convert(engine, model, tmp_path, monkeypatch, enc):
     job = _base_job(
         engine, model, _tmp_path=str(src), _source_filename="기출.txt", _category_path=CATEGORY_PATH
     )
-    job["_source_bytes"] = src.read_bytes()
     invoke = lambda: convert_job._do_convert(JOB_ID, job)  # noqa: E731
     return job, invoke, lambda e, c, j, en: _check_text_source(e, c, j, en, with_category=True)
 
@@ -207,7 +206,6 @@ def _build_convert(engine, model, tmp_path, monkeypatch, enc):
 def _build_answer_key(engine, model, tmp_path, monkeypatch, enc):
     src = _write_src(tmp_path, "답지.txt", enc)
     job = _base_job(engine, model, _tmp_path=str(src), _source_filename="답지.txt")
-    job["_source_bytes"] = src.read_bytes()
     invoke = lambda: answer_key_job._do_answer_key_job(JOB_ID, job)  # noqa: E731
     return job, invoke, lambda e, c, j, en: _check_text_source(e, c, j, en, with_category=False)
 
@@ -445,7 +443,7 @@ def test_cancel_requested_blocks_executor(name, engine, rig, tmp_path, monkeypat
     job, invoke, _check = _build(name, engine, None, tmp_path, monkeypatch)
     job["_cancel_requested"] = True
 
-    with pytest.raises(convert_service._JobCancelled):
+    with pytest.raises(job_runner.JobCancelled):
         invoke()
 
     assert rig.calls == []
@@ -462,7 +460,7 @@ def test_cancel_between_fallback_attempts(name, src, dst, rig, tmp_path, monkeyp
     rig.script[src] = [_exc_for(src)]
     rig.handle_script = [("cancel_switch", dst, None)]
 
-    with pytest.raises(convert_service._JobCancelled):
+    with pytest.raises(job_runner.JobCancelled):
         invoke()
 
     assert rig.engines_called() == [src]
@@ -612,8 +610,7 @@ def test_cp949_recoded_tmp_created_only_at_fallback_to_cli(name, src, rig, tmp_p
 #   (1) 첨부 방식별로 빌더가 받는 것 — CLI/codex 추출 = `tmp_path` 파일(바이트 = 원본) · 임베드 = 추출 텍스트 ·
 #       API = base64 블록,
 #   (2) `_do_convert`가 `create_preview`에 넘기는 `source_bytes`(= 원본 바이트)·`source_text`
-# 를 고정한다. 단계 4(원본 바이트의 `_source_bytes` 키 → `_tmp_path` 파일 이전) 전후로 같은 단언이 통과해야 하므로
-# 잡에는 `_source_bytes`와 `_tmp_path` 실제 파일(`CONVERT_TMP_DIR` 직속)을 **같은 바이트로** 둘 다 준비한다.
+# 를 고정한다. 정본 바이트는 `_tmp_path` 실제 파일(`CONVERT_TMP_DIR` 직속)이다.
 # 표본은 `test_doc_format_detect`의 docx·xlsx 생성기 재사용 — 새 바이너리 표본 0.
 # ---------------------------------------------------------------------------
 import base64  # noqa: E402
@@ -715,7 +712,6 @@ def test_smoke_convert_builder_inputs_and_create_preview_source_bytes(group, eng
     filename, data = _smoke_sample(group)
     src = _smoke_tmp_file(f"cvt_{engine}", filename, data)
     job = _base_job(engine, None, _tmp_path=str(src), _source_filename=filename)
-    job["_source_bytes"] = data  # 단계 4 전후 공통 — 정본 바이트는 `_tmp_path` 파일과 같다
 
     result = convert_job._do_convert(JOB_ID, job)
 
@@ -740,7 +736,6 @@ def test_smoke_convert_skip_source_save_passes_no_source_to_create_preview(group
     filename, data = _smoke_sample(group)
     src = _smoke_tmp_file("cvt_skip", filename, data)
     job = _base_job(CLI, None, _tmp_path=str(src), _source_filename=filename, _skip_source_save=True)
-    job["_source_bytes"] = data
 
     convert_job._do_convert(JOB_ID, job)
 
@@ -755,7 +750,6 @@ def test_smoke_answer_key_builder_inputs(group, engine, rig, smoke):
     filename, data = _smoke_sample(group)
     src = _smoke_tmp_file(f"ak_{engine}", filename, data)
     job = _base_job(engine, None, _tmp_path=str(src), _source_filename=filename)
-    job["_source_bytes"] = data
 
     result = answer_key_job._do_answer_key_job(JOB_ID, job)
 

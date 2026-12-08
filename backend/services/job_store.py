@@ -3,7 +3,7 @@
 메모리 레지스트리(`job_runner.JOBS`)가 정본이고 이 모듈은 write-through 사본만 만든다.
 
 - import = `database`(모듈 — 세션은 **호출 시점**에 `database.SessionLocal`을 조회한다) · `models` + 표준 라이브러리.
-  `job_runner`·`convert_service` import 0 — 재투입 가능 kind 판정은 생성자 인자로 주입받는다.
+  `job_runner`·`services.jobs` import 0 — 재투입 가능 kind 판정은 생성자 인자로 주입받는다.
 - 호출마다 **자체 세션 · 단문 1트랜잭션 · 즉시 커밋**(요청 세션·핸들러 트랜잭션과 섞지 않는다). 예외는 올린다 —
   경고 로그·재시도 정책은 호출자(`job_runner._store_call`)의 몫이다.
 - **조건부 UPDATE가 순서를 정한다**: 시작 = `WHERE status='queued'` · 종료 = `WHERE status IN ('queued','running')`.

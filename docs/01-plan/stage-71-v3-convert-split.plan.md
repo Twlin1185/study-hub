@@ -569,3 +569,55 @@ API 응답(각 kind 상태 엔드포인트 · `GET /api/llm/jobs` · 취소·지
 - **PR-G 입력 — `convert_service.py`(231줄)에 남은 최상위 심볼**(전부 V-R4 이음매·PR-G 삭제 대상 · 이동표 밖 심볼 **없음**): 재수출 `JOB_TTL` · `_JOBS` · `_JOBS_LOCK` · `_QUEUE` · `_QUEUE_RESUME_EVENT` · `_JobCancelled` · `_ETA_LOCK` · `_ETA_SAMPLES` · `_ETA_MAX_SAMPLES` · `_TERMINAL_JOB_STATES` · `_claude_cli_args`(P7) · 모듈 클래스 `_ConvertServiceModule`(+ `sys.modules[...].__class__ = …`) · 어댑터 `_raise_if_cancelled` · `_set_phase` · `_touch_activity` · `_record_eta_sample` · `_estimate_eta_ms` · `_progress_snapshot` · `_purge_expired_jobs` · `has_active_jobs` · `_ensure_worker` · `_worker_loop` · `_run_hook_snapshot` · `_process_job` · `_terminate_process_tree` · `cancel_job` · `dismiss_job` · `pause_queue` · `resume_queue` · `is_queue_paused` · `_job_list_status` · `_job_ref` · `_job_list_item` · `list_jobs_overview` · `_register_job_proc`(P7) · `_LOGGER` + 이동으로 남은 import·`from services.jobs import _base as jobs_base`·`_prompting as prompting` · 재수출 import(`ClaudeCliError` · `UnsupportedFormatError` · `TooLargeError` · `DocParseFailedError` · `InvalidLlmOutputError` 등).
   PR-G에서 호출자 이전이 필요한 외부 사용(Grep): `routers/llm.py`(`list_jobs_overview`·`cancel_job`·`dismiss_job`·`pause_queue`·`resume_queue`) · `backup_service.py`(`has_active_jobs` 2) · `job_recovery.py`(`_ensure_worker` wake) · `answer_key_service.py:127`·`split_service.py:432`(`UnsupportedFormatError`) · 테스트의 `cs.` 이음매(§7.1 ② 대응표).
 - **판정 필요**: 없음.
+
+### 7.9 PR-G 이음매 제거 · `convert_service.py` 소멸 (2026-12-09 · 브랜치 `stage-71g-seams`)
+
+- **커밋**: `7d5da09`(삭제 + 호출자 이전 + 주석 정정 + 테스트 T1~T5 — 한 커밋) · 이 소절(문서)이 마지막 커밋.
+- **삭제 목록**(`backend/services/convert_service.py` 231줄 전체 — §7.8 "PR-G 입력" 그대로): 재수출 10(`JOB_TTL` · `_JOBS` · `_JOBS_LOCK` · `_QUEUE` · `_QUEUE_RESUME_EVENT` · `_JobCancelled` · `_ETA_LOCK` · `_ETA_SAMPLES` · `_ETA_MAX_SAMPLES` · `_TERMINAL_JOB_STATES`) · `_claude_cli_args`(P7) · `_ConvertServiceModule`(속성 위임 `_CURRENT_JOB_ID` + `sys.modules[...].__class__` 교체) · 어댑터 23(`_raise_if_cancelled` · `_set_phase` · `_touch_activity` · `_record_eta_sample` · `_estimate_eta_ms` · `_progress_snapshot` · `_purge_expired_jobs` · `has_active_jobs` · `_ensure_worker` · `_worker_loop` · `_run_hook_snapshot` · `_process_job` · `_terminate_process_tree` · `cancel_job` · `dismiss_job` · `pause_queue` · `resume_queue` · `is_queue_paused` · `_job_list_status` · `_job_ref` · `_job_list_item` · `list_jobs_overview` · `_register_job_proc`(P7)) · `_LOGGER` · 남은 재수출 import(`ClaudeCliError` · `UnsupportedFormatError` · `TooLargeError` · `DocParseFailedError` · `InvalidLlmOutputError` 등).
+- **`job_runner.py`**: `purge_expired()`·`has_active_jobs()`의 `jobs` 인자 2개 제거(본문이 전역 `JOBS`를 읽음 — B-0 ② 확인대로 동작 무변) · `submit`·`requeue_existing`의 **`wake=` 인자는 정식 인자로 유지**(P3 — V-R4 문구 삭제 · "워커 기동 함수를 대신 넘기는 정식 인자") · `set_current_job_id`·`QUEUE` 주석의 임시 표기 삭제(PR-D 직후 1105 → 현재 **1096**줄).
+- **호출자 이전(운영)**: `routers/llm.py` 5곳(`list_overview` · `cancel` · `dismiss` · `pause` · `resume`) · `backup_service.py` 2곳(`job_runner.has_active_jobs()`) · `job_recovery.py`(`wake=job_runner.ensure_worker`) · `answer_key_service.py`·`split_service.py`(`convert_service.UnsupportedFormatError` → 정의 모듈 `services.fetchers.base`에서 이름 import). **10 kind 등록이 필요한 모듈**은 `services.jobs` 최상위 import: `routers/llm.py`·`backup_service.py`(`from services import …, jobs  # noqa: F401`) · `job_recovery.py`(기존 `jobs._base` import) · 그 밖은 kind 모듈·`jobs._base`·`services.jobs` 경유. `main.py` 무변 — 새 인터프리터에서 `import main` 뒤 `_HANDLERS` **10** · 구독 `['improve_service', 'import_run_service']`.
+- **주석 포인터 정정**(로직 변경 0): `backend/**/*.py`의 `convert_service` 언급 40여 곳을 현재 위치(`llm_runner` · `jobs/_base` · `jobs/_prompting` · `format_detect` · `fetch_source` · `storage_paths` · `category_path`) 또는 "분할 전 단일 서비스 모듈"로. 잎·kind 모듈 머리 docstring의 "`convert_service.py`에서 옮겨 왔다"는 "분할 전 단일 서비스 모듈에서 옮겨 왔다".
+- **테스트 diff의 T 분류**(단언식·기대값·테스트 수 무변 — 1666 유지):
+
+| 분류 | 건수 | 내용 |
+|---|---|---|
+| T2(이음매 이름 → `job_runner` 정본) + T1(`ClaudeCliError`→`llm_runner` 등 접두) | **496** | `cs._JOBS`→`job_runner.JOBS`(121) · `_JOBS_LOCK`→`JOBS_LOCK`(108) · `list_jobs_overview`→`list_overview`(41) · `cancel_job`→`cancel`(40) · `resume_queue`/`pause_queue`→`resume`/`pause`(70) · `_ensure_worker`→`ensure_worker`(19, `wake=` 11곳 포함) · `dismiss_job`→`dismiss`(15) · `_ETA_SAMPLES`(14) · `_QUEUE`(9) · `has_active_jobs`(8) · `is_queue_paused`→`is_paused`(7) · `_purge_expired_jobs()`→`purge_expired()`(7) · `_job_list_item`(4) · `_JobCancelled`(6) · `ClaudeCliError`→`llm_runner.ClaudeCliError`(6) · `_set_phase`(3) · `_process_job`(2) · `_terminate_process_tree`·`_run_hook_snapshot`·`_job_ref`(각 1) · `UnsupportedFormatError`(8 → `fetchers.base`) · `convert_service.llm_engine_service`·`import_service`(4 → 직접) · `_claude_cli_args`→`claude_cli_adapter.stream_args`(2) |
+| T3(속성 위임 대체) | **14** | `cs._CURRENT_JOB_ID = v` 13 → `job_runner.set_current_job_id(v)`(`test_job_center.py` 11 · `test_job_lanes.py` 2) · 읽기 1 → `job_runner.current_job_id()`(`test_job_runner_characterization.py`) |
+| T5/T2(`setattr` 대상) | **7 + 문자열 4** | `monkeypatch.setattr(cs, "_JOBS", …)` 6곳(`test_integrity_guards.py` 4 · `test_job_runner_characterization.py` 2) → `setattr(job_runner, "JOBS", …)` · `setattr(cs, "_ensure_worker", lambda: None)`(`test_explanation_extra.py`) → `setattr(job_runner, "ensure_worker", …)`(`submit`이 호출 시점 전역을 읽어 효과 동일 — 전건 통과로 확인) · caplog `logger="services.convert_service"` 4곳 → `"services.jobs._base"`(`_cleanup_job_tmp`·`_classify_job_failure`의 새 로거) |
+| T4(죽은 줄 삭제) | **6** | `test_llm_dispatch.py`의 `job["_source_bytes"] = …` 5줄 + `test_job_runner_characterization.py`의 `_source_bytes=src.read_bytes()` 1줄(읽는 코드 0) |
+| import 줄 정리 | 24파일 | `convert_service` import 삭제 · 필요한 `job_runner`·`llm_runner`·`claude_cli_adapter`·`fetchers.base` import 가산 |
+
+  파일별 주요 건수: `test_job_runner_characterization.py` 119 · `test_job_center.py` 96 · `test_job_recovery.py` 50 · `test_import_runs.py` 44 · `test_job_runner.py` 37 · `test_job_lanes.py` 28 · `test_split_import.py` 26 · `test_explanation_extra.py` 25 · `test_job_persistence_characterization.py` 22 · `test_answer_key_explain.py` 17 · `test_job_store.py` 13 · `test_doc_format_detect.py` 11 · `test_applied_exam.py` 10 · `test_job_retention.py` 5 · `test_integrity_guards.py` 8 · `test_llm_dispatch.py` 3(+T4 5) · `test_security_guards.py` 2 · `test_engine_controls.py` 3 · `test_convert_split_characterization.py`(PR-A 특성 — 별칭 블록 `_cs` 제거 + 문서 문구). docstring·주석의 이름 정정은 `conftest.py` 2 · 특성 파일 · `test_llm_dispatch.py`·`test_job_runner_characterization.py` 머리말.
+  - **T1~T5로 안 되어 남긴 것(고치지 않고 보고)**: `test_job_runner.py:379·391·392` — "`_source_bytes` 키가 없다"를 **단언하는** 테스트 1건(함수명 + `assert "_source_bytes" not in …` 2줄)이 `_source_bytes` 문자열을 가진다. 단언 삭제는 T1~T5 밖이라 그대로 둔다 → DoD 6의 "`_source_bytes` 0"은 이 테스트 3줄 외 0.
+- **DoD Grep 수치**
+
+| 항목 | 결과 |
+|---|---|
+| `backend/services/convert_service.py` | **부재** |
+| `backend/**/*.py`의 `convert_service` 문자열(`__pycache__` 제외) | **0**(운영 · 테스트 전부 — `alembic/**`도 0 · 별도 표기 불요) |
+| `V-R4` | **0** · `_ConvertServiceModule` **0** |
+| `_source_bytes`(`read_source_bytes`·`source_bytes=` 인자명 제외) | **테스트 단언 3줄**(`test_job_runner.py` — 위 사유) · 운영 0 |
+| `register_handler(` 호출 | **10 = `jobs/__init__.py` 1파일**(그 밖: 정의 `job_runner.py`) |
+| `job_runner.py` import | 표준 라이브러리(`datetime` · `logging` · `os` · `queue` · `subprocess` · `threading` · `typing`) + `exceptions` |
+| 잎 5의 `services.jobs`·`job_runner`·`llm_runner`·형제 서비스 import | `format_detect.py:14` → `import_service`(P4) · `llm_output.py:10` → `llm_runner`(P6) **2건뿐**(허용 예외) |
+| `llm_runner.py`의 `services.jobs` import | **0** |
+| kind ↔ kind import | **0**(`jobs/__init__.py`만 10개를 import) |
+| 실행기 호출부(`run_claude_cli(`·`run_api(`·`run_codex(`, 정의 제외) | **`llm_runner.py`만**(`:327·341·356`) · `_dispatch_engine_call` 정의 1곳(`llm_runner.py:414`) |
+| 지연 import(§2 J 판정 대상) | **4**(직전 4 유지): `applied_exam_service.py:232` · `improve_service.py:869·971` · `jobs/split_analyze.py:20` (기준선 14 → 4) — `import_run_service.py:1028`·`import_service.py:1210`은 convert 계열 무관 쌍(§2 J 제외 · 기준선 14에도 없음) |
+
+- **분할 산출 모듈 줄 수 표**(§2 B · 1,000 이하 — **전부 충족**)
+
+| 구분 | 모듈 : 줄 수 |
+|---|---|
+| 잎 5 | `storage_paths` 22 · `category_path` 77 · `fetch_source` 151 · `llm_output` 295 · `format_detect` 311 |
+| `jobs/**` 13 | `__init__` 46 · `_base` 256 · `_prompting` 214 · `convert` 246 · `fetch` 232 · `regenerate` 252 · `explain` 200 · `explain_extra` 196 · `answer_key` 192 · `applied_exam` 180 · `improve_proposal` 110 · `improve_regression` 238 · `split_analyze` 102 |
+| 공용 | `llm_runner` 457 · `job_runner` 1096(**§2 B "분할 산출" 아님 — stage-69 산출물 · G2 1,000 판정은 이 stage의 분할 산출 모듈 기준** · 참고로 기재) |
+
+  kind 파일 400 초과 0.
+- **게이트**: `-Full` **1666 passed · 0 failed** · `invariant-scan` **PASS**(기준선 diff 0) · 골든 diff 0 · `frontend/**`·`prompts/**`·`alembic/**`·`models`·`schemas/**`·`main.py`·`database.py` diff 0 · `routers/**` diff = import 줄·접두 + `llm.py`의 `jobs` import.
+- **단독 import 순환 0**(새 인터프리터 31종: `services.jobs` 패키지·`_base`·kind 10 · `applied_exam_service` · `improve_service` · `split_service` · `answer_key_service` · `import_service` · `import_run_service` · `job_recovery` · `backup_service` · `llm_runner` · `job_runner` · `upload_service` · `trash_service` · 라우터 6 · `main`): 핸들러 등록 10이 필요한 진입(`jobs.*` · `split_service` · `answer_key_service` · `job_recovery` · `backup_service` · 라우터 6 · `main`)은 전부 **10**, 구독 순서 `['improve_service', 'import_run_service']`. 서비스 단독 import(`applied_exam_service` · `improve_service` · `import_service` · `import_run_service` · `llm_runner` · `job_runner` · `trash_service`)는 종전대로 핸들러 0(`upload_service`는 `format_detect`→`import_service` 경로로 구독 2).
+- **판정 필요**: `job_runner.py` 1,096줄은 이 stage가 만든 분할 산출이 아니라 stage-69 산출물 — "분할 산출 모듈 1,000줄 이하" DoD 해석을 메인이 확인(§2 B가 `llm_runner` 포함 분할 산출 모듈만 대상으로 적었음). `test_job_runner.py`의 `_source_bytes` 부재 단언 3줄은 위 사유로 남김(DoD 6 "0(테스트 포함)"과의 관계 판정).
+
+**PR-G 판정 (메인 세션 · 2026-12-09)**
+- **P12** `job_runner.py` 1,096줄 — G2 ①의 판정 대상이 아니다(§2 B "분할 산출 모듈" = 잎 5 · `jobs/**` · `llm_runner.py` · `note_service.py` — `job_runner`는 stage-69 산출물이고 이 stage의 가산은 `job_label` 2함수뿐). 분할 산출 모듈 1,000줄 초과 **0**.
+- **P13** `_source_bytes` 잔존 3줄(`test_job_runner.py:379·391·392`) — "그 키가 잡 레코드에 **없다**"를 단언하는 테스트의 이름·단언이다. 지우면 §2 E(단언 삭제 금지)를 깨므로 **그대로 둔다**. DoD 6의 `_source_bytes` 0은 "대입·사용 0"(운영 코드 0건 · 테스트의 죽은 대입 6줄 삭제 완료)으로 읽는다.

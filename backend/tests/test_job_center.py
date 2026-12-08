@@ -1,7 +1,7 @@
 """LLM 작업 센터 단위 테스트 (S22 F48, 설계 §4.24 — 전역 잡 목록·취소·대기열 일시정지·
 요청 단위 모델).
 
-실 LLM 호출은 하지 않는다 — 잡 레코드는 `convert_service._JOBS`에 직접 구성해(목킹/
+실 LLM 호출은 하지 않는다 — 잡 레코드는 `job_runner.JOBS`에 직접 구성해(목킹/
 인메모리) 취소 상태 전이·레이스·pause/resume·목록 파생·model 검증을 검증한다.
 
 예외 1건: `_terminate_process_tree`의 Windows 프로세스 트리 종료 실측은 claude/codex
@@ -21,7 +21,7 @@ from sqlalchemy.orm import sessionmaker
 
 from database import Base
 from exceptions import ConflictError, NotFoundError, ValidationAppError
-from services import convert_service as cs
+from services import job_runner
 from services.jobs import answer_key as answer_key_job
 from services.jobs import applied_exam as applied_exam_job
 from services.jobs import improve_proposal as improve_proposal_job
@@ -73,15 +73,15 @@ def _make_question_document(db, doc_no: str):
 def clean_current_job():
     """각 테스트가 `_CURRENT_JOB_ID`를 건드려도 다른 테스트에 새지 않도록 정리한다."""
     yield
-    with cs._JOBS_LOCK:
-        cs._CURRENT_JOB_ID = None
+    with job_runner.JOBS_LOCK:
+        job_runner.set_current_job_id(None)
 
 
 @pytest.fixture()
 def restore_queue_paused():
     """pause/resume 테스트가 실패해도 큐가 paused 상태로 남아 다른 테스트를 막지 않게 한다."""
     yield
-    cs.resume_queue()
+    job_runner.resume()
 
 
 def _fake_job(kind: str, **overrides) -> dict:
@@ -91,14 +91,14 @@ def _fake_job(kind: str, **overrides) -> dict:
 
 
 def _register_job(job_id: str, job: dict) -> None:
-    with cs._JOBS_LOCK:
-        cs._JOBS[job_id] = job
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[job_id] = job
 
 
 def _drop_jobs(*job_ids: str) -> None:
-    with cs._JOBS_LOCK:
+    with job_runner.JOBS_LOCK:
         for jid in job_ids:
-            cs._JOBS.pop(jid, None)
+            job_runner.JOBS.pop(jid, None)
 
 
 # ---------------------------------------------------------------------------
@@ -107,14 +107,14 @@ def _drop_jobs(*job_ids: str) -> None:
 # ---------------------------------------------------------------------------
 def test_cancel_missing_job_raises_404():
     with pytest.raises(NotFoundError):
-        cs.cancel_job("does-not-exist-job-id")
+        job_runner.cancel("does-not-exist-job-id")
 
 
 def test_cancel_queued_job_marks_cancelled_and_worker_skips_it(monkeypatch, restore_queue_paused):
     """queued(아직 워커가 집지 않은 잡) 취소 = 큐 제거 취급(LLM 0) — 실제로 워커가 나중에
     이 job_id를 뽑아도 처리하지 않고 건너뛴다(§4.24 ② "queued → cancelled = 큐 제거")."""
-    cs._ensure_worker()
-    cs.pause_queue()  # 워커가 절대 픽업하지 못하게 확실히 막아둔 채로 취소부터 확정한다
+    job_runner.ensure_worker()
+    job_runner.pause()  # 워커가 절대 픽업하지 못하게 확실히 막아둔 채로 취소부터 확정한다
 
     calls: list[str] = []
 
@@ -128,17 +128,17 @@ def test_cancel_queued_job_marks_cancelled_and_worker_skips_it(monkeypatch, rest
     job = _fake_job("explain", document_id=1, _label="취소 대상")
     _register_job(job_id, job)
     try:
-        result = cs.cancel_job(job_id)
+        result = job_runner.cancel(job_id)
         assert result == {"status": "cancelled", "usage": None}
-        with cs._JOBS_LOCK:
-            assert cs._JOBS[job_id]["status"] == "cancelled"
+        with job_runner.JOBS_LOCK:
+            assert job_runner.JOBS[job_id]["status"] == "cancelled"
 
-        cs._QUEUE.put(job_id)
-        cs.resume_queue()
+        job_runner.QUEUE.put(job_id)
+        job_runner.resume()
         time.sleep(0.3)  # 워커가 큐를 소비할 시간을 준다
         assert calls == []  # 취소된 잡은 실행되지 않는다(LLM 0)
 
-        overview = cs.list_jobs_overview()
+        overview = job_runner.list_overview()
         item = next(it for it in overview["items"] if it["job_id"] == job_id)
         assert item["status"] == "cancelled"
         assert item["error_info"] is None  # 취소는 오류가 아니다
@@ -158,14 +158,14 @@ def test_cancel_running_job_kills_real_process_and_reports_usage(clean_current_j
     proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
     job["_proc"] = proc
     _register_job(job_id, job)
-    with cs._JOBS_LOCK:
-        cs._CURRENT_JOB_ID = job_id
+    with job_runner.JOBS_LOCK:
+        job_runner.set_current_job_id(job_id)
     try:
-        result = cs.cancel_job(job_id)
+        result = job_runner.cancel(job_id)
         assert result["status"] == "cancelled"
         assert result["usage"] == {"input_tokens": 120, "output_tokens": 40, "cost_usd": 0.01}
-        with cs._JOBS_LOCK:
-            assert cs._JOBS[job_id]["status"] == "cancelled"
+        with job_runner.JOBS_LOCK:
+            assert job_runner.JOBS[job_id]["status"] == "cancelled"
 
         time.sleep(0.5)
         assert proc.poll() is not None  # 실제로 종료됨(Windows taskkill /F /T 실측)
@@ -181,10 +181,10 @@ def test_cancel_running_job_without_usage_reports_none(clean_current_job):
     job_id = "cvt_cancel_no_usage_test"
     job = _fake_job("convert", _label="취소 진행 중(usage 없음)")
     _register_job(job_id, job)
-    with cs._JOBS_LOCK:
-        cs._CURRENT_JOB_ID = job_id
+    with job_runner.JOBS_LOCK:
+        job_runner.set_current_job_id(job_id)
     try:
-        result = cs.cancel_job(job_id)
+        result = job_runner.cancel(job_id)
         assert result == {"status": "cancelled", "usage": None}
     finally:
         _drop_jobs(job_id)
@@ -199,13 +199,13 @@ def test_cancel_terminal_job_raises_409(terminal_status):
     _register_job(job_id, job)
     try:
         with pytest.raises(ConflictError) as excinfo:
-            cs.cancel_job(job_id)
+            job_runner.cancel(job_id)
         assert "이미 완료된 작업" in str(excinfo.value)
         # 결과 보존 확인 — 취소 시도가 기존 상태·결과를 훼손하지 않는다.
-        with cs._JOBS_LOCK:
-            assert cs._JOBS[job_id]["status"] == terminal_status
+        with job_runner.JOBS_LOCK:
+            assert job_runner.JOBS[job_id]["status"] == terminal_status
             if terminal_status == "done":
-                assert cs._JOBS[job_id]["result"]["result_preview_id"] == "prev_keep"
+                assert job_runner.JOBS[job_id]["result"]["result_preview_id"] == "prev_keep"
     finally:
         _drop_jobs(job_id)
 
@@ -220,10 +220,10 @@ def test_dismiss_terminal_job_removes_it_from_jobs(terminal_status):
     job = _fake_job("convert", _label="종료된 잡", status=terminal_status)
     _register_job(job_id, job)
     try:
-        result = cs.dismiss_job(job_id)
+        result = job_runner.dismiss(job_id)
         assert result == {"status": "dismissed"}
-        with cs._JOBS_LOCK:
-            assert job_id not in cs._JOBS
+        with job_runner.JOBS_LOCK:
+            assert job_id not in job_runner.JOBS
     finally:
         _drop_jobs(job_id)
 
@@ -234,21 +234,21 @@ def test_dismiss_in_progress_job_raises_409_and_keeps_it(in_progress_status, cle
     job = _fake_job("convert", _label="진행 중인 잡", status="running")  # 내부 literal은 항상 'running'
     _register_job(job_id, job)
     if in_progress_status == "running":
-        with cs._JOBS_LOCK:
-            cs._CURRENT_JOB_ID = job_id
+        with job_runner.JOBS_LOCK:
+            job_runner.set_current_job_id(job_id)
     try:
         with pytest.raises(ConflictError) as excinfo:
-            cs.dismiss_job(job_id)
+            job_runner.dismiss(job_id)
         assert "취소 후 지울 수 있습니다" in str(excinfo.value)
-        with cs._JOBS_LOCK:
-            assert job_id in cs._JOBS  # 지워지지 않는다
+        with job_runner.JOBS_LOCK:
+            assert job_id in job_runner.JOBS  # 지워지지 않는다
     finally:
         _drop_jobs(job_id)
 
 
 def test_dismiss_missing_job_raises_404():
     with pytest.raises(NotFoundError):
-        cs.dismiss_job("does-not-exist-job-id")
+        job_runner.dismiss("does-not-exist-job-id")
 
 
 # ---------------------------------------------------------------------------
@@ -262,10 +262,10 @@ def test_race_completion_wins_when_done_reaches_lock_first():
     _register_job(job_id, job)
     try:
         with pytest.raises(ConflictError):
-            cs.cancel_job(job_id)
-        with cs._JOBS_LOCK:
-            assert cs._JOBS[job_id]["status"] == "done"
-            assert cs._JOBS[job_id]["result"]["result_preview_id"] == "prev_race_done"
+            job_runner.cancel(job_id)
+        with job_runner.JOBS_LOCK:
+            assert job_runner.JOBS[job_id]["status"] == "done"
+            assert job_runner.JOBS[job_id]["result"]["result_preview_id"] == "prev_race_done"
     finally:
         _drop_jobs(job_id)
 
@@ -277,19 +277,19 @@ def test_race_cancel_wins_discards_later_success_result(monkeypatch, clean_curre
     job_id = "cvt_race_cancel_first"
     job = _fake_job("convert", _label="레이스: 취소 선착")
     _register_job(job_id, job)
-    with cs._JOBS_LOCK:
-        cs._CURRENT_JOB_ID = job_id
+    with job_runner.JOBS_LOCK:
+        job_runner.set_current_job_id(job_id)
 
     def _fake_do_convert(jid: str, j: dict) -> dict:
         # 처리 도중 취소가 레이스로 먼저 확정되는 상황을 그대로 재현(같은 cancel_job 경유).
-        cs.cancel_job(jid)
+        job_runner.cancel(jid)
         return {"result_preview_id": "should_be_discarded"}
 
     monkeypatch.setattr(convert_job, "_do_convert", _fake_do_convert)
     try:
-        cs._process_job(job_id)  # 워커가 실제로 부르는 함수 그대로 호출
-        with cs._JOBS_LOCK:
-            final = cs._JOBS.get(job_id)
+        job_runner.process_job(job_id)  # 워커가 실제로 부르는 함수 그대로 호출
+        with job_runner.JOBS_LOCK:
+            final = job_runner.JOBS.get(job_id)
         assert final["status"] == "cancelled"
         assert final["result"] is None  # 완료 산출물 폐기 확인
     finally:
@@ -302,18 +302,18 @@ def test_race_cancel_wins_does_not_record_error_from_kill_byproduct(monkeypatch,
     job_id = "cvt_race_error_after_cancel"
     job = _fake_job("convert", _label="레이스: 취소 후 예외")
     _register_job(job_id, job)
-    with cs._JOBS_LOCK:
-        cs._CURRENT_JOB_ID = job_id
+    with job_runner.JOBS_LOCK:
+        job_runner.set_current_job_id(job_id)
 
     def _fake_do_convert(jid: str, j: dict) -> dict:
-        cs.cancel_job(jid)
-        raise cs.ClaudeCliError("킬로 인한 비정상 종료(부산물)")
+        job_runner.cancel(jid)
+        raise llm_runner.ClaudeCliError("킬로 인한 비정상 종료(부산물)")
 
     monkeypatch.setattr(convert_job, "_do_convert", _fake_do_convert)
     try:
-        cs._process_job(job_id)  # 예외를 밖으로 던지면 안 된다(워커 스레드가 계속 돌아야 함)
-        with cs._JOBS_LOCK:
-            final = cs._JOBS.get(job_id)
+        job_runner.process_job(job_id)  # 예외를 밖으로 던지면 안 된다(워커 스레드가 계속 돌아야 함)
+        with job_runner.JOBS_LOCK:
+            final = job_runner.JOBS.get(job_id)
         assert final["status"] == "cancelled"
         assert final["error"] is None
         assert final["_error_info"] is None
@@ -335,22 +335,22 @@ def test_handle_engine_failure_skips_fallback_when_cancelled():
 # ③ pause/resume — 다음 잡 시작 보류·running 무영향·멱등·paused 중 등록 = 대기 적재
 # ---------------------------------------------------------------------------
 def test_pause_resume_idempotent_and_reflected_in_queue_state(restore_queue_paused):
-    assert cs.pause_queue() is True
-    assert cs.pause_queue() is True  # 멱등
-    assert cs.is_queue_paused() is True
-    assert cs.list_jobs_overview()["queue"]["paused"] is True
+    assert job_runner.pause() is True
+    assert job_runner.pause() is True  # 멱등
+    assert job_runner.is_paused() is True
+    assert job_runner.list_overview()["queue"]["paused"] is True
 
-    assert cs.resume_queue() is False
-    assert cs.resume_queue() is False  # 멱등
-    assert cs.is_queue_paused() is False
-    assert cs.list_jobs_overview()["queue"]["paused"] is False
+    assert job_runner.resume() is False
+    assert job_runner.resume() is False  # 멱등
+    assert job_runner.is_paused() is False
+    assert job_runner.list_overview()["queue"]["paused"] is False
 
 
 def test_pause_defers_next_job_start_but_registration_still_queues(monkeypatch, restore_queue_paused):
     """paused 중에도 잡 등록(시작 API 호출 = `_JOBS`에 레코드 생성 + 큐 적재)은 허용된다 —
     보류되는 것은 "워커의 다음 잡 시작"뿐이다."""
-    cs._ensure_worker()
-    cs.pause_queue()
+    job_runner.ensure_worker()
+    job_runner.pause()
 
     calls: list[str] = []
 
@@ -363,15 +363,15 @@ def test_pause_defers_next_job_start_but_registration_still_queues(monkeypatch, 
     job_id = "exp_pause_defer_test"
     job = _fake_job("explain", document_id=99, _label="일시정지 중 등록")
     _register_job(job_id, job)
-    cs._QUEUE.put(job_id)
+    job_runner.QUEUE.put(job_id)
     try:
         time.sleep(0.3)
         assert calls == []  # 다음 잡 시작이 보류됐다
-        overview = cs.list_jobs_overview()
+        overview = job_runner.list_overview()
         item = next(it for it in overview["items"] if it["job_id"] == job_id)
         assert item["status"] == "queued"  # 대기 적재는 됐다(등록 자체는 허용)
 
-        cs.resume_queue()
+        job_runner.resume()
         for _ in range(50):
             if calls:
                 break
@@ -387,15 +387,15 @@ def test_pause_does_not_affect_already_running_job(clean_current_job):
     job_id = "cvt_running_unaffected_by_pause"
     job = _fake_job("convert", _label="실행 중 — pause 무영향")
     _register_job(job_id, job)
-    with cs._JOBS_LOCK:
-        cs._CURRENT_JOB_ID = job_id
+    with job_runner.JOBS_LOCK:
+        job_runner.set_current_job_id(job_id)
     try:
-        cs.pause_queue()
-        overview = cs.list_jobs_overview()
+        job_runner.pause()
+        overview = job_runner.list_overview()
         item = next(it for it in overview["items"] if it["job_id"] == job_id)
         assert item["status"] == "running"
     finally:
-        cs.resume_queue()
+        job_runner.resume()
         _drop_jobs(job_id)
 
 
@@ -514,7 +514,7 @@ def test_ten_entrypoints_apply_requested_model_via_common_helper(
 
     monkeypatch.setattr(engine_svc, "is_engine_available", lambda eid: True)
     monkeypatch.setattr(split_service, "SPLIT_DIR", tmp_path / "import" / "split")
-    cs.pause_queue()
+    job_runner.pause()
 
     doc_regen = _make_question_document(db, "q-regen-model")
     doc_explain = _make_question_document(db, "q-explain-model")
@@ -561,8 +561,8 @@ def test_ten_entrypoints_apply_requested_model_via_common_helper(
         for name, starter in starters.items():
             job_id = starter()
             created_job_ids.append(job_id)
-            with cs._JOBS_LOCK:
-                assert cs._JOBS[job_id]["_model"] == "opus", f"{name} 진입점이 model을 반영하지 않음"
+            with job_runner.JOBS_LOCK:
+                assert job_runner.JOBS[job_id]["_model"] == "opus", f"{name} 진입점이 model을 반영하지 않음"
     finally:
         _drop_jobs(*created_job_ids)
         split_service._STATE.pop("spl_entrypoint_test", None)
@@ -587,8 +587,8 @@ def test_list_jobs_derives_status_ref_and_label_per_kind(clean_current_job):
         j_regen = _fake_job("regenerate", document_id=42, _label="『DOC-0001 제목』 재생성")
         _register_job("j_regen", j_regen)
         created.append("j_regen")
-        with cs._JOBS_LOCK:
-            cs._CURRENT_JOB_ID = "j_regen"
+        with job_runner.JOBS_LOCK:
+            job_runner.set_current_job_id("j_regen")
 
         j_answer_key = _fake_job("answer_key", _key_id="ak_1", _label="『key.pdf』 답지 가공")
         _register_job("j_answer_key", j_answer_key)
@@ -620,7 +620,7 @@ def test_list_jobs_derives_status_ref_and_label_per_kind(clean_current_job):
         _register_job("j_improve_reg", j_improve_reg)
         created.append("j_improve_reg")
 
-        overview = cs.list_jobs_overview()
+        overview = job_runner.list_overview()
         by_id = {it["job_id"]: it for it in overview["items"] if it["job_id"] in created}
 
         # B2-1(설계 §4.24 추기) — convert 잡 ref에 `split_id`가 순수 추가된다(분할 조각이
@@ -671,8 +671,8 @@ def test_list_jobs_sort_order_running_then_queued_registration_order_then_termin
         running1 = _fake_job("explain", document_id=3, _label="running1")
         _register_job("running1", running1)
         created.append("running1")
-        with cs._JOBS_LOCK:
-            cs._CURRENT_JOB_ID = "running1"
+        with job_runner.JOBS_LOCK:
+            job_runner.set_current_job_id("running1")
 
         old_done = _fake_job(
             "explain",
@@ -696,7 +696,7 @@ def test_list_jobs_sort_order_running_then_queued_registration_order_then_termin
         _register_job("new_done", new_done)
         created.append("new_done")
 
-        overview = cs.list_jobs_overview()
+        overview = job_runner.list_overview()
         ids_in_order = [it["job_id"] for it in overview["items"] if it["job_id"] in created]
         assert ids_in_order == ["running1", "q1", "q2", "new_done", "old_done"]
     finally:
@@ -704,7 +704,7 @@ def test_list_jobs_sort_order_running_then_queued_registration_order_then_termin
 
 
 def test_list_jobs_queue_concurrency_is_always_one():
-    overview = cs.list_jobs_overview()
+    overview = job_runner.list_overview()
     assert overview["queue"]["concurrency"] == 1
 
 
@@ -727,12 +727,12 @@ def test_applied_exam_finalize_not_called_when_cancelled_after_llm_return(monkey
         _label="취소 저장 직전 테스트",
     )
     _register_job(job_id, job)
-    with cs._JOBS_LOCK:
-        cs._CURRENT_JOB_ID = job_id
+    with job_runner.JOBS_LOCK:
+        job_runner.set_current_job_id(job_id)
 
     def _fake_llm(prompt, *, timeout_seconds, job_id, model=None):
         # LLM이 결과를 반환하는 시점에 레이스로 취소가 먼저 확정되는 상황을 재현한다.
-        cs.cancel_job(job_id)
+        job_runner.cancel(job_id)
         return '{"items": [{"content": "q", "choices": ["a", "b"], "answer": "a", "basis": []}]}'
 
     monkeypatch.setattr(llm_runner, "_run_claude_cli_streaming", _fake_llm)
@@ -743,11 +743,11 @@ def test_applied_exam_finalize_not_called_when_cancelled_after_llm_return(monkey
     )
 
     try:
-        with pytest.raises(cs._JobCancelled):
+        with pytest.raises(job_runner.JobCancelled):
             applied_exam_job._do_applied_exam_job(job_id, job)
         assert finalize_calls == []  # 저장(DB 트랜잭션)이 호출되지 않았다
-        with cs._JOBS_LOCK:
-            assert cs._JOBS[job_id]["status"] == "cancelled"
+        with job_runner.JOBS_LOCK:
+            assert job_runner.JOBS[job_id]["status"] == "cancelled"
     finally:
         _drop_jobs(job_id)
 
@@ -767,14 +767,14 @@ def test_improve_regression_append_not_called_when_cancelled_after_llm_return(
         _label="취소 저장 직전 테스트(회귀)",
     )
     _register_job(job_id, job)
-    with cs._JOBS_LOCK:
-        cs._CURRENT_JOB_ID = job_id
+    with job_runner.JOBS_LOCK:
+        job_runner.set_current_job_id(job_id)
 
     monkeypatch.setattr(improve_service, "get_case_or_404", lambda case_id: {"case_id": case_id})
 
     def _fake_run_case(jid, j, record):
         # LLM(재변환)이 결과를 반환하는 시점에 레이스로 취소가 먼저 확정되는 상황을 재현한다.
-        cs.cancel_job(jid)
+        job_runner.cancel(jid)
         return "passed", "재변환 완료(구조화 오류 없음)"
 
     monkeypatch.setattr(improve_regression_job, "_regression_run_case", _fake_run_case)
@@ -787,11 +787,11 @@ def test_improve_regression_append_not_called_when_cancelled_after_llm_return(
     )
 
     try:
-        with pytest.raises(cs._JobCancelled):
+        with pytest.raises(job_runner.JobCancelled):
             improve_regression_job._do_improve_regression_job(job_id, job)
         assert append_calls == []  # 사례 저장(파일 IO)이 호출되지 않았다
-        with cs._JOBS_LOCK:
-            assert cs._JOBS[job_id]["status"] == "cancelled"
+        with job_runner.JOBS_LOCK:
+            assert job_runner.JOBS[job_id]["status"] == "cancelled"
     finally:
         _drop_jobs(job_id)
 
@@ -818,7 +818,7 @@ def test_terminate_process_tree_kills_real_child_process_on_windows():
         line = parent.stdout.readline()
         child_pid = int(line.strip())
 
-        cs._terminate_process_tree(parent)
+        job_runner.terminate_process_tree(parent)
 
         time.sleep(0.5)
         assert parent.poll() is not None  # 부모 종료 확인

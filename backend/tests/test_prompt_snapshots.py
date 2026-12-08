@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 import models
-from services import codex_adapter, convert_service as cs, improve_service, llm_engine_service, split_service
+from services import codex_adapter, improve_service, llm_engine_service, split_service
 from services.jobs import answer_key as answer_key_job
 from services.jobs import applied_exam as applied_exam_job
 from services.jobs import explain as explain_job

@@ -1,4 +1,4 @@
-"""LLM 출력 파싱·오류 문구 — 잎 모듈(stage-71 V3-07 PR-B). `convert_service.py`에서 옮겨 왔다(본문 무변).
+"""LLM 출력 파싱·오류 문구 — 잎 모듈(stage-71 V3-07 PR-B). 분할 전 단일 서비스 모듈에서 옮겨 왔다(본문 무변).
 """
 from __future__ import annotations
 

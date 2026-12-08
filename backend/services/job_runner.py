@@ -33,7 +33,7 @@ JOBS_LOCK = threading.Lock()
 # `kind_lane(kind)`로만 한다 — 워커는 자기 큐에 든 잡을 kind와 무관하게 처리한다(`cs._QUEUE` = bulk 큐 재수출 호환).
 # 레인별 표지: bulk = `QUEUE`·`CURRENT_JOB_ID`·`_CURRENT_RECORD`·`_WORKER_THREAD`(종전 이름 그대로) ·
 # interactive = `IQUEUE`·`ICURRENT_JOB_ID`·`_ICURRENT_RECORD`·`_IWORKER_THREAD`.
-QUEUE: "queue.Queue[str]" = queue.Queue()  # bulk 레인 큐(= `convert_service._QUEUE`)
+QUEUE: "queue.Queue[str]" = queue.Queue()  # bulk 레인 큐
 IQUEUE: "queue.Queue[str]" = queue.Queue()  # interactive 레인 큐
 WORKER_LOCK = threading.Lock()
 _CURRENT_RECORD: Optional[Tuple[str, dict]] = None  # bulk 워커가 처리 중인 (job_id, 레코드) — 사망 복구가 지워진 잡의 tmp도 찾는다
@@ -289,7 +289,7 @@ def finished_at(job_id: Optional[str]) -> Optional[dt.datetime]:
 
 def submit(job_id: str, job: dict, *, wake: Optional[Callable[[], None]] = None) -> None:
     """등록 + 워커 확인 + 큐 투입(현행 `start_*`가 하던 3줄과 같은 순서).
-    `wake`로 `convert_service._ensure_worker` 어댑터를 받아 쓴다(테스트가 무력화하는 패치 지점)."""
+    `wake` = 워커 기동 함수를 대신 넘기는 정식 인자(생략 시 `ensure_worker` — 테스트·기동 복구가 무력화·대체하는 지점)."""
     with JOBS_LOCK:
         JOBS[job_id] = job
         snapshot = dict(job) if _STORE is not None else None
@@ -370,8 +370,7 @@ def current_job_id() -> Optional[str]:
 
 
 def set_current_job_id(job_id: Optional[str]) -> None:
-    """`convert_service._CURRENT_JOB_ID` 속성 위임용(V-R4 임시 이음매) — 지정한 잡 = "실행 중"(레인 표지와 합집합 판정:
-    `running_ids()`)이라는 현행 의미를 유지한다."""
+    """지정한 잡 = "실행 중"(레인 표지와 합집합 판정: `running_ids()`)이라는 의미로 bulk 레인 표지를 직접 설정한다(테스트·복구용)."""
     global CURRENT_JOB_ID
     CURRENT_JOB_ID = job_id
 
@@ -501,36 +500,28 @@ def _maybe_purge_store(now: dt.datetime) -> None:
     _store_call("purge_retention", now)
 
 
-def purge_expired(jobs: Optional[Dict[str, dict]] = None) -> None:
+def purge_expired() -> None:
     """stage-58 규약 F — 종료 3상태 잡만 삭제(내부 `running`=대기·실행 중은 TTL 무관 보존).
-    기준 시각 = `_finished_at`(없으면 `created_at`).
-
-    `jobs` 인자 = V-R4 임시 이음매(V3-07에서 제거) — `convert_service._purge_expired_jobs`가
-    자기 모듈 전역 `_JOBS`를 넘긴다(테스트가 그 이름을 새 dict로 바꿔 끼운다)."""
-    if jobs is None:
-        jobs = JOBS
+    기준 시각 = `_finished_at`(없으면 `created_at`)."""
     _retry_pending_tmp()  # 이전에 삭제에 실패한 임시 파일 재시도
     now = dt.datetime.now()
     with JOBS_LOCK:
         stale = [
             jid
-            for jid, job in jobs.items()
+            for jid, job in JOBS.items()
             if job.get("status") in TERMINAL_JOB_STATES
             and now - (job.get("_finished_at") or job["created_at"]) > JOB_TTL
         ]
         for jid in stale:
-            jobs.pop(jid, None)
+            JOBS.pop(jid, None)
     _maybe_purge_store(now)  # 락 밖
 
 
-def has_active_jobs(jobs: Optional[Dict[str, dict]] = None) -> bool:
-    """종료 3상태가 아닌 잡(대기·실행 중)이 하나라도 있으면 True(stage-58 규약 J).
-    `jobs` 인자 = V-R4 임시 이음매(V3-07에서 제거)."""
-    if jobs is None:
-        jobs = JOBS
+def has_active_jobs() -> bool:
+    """종료 3상태가 아닌 잡(대기·실행 중)이 하나라도 있으면 True(stage-58 규약 J)."""
     _check_worker(start_if_never=False)  # 죽은 워커 발견 시에만 재기동(한 번도 시작 안 했으면 띄우지 않는다)
     with JOBS_LOCK:
-        return any(job.get("status") not in TERMINAL_JOB_STATES for job in jobs.values())
+        return any(job.get("status") not in TERMINAL_JOB_STATES for job in JOBS.values())
 
 
 def _fail_orphan(job_id: Optional[str], exc: Exception) -> Tuple[Optional[dict], Optional[dict]]:

@@ -15,7 +15,7 @@ import pytest
 
 from database import BASE_DIR
 from exceptions import ConflictError, NotFoundError, ValidationAppError
-from services import convert_service, import_service, improve_service, preview_store
+from services import import_service, improve_service, preview_store
 from services.jobs import improve_regression as improve_regression_job
 from services import llm_output, llm_runner, storage_paths
 

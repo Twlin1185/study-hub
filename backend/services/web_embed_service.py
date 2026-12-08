@@ -3,7 +3,7 @@
 서버는 대상 URL의 HTML에서 OpenGraph/`<title>`/favicon 메타만 추출해 문자열로 돌려준다
 (**원시 HTML 렌더 아님** — F43 ⓐ 불번복. HTML은 파싱 후 폐기하며 저장·전달하지 않는다).
 
-SSRF 가드는 공용 `services/net_safety.py`를 재사용한다(§4.18 convert_service 전례와 동일
+SSRF 가드는 공용 `services/net_safety.py`를 재사용한다(§4.18 `fetch_source` 전례와 동일
 패턴 — 중복 구현 금지): 스킴 화이트리스트 → 호스트 DNS 해석 → 차단 대역 검증을 **매
 리다이렉트 hop마다** 반복한다(첫 hop만 검사하는 우회 금지, 최대 5회).
 

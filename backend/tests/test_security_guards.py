@@ -15,8 +15,8 @@ from sqlalchemy.pool import StaticPool
 import main
 from database import Base, get_db
 from exceptions import NotFoundError
-from services import backup_service, convert_service, improve_service, split_service, upload_service
-from services import fetch_source
+from services import backup_service, improve_service, split_service, upload_service
+from services import claude_cli_adapter, fetch_source
 
 client = TestClient(main.app)
 
@@ -289,7 +289,7 @@ def test_read_upload_limited_without_size_reads_chunks():
 # ⓕ claude CLI 인자
 # ---------------------------------------------------------------------------
 def test_claude_cli_args_read_only_and_no_bypass():
-    args = convert_service._claude_cli_args("claude.exe", None)
+    args = claude_cli_adapter.stream_args("claude.exe", None)
     assert args[0] == "claude.exe"
     assert "bypassPermissions" not in args
     assert "--permission-mode" not in args
@@ -300,7 +300,7 @@ def test_claude_cli_args_read_only_and_no_bypass():
 
 
 def test_claude_cli_args_model_branch():
-    args = convert_service._claude_cli_args("claude.exe", "opus")
+    args = claude_cli_adapter.stream_args("claude.exe", "opus")
     assert args[-2:] == ["--model", "opus"]
 
 

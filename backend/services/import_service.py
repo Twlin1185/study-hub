@@ -319,7 +319,7 @@ def _normalize_suggest_categories(raw_value: object) -> Tuple[List[str], List[st
 
     list가 아니거나 원소가 str이 아니어도 항목 전체를 error로 만들지 않는다(§4.17 ⑤
     부분 반입 정신). str 원소만 회수하고(dict면 `path` 키 문자열도 회수), 각 경로는
-    사용자 입력과 같은 관대 정규화기(`convert_service.normalize_category_path_lenient` —
+    사용자 입력과 같은 관대 정규화기(`category_path.normalize_category_path_lenient` —
     구분자 통일·NFC·5단·60자)를 통과한 것만 채택한다. 형식 자체가 틀렸거나 정규화에
     실패한 원소가 하나라도 있으면 `'category_malformed'`, 최종 채택 경로가 0개면
     `'no_category'`를 반환한다(둘 다 항목 warning — errors 아님)."""

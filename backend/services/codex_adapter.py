@@ -17,7 +17,7 @@
   피한다(`run_exec` 문서화 참조).
 - **G2 재실험 실증(2026-07-28, `Desktop\\codex_engine_g2\\results\\G2_report.md`)**: codex의
   직접 PDF 읽기는 샌드박스 제약으로 재현 불안정 — 이 모듈은 원본을 pypdf로 추출한 텍스트를
-  프롬프트에 삽입하는 방식을 정본으로 삼는다(`build_text_for_prompt`, convert_service가 호출).
+  프롬프트에 삽입하는 방식을 정본으로 삼는다(`build_text_for_prompt`, `jobs/_prompting`이 호출).
 - 오류 원문(stderr·stdout)은 절대 사용자 응답에 노출하지 않는다 — 항상
   `classify_codex_failure`를 거쳐 사람이 읽는 `error_info` 조각으로 변환한다. 원문은 서버
   로그에만 남긴다.
@@ -263,7 +263,7 @@ def build_text_for_prompt(tmp_path: Path, *, group: Optional[str] = None) -> str
     안내), 텍스트 계열(txt/md/html 등)은 원문 그대로 읽는다. 이미지는 아직 지원하지 않는다
     (OCR 없이는 codex가 내용을 판단할 수 없다 — Claude 엔진 사용을 안내).
 
-    `group`은 convert_service 판별 계층(설계 §4.18 ①②③)의 매직 바이트 판정 결과다 —
+    `group`은 `format_detect` 판별 계층(설계 §4.18 ①②③)의 매직 바이트 판정 결과다 —
     지정되면 확장자 재분기 없이 이 값이 pdf/이미지 여부를 가른다(내용 판별이 정본,
     §4.18 ②-3 — S16 검토 적발: 확장자 없는 `%PDF`·PNG가 확장자 재분기로 텍스트 폴백에
     새던 결함의 수정). **미지정(기본값 None)이면 기존처럼 확장자로 판별**한다 — 이 함수를
@@ -341,7 +341,7 @@ def run_exec(
     전달하지 않는다(codex-cli 소목록이 비어 있는 한 항상 이 경로 — 현행 동작 불변).
 
     `on_process_start`(S22 F48 ②) — Popen 생성 직후 그 핸들로 1회 호출된다. 호출부
-    (convert_service)가 이 핸들을 잡 레코드에 등록해 취소 엔드포인트가 다른 스레드에서
+    (`llm_runner`)가 이 핸들을 잡 레코드에 등록해 취소 엔드포인트가 다른 스레드에서
     프로세스(트리)를 종료할 수 있게 한다. `None`이면 기존 동작 그대로(등록 없음)."""
     exe = find_executable()
     if exe is None:

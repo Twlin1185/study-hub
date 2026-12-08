@@ -114,7 +114,7 @@ class AdapterServiceError(Exception):
     미등록처럼 원인과 다음 행동이 분명한 실패다. 원문 XML/JSON은 절대 담지 않는다.
 
     `kind`는 서버 내부 분류('quota'|'key'|'token'|'no_key'|'unsupported_format'|'other')이며
-    응답의 `error_info.kind`(§4.11 Literal)와는 별개다 — 변환은 convert_service가 한다."""
+    응답의 `error_info.kind`(§4.11 Literal)와는 별개다 — 변환은 `llm_output`·`jobs/_base`가 한다."""
 
     def __init__(
         self,

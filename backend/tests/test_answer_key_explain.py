@@ -1,7 +1,7 @@
 """답지 반입·LLM 풀이 생성 단위 테스트 (S18 — F44, 설계 §4.20).
 
 실제 LLM(CLI·API·codex) 호출은 하지 않는다 — 서버 결정론 매칭·머지 순수 함수를 직접
-호출하거나, `convert_service._JOBS`에 완료 상태의 가짜 잡을 주입해 apply 경로만 검증한다.
+호출하거나, `job_runner.JOBS`에 완료 상태의 가짜 잡을 주입해 apply 경로만 검증한다.
 """
 from __future__ import annotations
 
@@ -15,7 +15,8 @@ from sqlalchemy.orm import sessionmaker
 import models
 from database import Base
 from exceptions import ConflictError
-from services import answer_key_service, convert_service
+from services import job_runner
+from services import answer_key_service
 from services.jobs import answer_key as answer_key_job
 from services.jobs import explain as explain_job
 from services.source_match import SourceMatcher
@@ -161,8 +162,8 @@ def test_apply_fills_blank_field_only_and_keeps_existing(db):
         "estimate": {"approx_input_tokens": 10, "assumed": False},
         "job_id": job_id,
     }
-    with convert_service._JOBS_LOCK:
-        convert_service._JOBS[job_id] = {
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[job_id] = {
             "kind": "answer_key",
             "status": "done",
             "result": {"items": [{"no": 1, "answer": "2", "explanation": "새 해설"}]},
@@ -215,8 +216,8 @@ def test_apply_is_idempotent(db):
         "estimate": {"approx_input_tokens": 10, "assumed": False},
         "job_id": job_id,
     }
-    with convert_service._JOBS_LOCK:
-        convert_service._JOBS[job_id] = {
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[job_id] = {
             "kind": "answer_key",
             "status": "done",
             "result": {"items": [{"no": 1, "answer": "2", "explanation": "해설"}]},
@@ -329,8 +330,8 @@ def test_start_processing_rejects_duplicate_while_running():
         "estimate": {"approx_input_tokens": 3, "assumed": False},
         "job_id": job_id,
     }
-    with convert_service._JOBS_LOCK:
-        convert_service._JOBS[job_id] = {
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[job_id] = {
             "kind": "answer_key",
             "status": "running",
             "result": None,
@@ -360,8 +361,8 @@ def test_start_processing_allows_rerun_after_done(monkeypatch):
         "estimate": {"approx_input_tokens": 3, "assumed": False},
         "job_id": old_job_id,
     }
-    with convert_service._JOBS_LOCK:
-        convert_service._JOBS[old_job_id] = {
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[old_job_id] = {
             "kind": "answer_key",
             "status": "done",
             "result": {"items": []},
@@ -415,8 +416,8 @@ def test_explain_apply_marker_prefix_explanation_only(db):
     db.commit()
 
     job_id = "exp_test_only"
-    with convert_service._JOBS_LOCK:
-        convert_service._JOBS[job_id] = {
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[job_id] = {
             "kind": "explain",
             "status": "done",
             "document_id": doc.id,
@@ -448,8 +449,8 @@ def test_explain_apply_marker_prefix_with_answer(db):
     db.commit()
 
     job_id = "exp_test_both"
-    with convert_service._JOBS_LOCK:
-        convert_service._JOBS[job_id] = {
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[job_id] = {
             "kind": "explain",
             "status": "done",
             "document_id": doc.id,
@@ -480,8 +481,8 @@ def test_explain_apply_does_not_overwrite_existing_answer(db):
     db.commit()
 
     job_id = "exp_test_keep_answer"
-    with convert_service._JOBS_LOCK:
-        convert_service._JOBS[job_id] = {
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[job_id] = {
             "kind": "explain",
             "status": "done",
             "document_id": doc.id,
@@ -514,8 +515,8 @@ def test_explain_apply_conflicts_when_explanation_filled_meanwhile(db):
     db.commit()
 
     job_id = "exp_test_conflict_meanwhile"
-    with convert_service._JOBS_LOCK:
-        convert_service._JOBS[job_id] = {
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[job_id] = {
             "kind": "explain",
             "status": "done",
             "document_id": doc.id,

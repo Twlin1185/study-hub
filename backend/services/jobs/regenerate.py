@@ -1,6 +1,6 @@
-"""문서 재생성(F30) 잡 — kind `regenerate` (stage-71 V3-07 PR-E). `convert_service.py`에서 옮겨 왔다 — 본문 무변(바뀐 것은 접두·import뿐).
+"""문서 재생성(F30) 잡 — kind `regenerate` (stage-71 V3-07 PR-E). 분할 전 단일 서비스 모듈에서 옮겨 왔다 — 본문 무변(바뀐 것은 접두·import뿐).
 
-kind 모듈 간 import 0 · `convert_service`를 import하지 않는다.
+kind 모듈 간 import 0.
 """
 from __future__ import annotations
 

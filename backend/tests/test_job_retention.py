@@ -8,7 +8,6 @@ import pytest
 from sqlalchemy import func, select
 
 import models
-from services import convert_service as cs
 from services.jobs import _base as jobs_base
 from services import import_run_service, job_recovery, job_runner, job_store
 
@@ -91,7 +90,7 @@ def test_startup_purges_once_and_keeps_rows_inside_the_ttl_window_in_memory(env)
     summary = job_recovery.recover_on_startup()
     assert summary["purged"] == 1
     assert env.get(old) is None and env.get(recent) is not None
-    assert recent in cs._JOBS and cs._JOBS[recent]["status"] == "done"
+    assert recent in job_runner.JOBS and job_runner.JOBS[recent]["status"] == "done"
 
 
 def test_purge_expired_piggyback_runs_at_most_once_per_24_hours(env, monkeypatch):
@@ -131,10 +130,10 @@ def test_piggyback_failure_is_only_a_warning_and_without_a_store_nothing_happens
 def test_dismiss_deletes_the_row_immediately(env):
     jid = f"zz_ret_{uuid.uuid4().hex[:8]}"
     rec = _record("explain", document_id=1, status="done")  # 종료 상태 — 큐에 넣지 않는다(워커가 집지 않게)
-    with cs._JOBS_LOCK:
-        cs._JOBS[jid] = rec
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[jid] = rec
     env.record_submitted(jid, rec)
     env.record_finished(jid, "done", dt.datetime.now())
     assert env.get(jid) is not None
-    cs.dismiss_job(jid)
+    job_runner.dismiss(jid)
     assert env.get(jid) is None

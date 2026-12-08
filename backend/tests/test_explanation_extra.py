@@ -20,7 +20,6 @@ from database import Base, get_db
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from schemas.embed import EmbedResolveItem
 from schemas.quiz import QuizQuestionOut
-from services import convert_service as cs
 from services.jobs import explain_extra as explain_extra_job
 from services.jobs import regenerate as regenerate_job
 from services.jobs import _base as jobs_base
@@ -65,15 +64,15 @@ def client(db):
 def quiet_queue(monkeypatch):
     """워커가 잡을 집어 가지 못하게 — 큐 일시정지 + 워커 기동 무력화 + 엔진 가용 가정."""
     monkeypatch.setattr(llm_engine_service, "is_engine_available", lambda eid: True)
-    monkeypatch.setattr(cs, "_ensure_worker", lambda: None)
-    cs.pause_queue()
+    monkeypatch.setattr(job_runner, "ensure_worker", lambda: None)
+    job_runner.pause()
     created: list = []
     yield created
-    with cs._JOBS_LOCK:
-        for jid in list(cs._JOBS):
+    with job_runner.JOBS_LOCK:
+        for jid in list(job_runner.JOBS):
             if jid.startswith("exx_"):
-                cs._JOBS.pop(jid, None)
-    cs.resume_queue()
+                job_runner.JOBS.pop(jid, None)
+    job_runner.resume()
 
 
 def _doc(db, *, doc_no="DOC-X1", type_="question", explanation="원 해설 본문", extra=None, answer="2", **kw):
@@ -169,11 +168,11 @@ def test_start_extra_exists_without_overwrite(db, quiet_queue):
 def test_start_job_active_and_concept_ok_and_meta(db, quiet_queue):
     concept = _doc(db, type_="concept", explanation="개념 해설")  # 타입 무관
     job_id = explain_extra_job.start_explain_extra_job(db, concept.id, engine="claude-cli")
-    with cs._JOBS_LOCK:
-        job = cs._JOBS[job_id]
+    with job_runner.JOBS_LOCK:
+        job = job_runner.JOBS[job_id]
     assert job["kind"] == "explain_extra"
     assert job["_label"] == f"『{concept.doc_no} 제목』 추가 해설"
-    assert cs._job_ref(job) == {"document_id": concept.id}
+    assert job_runner.job_ref(job) == {"document_id": concept.id}
     with pytest.raises(ConflictError) as ei:
         explain_extra_job.start_explain_extra_job(db, concept.id, engine="claude-cli")
     assert ei.value.detail == {"reason": "job_active", "job_id": job_id}
@@ -241,7 +240,7 @@ def test_job_cancelled_saves_nothing(db, session_factory, monkeypatch):
     doc = _doc(db)
     job = _job_for(doc.id)
     job["_cancel_requested"] = True
-    with pytest.raises(cs._JobCancelled):
+    with pytest.raises(job_runner.JobCancelled):
         _run_job(monkeypatch, session_factory, job, '{"explanation_extra": "본문"}')
     db.expire_all()
     assert db.get(models.Document, doc.id).explanation_extra is None
@@ -261,8 +260,8 @@ def test_get_status_done_error_and_404(db):
     job = _job_for(doc.id)
     job["status"] = "done"
     job["result"] = {"explanation_extra": "> [AI 추가 해설] x\n\n본문"}
-    with cs._JOBS_LOCK:
-        cs._JOBS["exx_status1"] = job
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS["exx_status1"] = job
     try:
         res = explain_extra_job.get_explain_extra_job(doc.id, "exx_status1")
         assert res["status"] == "done" and res["explanation_extra"].endswith("본문")
@@ -274,8 +273,8 @@ def test_get_status_done_error_and_404(db):
         job["result"] = None
         assert explain_extra_job.get_explain_extra_job(doc.id, "exx_status1")["explanation_extra"] is None
     finally:
-        with cs._JOBS_LOCK:
-            cs._JOBS.pop("exx_status1", None)
+        with job_runner.JOBS_LOCK:
+            job_runner.JOBS.pop("exx_status1", None)
 
 
 # ---------------------------------------------------------------------------
@@ -370,10 +369,10 @@ def test_job_list_item_has_no_output(db):
     job["status"] = "done"
     job["result"] = {"explanation_extra": "> [AI 추가 해설] x\n\n비밀본문XYZ"}
     job["_label"] = "라벨"
-    with cs._JOBS_LOCK:
-        cs._JOBS["exx_list1"] = job
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS["exx_list1"] = job
     try:
-        overview = cs.list_jobs_overview()
+        overview = job_runner.list_overview()
         items = [i for i in overview["items"] if i["job_id"] == "exx_list1"]
         dumped = json.dumps(items, default=str, ensure_ascii=False)
         assert "비밀본문XYZ" not in dumped
@@ -381,8 +380,8 @@ def test_job_list_item_has_no_output(db):
         assert items and items[0]["kind"] == "explain_extra"
         assert items[0]["ref"] == {"document_id": doc.id}
     finally:
-        with cs._JOBS_LOCK:
-            cs._JOBS.pop("exx_list1", None)
+        with job_runner.JOBS_LOCK:
+            job_runner.JOBS.pop("exx_list1", None)
 
 
 # ---------------------------------------------------------------------------
@@ -390,8 +389,8 @@ def test_job_list_item_has_no_output(db):
 # ---------------------------------------------------------------------------
 def test_regenerate_apply_clears_extra(db):
     doc = _doc(db, extra="> [AI 추가 해설] x\n\n옛 설명")
-    with cs._JOBS_LOCK:
-        cs._JOBS["rgn_exx_test"] = {
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS["rgn_exx_test"] = {
             "kind": "regenerate",
             "status": "done",
             "document_id": doc.id,
@@ -459,8 +458,8 @@ def test_concurrent_start_registers_exactly_one(tmp_path, quiet_queue, monkeypat
     [t.join() for t in threads]
     assert sorted(o[0] for o in outcomes) == ["conflict", "ok"], outcomes
     assert [o[1] for o in outcomes if o[0] == "conflict"] == ["job_active"]
-    with cs._JOBS_LOCK:
-        active = [j for j in cs._JOBS.values() if j["kind"] == "explain_extra" and j["document_id"] == doc.id]
+    with job_runner.JOBS_LOCK:
+        active = [j for j in job_runner.JOBS.values() if j["kind"] == "explain_extra" and j["document_id"] == doc.id]
     assert len(active) == 1
     file_engine.dispose()
 
@@ -503,8 +502,8 @@ def test_regenerate_apply_keeps_question_title_but_changes_concept_title(db):
     concept = _doc(db, doc_no="DOC-Q3", type_="concept")
     for i, doc in enumerate((q, pq, concept)):
         jid = f"rgn_t63_{i}"
-        with cs._JOBS_LOCK:
-            cs._JOBS[jid] = {
+        with job_runner.JOBS_LOCK:
+            job_runner.JOBS[jid] = {
                 "kind": "regenerate", "status": "done", "document_id": doc.id,
                 "result": {"draft": {"title": "LLM이 바꾼 제목", "content": "새", "choices": None, "answer": "1",
                                      "explanation": "새 해설", "difficulty": None, "tags": []}},

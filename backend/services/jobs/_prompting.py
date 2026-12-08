@@ -1,6 +1,6 @@
-"""원본 첨부 프롬프트 조립·convert 빌더·지시 줄 생성기 — `services/jobs` 공용(stage-71 V3-07 PR-D). `convert_service.py`에서 옮겨 왔다(본문 무변).
+"""원본 첨부 프롬프트 조립·convert 빌더·지시 줄 생성기 — `services/jobs` 공용(stage-71 V3-07 PR-D). 분할 전 단일 서비스 모듈에서 옮겨 왔다(본문 무변).
 
-kind 모듈·`convert_service`를 import하지 않는다. 빌더 10개의 통합·개명은 이 stage의 일이 아니다(§4).
+kind 모듈을 import하지 않는다. 빌더 10개의 통합·개명은 이 stage의 일이 아니다(§4).
 """
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""반입 파일 판별 계층 — 잎 모듈(stage-71 V3-07 PR-B). `convert_service.py`에서 옮겨 왔다(본문 무변).
+"""반입 파일 판별 계층 — 잎 모듈(stage-71 V3-07 PR-B). 분할 전 단일 서비스 모듈에서 옮겨 왔다(본문 무변).
 
 원본 보존(`import_service.save_source_file`)을 위해 `import_service`를 최상위로 import한다(§7.3 P4 — 순환 없음:
 `import_service`는 이 모듈을 import하지 않는다).

@@ -1,6 +1,6 @@
-"""잡 레코드·임시 파일·실패 분류 — `services/jobs` 공용(stage-71 V3-07 PR-D). `convert_service.py`에서 옮겨 왔다(본문 무변).
+"""잡 레코드·임시 파일·실패 분류 — `services/jobs` 공용(stage-71 V3-07 PR-D). 분할 전 단일 서비스 모듈에서 옮겨 왔다(본문 무변).
 
-kind 모듈·`convert_service`를 import하지 않는다. **이 패키지의 유일한 삭제 지점**(`_cleanup_job_tmp`) = 불변 검사 `fs-mutate` 기준선 항목.
+kind 모듈을 import하지 않는다. **이 패키지의 유일한 삭제 지점**(`_cleanup_job_tmp`) = 불변 검사 `fs-mutate` 기준선 항목.
 """
 from __future__ import annotations
 

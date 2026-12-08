@@ -2,7 +2,7 @@
 
 `POST /api/import/split`는 `routers/convert.py`의 `start_convert`와 같은 이중 수신 게이트
 (multipart `file` 업로드 또는 JSON/폼 `url`)를 그대로 따른다(중복 구현 금지 — 판별·추출·
-SSRF·MIME은 `convert_service`/`split_service`가 재사용)."""
+SSRF·MIME은 `fetch_source`·`format_detect`/`split_service`가 재사용)."""
 from __future__ import annotations
 
 from typing import Optional

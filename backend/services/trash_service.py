@@ -7,8 +7,8 @@
 **삭제 = `empty_trash` 1곳**(`os.remove` · `.trash/` 직속 정규 파일만 · 사용자 명시
 호출 전용 — S53). 그 밖은 `shutil.move`로 `sources/images/` ↔ `sources/images/.trash/`
 사이만 옮긴다(`unlink`·`rmtree` 없음). `SOURCES_IMAGES_DIR`·`AUTO_DIR`는
-`convert_service`·`preview_store` 모듈 속성을 **호출 시점에** 읽는다(테스트가
-`monkeypatch.setattr(convert_service, "SOURCES_IMAGES_DIR", tmp_path)`로 격리할 수
+`storage_paths`·`preview_store` 모듈 속성을 **호출 시점에** 읽는다(테스트가
+`monkeypatch.setattr(storage_paths, "SOURCES_IMAGES_DIR", tmp_path)`로 격리할 수
 있도록 — `from ... import SOURCES_IMAGES_DIR`로 이름만 복사하면 monkeypatch가
 먹지 않는다. `upload_service.py`가 겪은 함정과 동일).
 

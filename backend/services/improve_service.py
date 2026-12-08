@@ -17,7 +17,7 @@
   ③ 제안함 승인·반영 — `apply_proposal`(**이 기능의 유일한 파일 쓰기**: 사례집 append
      또는 convert.md 헝크 치환) · `reject_proposal`.
   ④ 회귀 재검증 — `prepare_regression`(LLM 0·견적) → 실제 재변환은
-     `jobs.improve_regression._do_improve_regression_job`이 수행(엔진 실행은 convert_service
+     `jobs.improve_regression._do_improve_regression_job`이 수행(엔진 실행은 `llm_runner`
      소관 — 이 모듈은 사례 IO·판정 보조 함수만 제공, 중복 구현 금지).
 
 정책 잠금 검증(`check_policy_lock`)과 헝크 적용(`apply_hunks`)은 ②(생성 게이트 사전
@@ -740,7 +740,7 @@ def reject_proposal(proposal_id: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 사례집 주입 (convert 변환 프롬프트 조립 공통 경로 1곳 — convert_service가 호출)
+# 사례집 주입 (convert 변환 프롬프트 조립 공통 경로 1곳 — `jobs/convert`·`jobs/fetch`가 호출)
 # ---------------------------------------------------------------------------
 def load_convert_prompt_with_casebook() -> str:
     """`convert.md` 전문 + (사례집이 있고 비어있지 않으면) "부속 사례집" 섹션 +

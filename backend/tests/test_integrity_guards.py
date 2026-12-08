@@ -14,8 +14,8 @@ import models
 from database import Base
 from exceptions import ConflictError, ValidationAppError
 from schemas.exam import ExamAnswerItem, ExamSessionRequest, ExamSubjectRequest, ExamSubmitRequest
+from services import job_runner
 from services import applied_exam_service, backup_service, exam_service
-from services import convert_service as cs
 
 
 # ---------------------------------------------------------------------------
@@ -40,16 +40,16 @@ def test_purge_keeps_waiting_and_recently_finished_deletes_old_finished(monkeypa
         "old_cancelled": _job("cancelled", two_h, two_h),
         "legacy_done_no_finished": _job("done", two_h),  # 폴백 created_at
     }
-    monkeypatch.setattr(cs, "_JOBS", jobs)
-    cs._purge_expired_jobs()
+    monkeypatch.setattr(job_runner, "JOBS", jobs)
+    job_runner.purge_expired()
     assert set(jobs) == {"waiting", "fresh_done"}
 
 
 def test_has_active_jobs(monkeypatch):
-    monkeypatch.setattr(cs, "_JOBS", {"a": _job("done", dt.timedelta(minutes=1), dt.timedelta(0))})
-    assert cs.has_active_jobs() is False
-    monkeypatch.setattr(cs, "_JOBS", {"a": _job("running", dt.timedelta(minutes=1))})
-    assert cs.has_active_jobs() is True
+    monkeypatch.setattr(job_runner, "JOBS", {"a": _job("done", dt.timedelta(minutes=1), dt.timedelta(0))})
+    assert job_runner.has_active_jobs() is False
+    monkeypatch.setattr(job_runner, "JOBS", {"a": _job("running", dt.timedelta(minutes=1))})
+    assert job_runner.has_active_jobs() is True
 
 
 # ---------------------------------------------------------------------------
@@ -175,7 +175,7 @@ def restore_env(tmp_path, monkeypatch):
     monkeypatch.setattr(backup_service, "BACKUPS_DIR", tmp_path / "backups")
     monkeypatch.setattr(backup_service, "SOURCES_DIR", tmp_path / "sources")
     monkeypatch.setattr(backup_service, "engine", _EngineStub())
-    monkeypatch.setattr(cs, "_JOBS", {})
+    monkeypatch.setattr(job_runner, "JOBS", {})
     return db_path
 
 
@@ -190,7 +190,7 @@ def _read_v(db_path):
 def test_restore_rejected_with_active_job_leaves_db_untouched(restore_env, monkeypatch):
     backup = backup_service.create_backup(label="manual")
     before = restore_env.stat().st_mtime_ns
-    cs._JOBS["j1"] = _job("running", dt.timedelta(minutes=1))
+    job_runner.JOBS["j1"] = _job("running", dt.timedelta(minutes=1))
     with pytest.raises(ConflictError):
         backup_service.restore_backup(backup["id"], "RESTORE")
     assert restore_env.stat().st_mtime_ns == before

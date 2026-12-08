@@ -1,7 +1,7 @@
 """이미지 첨부 업로드 처리 (F54, 설계 §4.27 — S29).
 
 신규는 이 서비스와 `routers/uploads.py` 하나뿐이다. 저장 디렉터리·매직 바이트 판별·
-해시 파일명 규칙·서빙 라우트는 전부 기존 자산 재사용(`convert_service`, `main.py`) —
+해시 파일명 규칙·서빙 라우트는 전부 기존 자산 재사용(`storage_paths`·`format_detect`, `main.py`) —
 중복 구현 금지(§4.27 재확인 근거).
 """
 from __future__ import annotations

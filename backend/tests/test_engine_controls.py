@@ -14,6 +14,7 @@ from sqlalchemy.orm import sessionmaker
 
 from database import Base
 from exceptions import ValidationAppError
+from services import job_runner
 from services import llm_engine_service as engine_svc, settings_service
 
 
@@ -399,7 +400,7 @@ def _make_question_document(db, doc_no: str):
 
 
 def test_all_ten_entrypoints_propagate_assert_engine_selectable(db, monkeypatch):
-    from services import convert_service, split_service
+    from services import split_service
     from services.jobs import answer_key as answer_key_job
     from services.jobs import applied_exam as applied_exam_job
     from services.jobs import convert as convert_job
@@ -416,7 +417,7 @@ def test_all_ten_entrypoints_propagate_assert_engine_selectable(db, monkeypatch)
         # (10개 진입점이 전부 model=... 키워드로 호출 — 이 목도 같은 시그니처를 받는다).
         raise ValidationAppError("entrypoint gate test boom")
 
-    monkeypatch.setattr(convert_service.llm_engine_service, "assert_engine_selectable", _boom)
+    monkeypatch.setattr(engine_svc, "assert_engine_selectable", _boom)
 
     doc_regen = _make_question_document(db, "q-regen-gate")
     doc_explain = _make_question_document(db, "q-explain-gate")
@@ -449,7 +450,7 @@ def test_all_ten_entrypoints_propagate_assert_engine_selectable(db, monkeypatch)
             "_mem_since": dt.datetime.now(),
         }
 
-    jobs_before = dict(convert_service._JOBS)
+    jobs_before = dict(job_runner.JOBS)
 
     calls = {
         "convert": lambda: convert_job.start_convert_job(
@@ -491,6 +492,6 @@ def test_all_ten_entrypoints_propagate_assert_engine_selectable(db, monkeypatch)
 
         # 예외가 잡 생성 전에 전파됐으니 전역 잡 큐에 새 항목이 하나도 남지 않아야 한다
         # (진입점이 헬퍼를 우회하고 잡을 큐에 넣었다면 이 비교가 실패한다).
-        assert dict(convert_service._JOBS) == jobs_before
+        assert dict(job_runner.JOBS) == jobs_before
     finally:
         split_service._STATE.pop("spl_gate_test", None)

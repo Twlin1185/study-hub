@@ -1,8 +1,8 @@
-"""stage-71 V-0(PR-A) — `convert_service` 분할(V3-07) 특성 고정 테스트.
+"""stage-71 V-0(PR-A) — 분할 전 `convert` 서비스 모듈(V3-07) 특성 고정 테스트.
 
-운영 코드 0줄 · **현행 코드(`convert_service.py`가 그대로 있는 상태)에서 전건 통과**해야 한다. 이후 PR-B~G가 심볼을
-옮겨 갈 때 이 파일은 **T1~T3(모듈 접두·이름 치환)만** 받는다 — 그래서 `convert_service` 참조는 아래 **별칭 블록 한 곳**에만
-둔다(이동할 때 이 블록의 별칭만 새 정의 모듈로 바꾼다). 단언은 곧 사라질 V-R4 이음매(`cs._JOBS` 등)가 아니라 공개 동작
+운영 코드 0줄 · **분할 전 코드에서 전건 통과**해야 했고 PR-B~G 내내 통과했다. 이후 PR-B~G가 심볼을
+옮겨 갈 때 이 파일은 **T1~T3(모듈 접두·이름 치환)만** 받는다 — 그래서 이동한 심볼의 모듈 참조는 아래 **별칭 블록 한 곳**에만
+둔다(이동할 때 이 블록의 별칭만 새 정의 모듈로 바꾼다). 단언은 임시 이음매가 아니라 공개 동작
 (잡 레코드 키·응답 dict·예외 메시지)과 `job_runner` 정본 이름에 건다.
 
 고정하는 것(지시서 §3 V-0):
@@ -44,9 +44,8 @@ from services import job_runner, net_safety, split_service
 from services import llm_engine_service as engine_svc
 
 # ---------------------------------------------------------------------------
-# 별칭 블록 — 이 파일의 **유일한** `convert_service` 참조(PR-B~G는 여기만 바꾼다 · T1~T3)
+# 별칭 블록 — 이동한 심볼의 모듈 참조(PR-B~G가 여기만 바꿨다 · T1~T3)
 # ---------------------------------------------------------------------------
-from services import convert_service as _cs  # noqa: E402
 
 from services import category_path, fetch_source, format_detect, llm_output, storage_paths  # noqa: E402,F401  PR-B 잎 모듈
 from services.jobs import _base as jobs_base  # noqa: E402  PR-D `services/jobs/_base`(`_new_job_base`·`rebuild_job_record`)
@@ -61,7 +60,7 @@ from services.jobs import applied_exam as applied_exam_job  # noqa: E402
 from services.jobs import improve_proposal as improve_proposal_job  # noqa: E402
 from services.jobs import improve_regression as improve_regression_job  # noqa: E402
 from services.jobs import split_analyze as split_analyze_job  # noqa: E402
-_ENTRY_MODULE = "services.jobs"  # 10 kind 배선을 일으키는 진입 모듈(PR-F 뒤 convert_service 의존 0)
+_ENTRY_MODULE = "services.jobs"  # 10 kind 배선을 일으키는 진입 모듈
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 

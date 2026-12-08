@@ -4,7 +4,7 @@ claude-cli용으로 이식한 것.
 - 실행 파일은 루트 `tools/claude/claude.exe`(격리 설치, PATH 불변)를 우선 찾고, 없으면
   PATH의 `claude`/`claude.exe`/`claude.cmd`를 채택한다 — PATH에 이미 Claude Code CLI가
   있으면 재설치하지 않는다(codex-cli와 동일 관례, 설계 §4.17 ④).
-- 호출(실행)부는 이 모듈이 아니라 `services.convert_service`/`services.llm_engine_service`가
+- 호출(실행)부는 이 모듈이 아니라 `services.llm_runner`/`services.llm_engine_service`가
   각자 담당한다 — 이 모듈은 **설치 전용**(진단·호출은 다루지 않는다).
 - 다운로드 대상은 Anthropic 공식 배포처(`DOWNLOAD_BASE_URL`)의 최신 버전 문자열 →
   매니페스트(JSON, 플랫폼별 체크섬·크기) → 해당 플랫폼 바이너리 순으로 3단계 조회한다.

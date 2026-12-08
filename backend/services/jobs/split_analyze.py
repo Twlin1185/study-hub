@@ -1,6 +1,6 @@
-"""분할 반입 LLM 정밀 분석 잡(F49) — kind `split_analyze` (stage-71 V3-07 PR-F). `convert_service.py`에서 옮겨 왔다 — 본문 무변(바뀐 것은 접두·import뿐).
+"""분할 반입 LLM 정밀 분석 잡(F49) — kind `split_analyze` (stage-71 V3-07 PR-F). 분할 전 단일 서비스 모듈에서 옮겨 왔다 — 본문 무변(바뀐 것은 접두·import뿐).
 
-kind 모듈 간 import 0 · `convert_service`를 import하지 않는다.
+kind 모듈 간 import 0.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def _split_service():
 #
 # 공유 잡 큐(§4.10·§4.11 계약 그대로) 재사용 — F48(작업 센터) 9번째 kind. 실제 원문·오프셋
 # 검증·상태 보존은 `split_service`가 담당한다(순환 임포트 회피 — 다른 서비스가 이미
-# convert_service를 지연 import하는 전례(applied_exam_service·improve_service)와 대칭으로,
+# kind 모듈을 지연 import하는 전례(applied_exam_service·improve_service)와 대칭으로,
 # 여기서는 이 잡의 엔진 호출부만 split_service를 지연 import한다). 원문 전문은 절대
 # 프롬프트에 들어가지 않는다 — `split_service.build_analyze_prompt`가 오프셋·발췌·표본만
 # 조립한다(§4.25 "정밀 분석 입력 규약").
