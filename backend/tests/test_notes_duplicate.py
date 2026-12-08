@@ -17,7 +17,7 @@ from sqlalchemy.pool import StaticPool
 
 import main
 from database import Base, get_db
-from routers.notes import _duplicate_title, TITLE_MAX_LEN
+from services.note_service import _duplicate_title, TITLE_MAX_LEN
 
 
 @pytest.fixture()
