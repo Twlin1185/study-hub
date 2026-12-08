@@ -34,7 +34,7 @@ def _build_regenerate_prompt(
 ) -> str:
     source_block = ""
     if source_note:
-        source_block = "\n\n## 원본 출처\n" + source_note
+        source_block = prompting.SOURCE_BLOCK_HEADER + source_note
         if engine == llm_engine_service.ENGINE_CLAUDE_CLI:
             source_block += "\n" + prompt_store.load("shared.source_read_cli")
     spec_block = ""

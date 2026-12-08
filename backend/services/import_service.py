@@ -56,6 +56,7 @@ from services import (
     preview_store,
     settings_service,
     source_match,
+    storage_paths,
     tag_rule_service,
 )
 from services.document_service import _generate_doc_no
@@ -118,13 +119,6 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _safe_name(name: str) -> str:
-    """경로 순회 방지 — 파일명만 남기고 위험 문자 정리."""
-    base = Path(name).name  # 디렉터리 성분 제거
-    base = base.replace("\\", "_").replace("/", "_").strip()
-    return base or "source"
-
-
 def _file_type(name: str) -> Optional[str]:
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if ext == "pdf":
@@ -144,7 +138,7 @@ def _save_source_file(original_name: str, data: bytes, file_hash: str) -> str:
     같은 내용(해시)은 같은 파일명으로 수렴하며, 이미 존재하면 덮어쓰지 않는다
     (불변 규칙 1 — 원본 파일 수정 금지)."""
     SOURCES_DIR.mkdir(exist_ok=True)
-    saved = f"{file_hash[:12]}_{_safe_name(original_name)}"
+    saved = f"{file_hash[:12]}_{storage_paths._safe_name(original_name)}"
     path = SOURCES_DIR / saved
     if not path.exists():
         path.write_bytes(data)

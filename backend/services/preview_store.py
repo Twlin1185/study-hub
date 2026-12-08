@@ -59,7 +59,7 @@ def _safe_component(name: str) -> str:
 
 
 def is_valid_preview_id(preview_id: Optional[str]) -> bool:
-    return bool(preview_id) and bool(_PREVIEW_ID_RE.match(preview_id or ""))
+    return bool(preview_id) and bool(_PREVIEW_ID_RE.fullmatch(preview_id or ""))
 
 
 def save(

@@ -27,7 +27,7 @@ class ExamEntry:
 
     exam_key: str
     label: str
-    exam_ref: str
+    exam_ref: str  # FB-49 — 사이트 게시물 키(어댑터가 쓰는 회차 식별자) — `documents.exam_ref`(시험 식별)와 무관
     cert_name: str
     level_hint: str = "필기"  # '필기' | '실기' — 분류 경로 2단계
     question_count: Optional[int] = None  # 목록에서 미상이면 None(estimate가 60 가정)
