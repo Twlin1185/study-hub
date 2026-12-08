@@ -400,11 +400,16 @@ def _make_question_document(db, doc_no: str):
 
 def test_all_ten_entrypoints_propagate_assert_engine_selectable(db, monkeypatch):
     from services import convert_service, split_service
+    from services.jobs import answer_key as answer_key_job
+    from services.jobs import applied_exam as applied_exam_job
     from services.jobs import convert as convert_job
     from services.jobs import explain as explain_job
     from services.jobs import explain_extra as explain_extra_job
     from services.jobs import fetch as fetch_job
+    from services.jobs import improve_proposal as improve_proposal_job
+    from services.jobs import improve_regression as improve_regression_job
     from services.jobs import regenerate as regenerate_job
+    from services.jobs import split_analyze as split_analyze_job
 
     def _boom(_db, _engine, *, model=None):
         # S22(F48 ④·ⓒ) — assert_engine_selectable가 model 키워드 인자를 받도록 확장됐다
@@ -459,21 +464,21 @@ def test_all_ten_entrypoints_propagate_assert_engine_selectable(db, monkeypatch)
         "regenerate": lambda: regenerate_job.start_regenerate_job(
             db, doc_regen.id, "사유", engine="claude-cli"
         ),
-        "answer_key": lambda: convert_service.start_answer_key_job(
+        "answer_key": lambda: answer_key_job.start_answer_key_job(
             db, source_filename="a.txt", source_bytes=b"hello", engine="claude-cli"
         ),
         "explain": lambda: explain_job.start_explain_job(db, doc_explain.id, engine="claude-cli"),
         "explain_extra": lambda: explain_extra_job.start_explain_extra_job(db, doc_extra.id, engine="claude-cli"),
-        "applied_exam": lambda: convert_service.start_applied_exam_job(
+        "applied_exam": lambda: applied_exam_job.start_applied_exam_job(
             db=db, gen_id="g1", scope_label="s", requested_count=1, basis_docs=[], engine="claude-cli"
         ),
-        "improve_proposal": lambda: convert_service.start_improve_proposal_job(
+        "improve_proposal": lambda: improve_proposal_job.start_improve_proposal_job(
             db=db, gen_id="g1", prompt="p", case_ids=[], engine="claude-cli"
         ),
-        "improve_regression": lambda: convert_service.start_improve_regression_job(
+        "improve_regression": lambda: improve_regression_job.start_improve_regression_job(
             db=db, reg_id="r1", case_ids=[], engine="claude-cli"
         ),
-        "split_analyze": lambda: convert_service.start_split_analyze_job(
+        "split_analyze": lambda: split_analyze_job.start_split_analyze_job(
             db, split_id="spl_gate_test", engine="claude-cli"
         ),
     }

@@ -390,7 +390,7 @@ class _Rig:
         self.started: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
         for kind, fname in KIND_HANDLERS.items():
-            monkeypatch.setattr(importlib.import_module(f"services.jobs.{kind}") if kind in ("convert", "fetch", "regenerate", "explain", "explain_extra") else cs, fname, self._make(kind))
+            monkeypatch.setattr(importlib.import_module(f"services.jobs.{kind}"), fname, self._make(kind))
         monkeypatch.setattr(improve_service, "collect_job_failure", lambda *a, **k: None)
 
     def _make(self, kind: str):

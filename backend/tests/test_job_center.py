@@ -22,6 +22,11 @@ from sqlalchemy.orm import sessionmaker
 from database import Base
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import convert_service as cs
+from services.jobs import answer_key as answer_key_job
+from services.jobs import applied_exam as applied_exam_job
+from services.jobs import improve_proposal as improve_proposal_job
+from services.jobs import improve_regression as improve_regression_job
+from services.jobs import split_analyze as split_analyze_job
 from services.jobs import convert as convert_job
 from services.jobs import explain as explain_job
 from services.jobs import explain_extra as explain_extra_job
@@ -531,21 +536,21 @@ def test_ten_entrypoints_apply_requested_model_via_common_helper(
         "regenerate": lambda: regenerate_job.start_regenerate_job(
             db, doc_regen.id, "사유", engine="claude-cli", model="opus"
         ),
-        "answer_key": lambda: cs.start_answer_key_job(
+        "answer_key": lambda: answer_key_job.start_answer_key_job(
             db, source_filename="a.txt", source_bytes=b"hello", engine="claude-cli", model="opus"
         ),
         "explain": lambda: explain_job.start_explain_job(db, doc_explain.id, engine="claude-cli", model="opus"),
         "explain_extra": lambda: explain_extra_job.start_explain_extra_job(db, doc_extra.id, engine="claude-cli", model="opus"),
-        "applied_exam": lambda: cs.start_applied_exam_job(
+        "applied_exam": lambda: applied_exam_job.start_applied_exam_job(
             db=db, gen_id="g1", scope_label="s", requested_count=1, basis_docs=[], engine="claude-cli", model="opus"
         ),
-        "improve_proposal": lambda: cs.start_improve_proposal_job(
+        "improve_proposal": lambda: improve_proposal_job.start_improve_proposal_job(
             db=db, gen_id="g1", prompt="p", case_ids=[], engine="claude-cli", model="opus"
         ),
-        "improve_regression": lambda: cs.start_improve_regression_job(
+        "improve_regression": lambda: improve_regression_job.start_improve_regression_job(
             db=db, reg_id="r1", case_ids=[], engine="claude-cli", model="opus"
         ),
-        "split_analyze": lambda: cs.start_split_analyze_job(
+        "split_analyze": lambda: split_analyze_job.start_split_analyze_job(
             db, split_id="spl_entrypoint_test", engine="claude-cli", model="opus"
         ),
     }
@@ -739,7 +744,7 @@ def test_applied_exam_finalize_not_called_when_cancelled_after_llm_return(monkey
 
     try:
         with pytest.raises(cs._JobCancelled):
-            cs._do_applied_exam_job(job_id, job)
+            applied_exam_job._do_applied_exam_job(job_id, job)
         assert finalize_calls == []  # 저장(DB 트랜잭션)이 호출되지 않았다
         with cs._JOBS_LOCK:
             assert cs._JOBS[job_id]["status"] == "cancelled"
@@ -772,7 +777,7 @@ def test_improve_regression_append_not_called_when_cancelled_after_llm_return(
         cs.cancel_job(jid)
         return "passed", "재변환 완료(구조화 오류 없음)"
 
-    monkeypatch.setattr(cs, "_regression_run_case", _fake_run_case)
+    monkeypatch.setattr(improve_regression_job, "_regression_run_case", _fake_run_case)
 
     append_calls: list = []
     monkeypatch.setattr(
@@ -783,7 +788,7 @@ def test_improve_regression_append_not_called_when_cancelled_after_llm_return(
 
     try:
         with pytest.raises(cs._JobCancelled):
-            cs._do_improve_regression_job(job_id, job)
+            improve_regression_job._do_improve_regression_job(job_id, job)
         assert append_calls == []  # 사례 저장(파일 IO)이 호출되지 않았다
         with cs._JOBS_LOCK:
             assert cs._JOBS[job_id]["status"] == "cancelled"

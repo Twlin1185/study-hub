@@ -42,6 +42,7 @@ from services import (
     tree_utils,
     ttl_store,
 )
+from services.jobs import answer_key as answer_key_job
 
 KEY_TTL = dt.timedelta(hours=1)
 
@@ -177,7 +178,7 @@ def start_processing(db: Session, key_id: str, *, engine: str = "auto", model: O
         # 같은 key_id로 재호출 시 잡 2개가 큐잉되며 LLM 비용이 중복되는 사고 방지
         # (stage-reviewer 지적). 완료·실패 후 재실행(재가공)은 허용한다.
         try:
-            existing_job = convert_service.get_answer_key_job(existing_job_id)
+            existing_job = answer_key_job.get_answer_key_job(existing_job_id)
         except NotFoundError:
             existing_job = None
         if existing_job is not None and existing_job["status"] == "running":
@@ -188,7 +189,7 @@ def start_processing(db: Session, key_id: str, *, engine: str = "auto", model: O
     run_id = import_run_service.find_run_id_safely(
         lambda: import_run_service.find_by_answer_key_id(db, key_id)
     )
-    job_id = convert_service.start_answer_key_job(
+    job_id = answer_key_job.start_answer_key_job(
         db,
         source_filename=state["filename"],
         source_bytes=state["source_bytes"],
@@ -223,7 +224,7 @@ def get_status(db: Session, key_id: str) -> AnswerKeyStatus:
             matched=[], unmatched=None, **base,
         )
 
-    job = convert_service.get_answer_key_job(job_id)
+    job = answer_key_job.get_answer_key_job(job_id)
     if job["status"] != "done":
         return AnswerKeyStatus(
             status=job["status"],
@@ -435,7 +436,7 @@ def apply_answer_key(db: Session, key_id: str, document_ids: Sequence[int]) -> A
     job_id = state.get("job_id")
     if job_id is None:
         raise ConflictError("아직 답지 가공을 시작하지 않았습니다")
-    job = convert_service.get_answer_key_job(job_id)
+    job = answer_key_job.get_answer_key_job(job_id)
     if job["status"] != "done":
         raise ConflictError("답지 가공이 아직 끝나지 않았습니다", detail={"status": job["status"]})
 

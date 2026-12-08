@@ -21,7 +21,8 @@ from schemas.split import (
     SplitStartResult,
     SplitStateResponse,
 )
-from services import convert_service, fetch_source, import_run_service, split_service, upload_service
+from services import fetch_source, import_run_service, split_service, upload_service
+from services.jobs import split_analyze as split_analyze_job
 
 router = APIRouter(prefix="/api/import/split", tags=["import-split"])
 
@@ -99,7 +100,7 @@ def start_analyze(
     run_id = import_run_service.find_run_id_safely(  # S56 — 반입 건 연결(없으면 생략)
         lambda: import_run_service.find_by_split_id(db, split_id)
     )
-    job_id = convert_service.start_split_analyze_job(
+    job_id = split_analyze_job.start_split_analyze_job(
         db,
         split_id=split_id,
         engine=payload.engine,

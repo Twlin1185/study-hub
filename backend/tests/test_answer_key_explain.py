@@ -16,6 +16,7 @@ import models
 from database import Base
 from exceptions import ConflictError
 from services import answer_key_service, convert_service
+from services.jobs import answer_key as answer_key_job
 from services.jobs import explain as explain_job
 from services.source_match import SourceMatcher
 
@@ -338,7 +339,7 @@ def test_start_processing_rejects_duplicate_while_running():
             "created_at": dt.datetime.now(),
         }
 
-    # 가드가 잡 큐잉(convert_service.start_answer_key_job, 실제 LLM 호출로 이어짐) 전에
+    # 가드가 잡 큐잉(answer_key_job.start_answer_key_job, 실제 LLM 호출로 이어짐) 전에
     # 걸리므로 db=None으로도 안전하게 검증할 수 있다.
     with pytest.raises(ConflictError):
         answer_key_service.start_processing(None, key_id)
@@ -371,7 +372,7 @@ def test_start_processing_allows_rerun_after_done(monkeypatch):
 
     # 실제 LLM 잡을 큐잉하지 않도록 잡 시작 함수를 가짜로 대체(재실행 허용 여부만 검증).
     monkeypatch.setattr(
-        convert_service, "start_answer_key_job", lambda db, **kwargs: "ak_test_rerun_new"
+        answer_key_job, "start_answer_key_job", lambda db, **kwargs: "ak_test_rerun_new"
     )
     new_job_id = answer_key_service.start_processing(None, key_id)
     assert new_job_id == "ak_test_rerun_new"

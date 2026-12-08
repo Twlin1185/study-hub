@@ -112,7 +112,7 @@ class _Lab:
 def lab(monkeypatch, simulate_process_death):
     lab = _Lab()
     for kind, name in KIND_HANDLERS.items():
-        monkeypatch.setattr(importlib.import_module(f"services.jobs.{kind}") if kind in ("convert", "fetch", "regenerate", "explain", "explain_extra") else cs, name, lab.handler)
+        monkeypatch.setattr(importlib.import_module(f"services.jobs.{kind}"), name, lab.handler)
     cs.resume_queue()
     simulate_process_death()
     job_runner.on_event(lab.on_event)

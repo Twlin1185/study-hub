@@ -16,6 +16,7 @@ import pytest
 from database import BASE_DIR
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import convert_service, import_service, improve_service, preview_store
+from services.jobs import improve_regression as improve_regression_job
 from services import llm_output, llm_runner, storage_paths
 
 SAMPLE_CONVERT_MD = (
@@ -457,7 +458,7 @@ def test_regression_run_case_source_missing_is_unavailable(isolated_dirs):
     )
     job = {"_engine": "claude-cli", "_timeout": 5, "_extra_tmp_paths": []}
     preview_cache_before = dict(import_service._PREVIEW_CACHE)
-    outcome, detail = convert_service._regression_run_case("job1", job, record)
+    outcome, detail = improve_regression_job._regression_run_case("job1", job, record)
     assert outcome == "unavailable"
     assert isinstance(detail, str) and detail  # 프론트 렌더 계약 — 문자열(dict 아님)
     # preview 미등록 확인 — 회귀 실행 전후로 캐시가 그대로다
@@ -467,7 +468,7 @@ def test_regression_run_case_source_missing_is_unavailable(isolated_dirs):
 def test_regression_run_case_no_source_field_is_unavailable(isolated_dirs):
     record = _write_case_record("fc_nosrc2", kind="invalid_output", source=None)
     job = {"_engine": "claude-cli", "_timeout": 5, "_extra_tmp_paths": []}
-    outcome, detail = convert_service._regression_run_case("job2", job, record)
+    outcome, detail = improve_regression_job._regression_run_case("job2", job, record)
     assert outcome == "unavailable"
 
 
@@ -607,7 +608,7 @@ def test_regression_gate_case_short_source_reports_unavailable_not_passed(tmp_pa
     }
     job = {"_engine": "claude-cli", "_timeout": 5, "_extra_tmp_paths": []}
 
-    outcome, detail = convert_service._regression_run_case("job_short", job, record)
+    outcome, detail = improve_regression_job._regression_run_case("job_short", job, record)
 
     assert outcome == "unavailable"
     assert isinstance(detail, str) and "대조 불가" in detail
