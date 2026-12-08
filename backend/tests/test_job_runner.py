@@ -199,7 +199,7 @@ def test_session_store_globals_are_the_store_objects(module, items_name, lock_na
 
 
 # ===========================================================================
-# PR-E(V-3) — `_source_bytes` 제거 · `convert_tmp/` 정리 규칙 · PRAGMA
+# PR-E(V-3) — 원본 바이트 키 제거 · `convert_tmp/` 정리 규칙 · PRAGMA
 # ===========================================================================
 import logging  # noqa: E402
 import pathlib  # noqa: E402
@@ -211,7 +211,6 @@ from sqlalchemy.orm import sessionmaker  # noqa: E402
 
 import database  # noqa: E402
 from database import Base  # noqa: E402
-from services import convert_service as cs  # noqa: E402
 from services.jobs import answer_key as answer_key_job
 from services.jobs import convert as convert_kind
 from services.jobs import _base as jobs_base
@@ -267,21 +266,21 @@ def test_tmp_files_are_gone_after_every_terminal_path(h, path_kind):
         started, gate = threading.Event(), h.gate()
         job_id, job, main, extra = _submit_with_tmp(h, behavior=h.hold(started, gate))
         assert started.wait(5)
-        cs.cancel_job(job_id)
+        job_runner.cancel(job_id)
         assert main.exists()  # 핸들러가 돌아오기 전에는 지우지 않는다
         gate.set()
     else:  # waiting_cancel — 워커가 건너뛰어 `process_job` 정리가 돌지 않는 경로 → 취소 안에서 즉시 정리
-        cs.pause_queue()
+        job_runner.pause()
         job_id, job, main, extra = _submit_with_tmp(h)
-        cs.cancel_job(job_id)
+        job_runner.cancel(job_id)
         assert not main.exists() and not extra.exists()  # 재개 전에 이미 지워졌다
-        cs.resume_queue()
+        job_runner.resume()
     h.drain()
     assert _tmp_files() == []
 
 
 def test_waiting_cancel_deletes_tmp_after_cancelled_event(h):
-    cs.pause_queue()
+    job_runner.pause()
     job_id, job, main, extra = _submit_with_tmp(h, _run_id=77)
     seen = {}
     original = import_run_service.hook_job_cancelled
@@ -292,7 +291,7 @@ def test_waiting_cancel_deletes_tmp_after_cancelled_event(h):
 
     # 구독자는 모듈 전역 `hook_job_cancelled`를 호출 시점에 찾는다 — 하니스 기록기를 감싼다
     h.mp.setattr(import_run_service, "hook_job_cancelled", observing)
-    cs.cancel_job(job_id)
+    job_runner.cancel(job_id)
     assert seen == {"tmp_exists_at_event": True}  # 이벤트 → 삭제 순서
     assert not main.exists()
 
@@ -322,20 +321,20 @@ def test_delete_failure_warns_and_is_retried_on_next_purge(h, monkeypatch, caplo
         return real_unlink(self, *args, **kwargs)
 
     monkeypatch.setattr(pathlib.Path, "unlink", flaky_unlink)
-    with caplog.at_level(logging.WARNING, logger="services.convert_service"):
+    with caplog.at_level(logging.WARNING, logger="services.jobs._base"):
         job_id, job = h.submit("convert", _tmp_path=str(main), _extra_tmp_paths=[])
         assert _wait_until(lambda: _status(job_id) == "done")
         h.drain()
     assert state["attempts"] == 1 and main.exists()  # 잠겨 있어 못 지웠다 — 잡은 정상 완료
     assert [r for r in caplog.records if "임시 파일 삭제 실패" in r.getMessage()]
 
-    cs._purge_expired_jobs()  # 재시도 — 아직 잠김
+    job_runner.purge_expired()  # 재시도 — 아직 잠김
     assert state["attempts"] == 2 and main.exists()
     state["fail"] = False
-    cs._purge_expired_jobs()  # 잠금 해제 뒤 재시도 성공
+    job_runner.purge_expired()  # 잠금 해제 뒤 재시도 성공
     assert not main.exists()
     attempts = state["attempts"]
-    cs._purge_expired_jobs()
+    job_runner.purge_expired()
     assert state["attempts"] == attempts  # 성공한 경로는 목록에서 빠진다
 
 
@@ -379,7 +378,7 @@ def mem_db():
 
 def test_jobs_started_by_start_functions_have_no_source_bytes_key(h, mem_db, monkeypatch):
     monkeypatch.setattr(llm_engine_service, "is_engine_available", lambda eid: True)
-    cs.pause_queue()
+    job_runner.pause()
     convert_id = convert_kind.start_convert_job(
         db=mem_db, upload_filename="a.txt", upload_bytes=b"hello-bytes", engine="claude-cli"
     )
@@ -387,8 +386,8 @@ def test_jobs_started_by_start_functions_have_no_source_bytes_key(h, mem_db, mon
         mem_db, source_filename="k.txt", source_bytes=b"key-bytes", engine="claude-cli", key_id="ak_x"
     )
     h.job_ids.extend([convert_id, key_id])
-    with cs._JOBS_LOCK:
-        convert_job, key_job = cs._JOBS[convert_id], cs._JOBS[key_id]
+    with job_runner.JOBS_LOCK:
+        convert_job, key_job = job_runner.JOBS[convert_id], job_runner.JOBS[key_id]
     assert "_source_bytes" not in convert_job and "_source_bytes" not in key_job
     assert "_source_bytes" not in jobs_base._new_job_base("convert", resolved_engine="x", requested_engine="x", model=None)
     from pathlib import Path
@@ -398,8 +397,8 @@ def test_jobs_started_by_start_functions_have_no_source_bytes_key(h, mem_db, mon
     assert jobs_base._read_job_source(convert_job) == b"hello-bytes"
     assert jobs_base._read_job_source({"_tmp_path": None}) is None
     # 대기 중 취소 → 즉시 정리까지 start_* 경유로 확인
-    cs.cancel_job(convert_id)
-    cs.cancel_job(key_id)
+    job_runner.cancel(convert_id)
+    job_runner.cancel(key_id)
     assert _tmp_files() == []
 
 
@@ -481,7 +480,7 @@ def test_dead_worker_is_restarted_by_next_submit_and_orphan_job_fails_once(h, qu
 def test_listing_alone_restarts_a_dead_worker(h, quiet_thread_excepthook):
     orphan_id, orphan = _kill_worker(h)
     assert _worker_dead()
-    overview = cs.list_jobs_overview()  # 조회만으로 복구
+    overview = job_runner.list_overview()  # 조회만으로 복구
     assert job_runner._WORKER_THREAD.is_alive()
     item = next(it for it in overview["items"] if it["job_id"] == orphan_id)
     assert item["status"] == "error"
@@ -490,9 +489,9 @@ def test_listing_alone_restarts_a_dead_worker(h, quiet_thread_excepthook):
 
 def test_has_active_jobs_alone_restarts_a_dead_worker(h, quiet_thread_excepthook):
     orphan_id, orphan = _kill_worker(h)
-    active = cs.has_active_jobs()  # 호출 자체가 사망 감지 → 죽은 잡을 error로 확정하고 워커를 재기동한다
-    with cs._JOBS_LOCK:  # (다른 테스트가 남긴 진행 중 잡이 있을 수 있어 레지스트리에서 기대값을 직접 계산)
-        expected = any(j.get("status") not in ("done", "error", "cancelled") for j in cs._JOBS.values())
+    active = job_runner.has_active_jobs()  # 호출 자체가 사망 감지 → 죽은 잡을 error로 확정하고 워커를 재기동한다
+    with job_runner.JOBS_LOCK:  # (다른 테스트가 남긴 진행 중 잡이 있을 수 있어 레지스트리에서 기대값을 직접 계산)
+        expected = any(j.get("status") not in ("done", "error", "cancelled") for j in job_runner.JOBS.values())
     assert active == expected and orphan["status"] == "error"
     assert job_runner._WORKER_THREAD.is_alive()
     assert orphan["status"] == "error"
@@ -507,17 +506,17 @@ def test_queued_jobs_run_in_registration_order_after_recovery_and_pause_flag_is_
         job_id = f"zz_q_{i}_{uuid.uuid4().hex[:6]}"
         job = jobs_base._new_job_base("explain", resolved_engine="claude-cli", requested_engine="claude-cli", model=None)
         job["created_at"] = now - dt.timedelta(seconds=10 - i)
-        with cs._JOBS_LOCK:
-            cs._JOBS[job_id] = job
+        with job_runner.JOBS_LOCK:
+            job_runner.JOBS[job_id] = job
         h.job_ids.append(job_id)
-        cs._QUEUE.put(job_id)
+        job_runner.QUEUE.put(job_id)
         ids.append(job_id)
-    cs.pause_queue()
-    cs.list_jobs_overview()  # 복구 — 일시정지 플래그는 그대로
-    assert cs.is_queue_paused() is True
+    job_runner.pause()
+    job_runner.list_overview()  # 복구 — 일시정지 플래그는 그대로
+    assert job_runner.is_paused() is True
     time.sleep(0.2)
     assert not [e for e in h.named("handler") if e[2] in ids]
-    cs.resume_queue()
+    job_runner.resume()
     h.drain()
     assert [e[2] for e in h.named("handler") if e[2] in ids] == ids
     assert [e for e in h.named("handler") if e[2] == orphan_id] == [("handler", "_do_convert", orphan_id)]
@@ -525,8 +524,8 @@ def test_queued_jobs_run_in_registration_order_after_recovery_and_pause_flag_is_
 
 def test_never_started_worker_is_not_started_by_listing(monkeypatch):
     monkeypatch.setattr(job_runner, "_WORKER_THREAD", None)  # "한 번도 시작된 적 없음"을 흉내(원복은 monkeypatch)
-    cs.list_jobs_overview()
-    cs.has_active_jobs()
+    job_runner.list_overview()
+    job_runner.has_active_jobs()
     assert job_runner._WORKER_THREAD is None
 
 
@@ -542,10 +541,10 @@ def test_subscriber_exception_does_not_block_next_subscriber_or_worker(h, event_
     job_runner._SUBSCRIBERS.insert(0, bad)  # 반입 건 구독자보다 먼저 불린다
     try:
         if event_name == "cancelled":
-            cs.pause_queue()
+            job_runner.pause()
             job_id, _ = h.submit("convert", _run_id=71)
-            cs.cancel_job(job_id)
-            cs.resume_queue()
+            job_runner.cancel(job_id)
+            job_runner.resume()
         elif event_name == "failed":
             job_id, _ = h.submit("convert", _run_id=71, behavior=lambda jid, j: (_ for _ in ()).throw(RuntimeError("x")))
             assert _wait_until(lambda: _status(job_id) == "error")
@@ -577,7 +576,7 @@ def test_cleanup_callback_exception_does_not_kill_worker_and_is_retried(h, monke
     h.drain()
     assert job_runner._WORKER_THREAD.is_alive() and main.exists()
     monkeypatch.setattr(job_runner, "_CLEANUP", real_cleanup)
-    cs._purge_expired_jobs()  # 재시도 목록 → 성공
+    job_runner.purge_expired()  # 재시도 목록 → 성공
     assert not main.exists()
 
 
@@ -611,8 +610,8 @@ def test_cancel_then_dismiss_while_running_still_deletes_tmp(h):
         "convert", _tmp_path=str(main), _extra_tmp_paths=[str(extra)], behavior=h.hold(started, gate)
     )
     assert started.wait(5)
-    cs.cancel_job(job_id)
-    cs.dismiss_job(job_id)  # 레지스트리에서 레코드가 사라진 뒤
+    job_runner.cancel(job_id)
+    job_runner.dismiss(job_id)  # 레지스트리에서 레코드가 사라진 뒤
     assert _status(job_id) is None
     gate.set()  # 핸들러 복귀
     h.drain()
@@ -630,8 +629,8 @@ def test_worker_death_after_dismiss_still_cleans_tmp(h, quiet_thread_excepthook)
 
     job_id, _ = h.submit("convert", _tmp_path=str(main), _extra_tmp_paths=[], behavior=die_after_dismiss)
     assert started.wait(5)
-    cs.cancel_job(job_id)
-    cs.dismiss_job(job_id)
+    job_runner.cancel(job_id)
+    job_runner.dismiss(job_id)
     gate.set()
     assert _wait_until(_worker_dead)
     h.submit("explain")  # 재기동 → 지워진 잡의 tmp도 정리
@@ -640,9 +639,9 @@ def test_worker_death_after_dismiss_still_cleans_tmp(h, quiet_thread_excepthook)
 
 
 def test_recovery_log_has_real_traceback_context(h, quiet_thread_excepthook, caplog):
-    with caplog.at_level(logging.ERROR, logger="services.convert_service"):
+    with caplog.at_level(logging.ERROR, logger="services.jobs._base"):
         orphan_id, _ = _kill_worker(h)
-        cs.list_jobs_overview()
+        job_runner.list_overview()
         h.drain()
     logged = [r for r in caplog.records if "미분류 예외" in r.getMessage() and orphan_id in r.getMessage()]
     assert len(logged) == 1 and logged[0].exc_info and logged[0].exc_info[0] is RuntimeError

@@ -19,7 +19,8 @@ from database import Base
 from exceptions import ValidationAppError
 from schemas.applied_exam import AppliedExamGenerateRequest, AppliedExamPrepareRequest
 from schemas.exam import ExamAnswerItem, ExamSubmitRequest
-from services import applied_exam_service, convert_service, exam_service, llm_engine_service, quiz_service
+from services import job_runner
+from services import applied_exam_service, exam_service, llm_engine_service, quiz_service
 from services.jobs import applied_exam as applied_exam_job
 from services.jobs import regenerate as regenerate_job
 from services import llm_output
@@ -46,7 +47,7 @@ def restore_queue_paused():
     부르지 못하게 한다(실 LLM 호출 절대 금지). 테스트가 실패해도 다음 테스트를 막지
     않도록 항상 resume한다."""
     yield
-    convert_service.resume_queue()
+    job_runner.resume()
 
 
 def _valid_item(**overrides) -> dict:
@@ -610,16 +611,16 @@ def test_start_applied_exam_job_stores_mode_in_job_record_label_unchanged(
     실제로 잡을 집어가지 못하게 한 뒤 잡 딕셔너리만 즉시 검사하고 치운다.
     엔진 가용성은 스텁(실 PATH의 claude CLI 탐지에 의존하지 않는다 — stage-65 §2 H)."""
     monkeypatch.setattr(llm_engine_service, "is_engine_available", lambda engine: True)
-    convert_service.pause_queue()
+    job_runner.pause()
     job_id_default = applied_exam_job.start_applied_exam_job(
         db=db, gen_id="g1", scope_label="범위", requested_count=2, basis_docs=[], engine="claude-cli"
     )
     job_id_oneshot = applied_exam_job.start_applied_exam_job(
         db=db, gen_id="g2", scope_label="범위", requested_count=2, basis_docs=[], engine="claude-cli", mode="oneshot"
     )
-    with convert_service._JOBS_LOCK:
-        job_default = convert_service._JOBS.pop(job_id_default)
-        job_oneshot = convert_service._JOBS.pop(job_id_oneshot)
+    with job_runner.JOBS_LOCK:
+        job_default = job_runner.JOBS.pop(job_id_default)
+        job_oneshot = job_runner.JOBS.pop(job_id_oneshot)
 
     assert job_default["_mode"] == "accumulate"
     assert job_oneshot["_mode"] == "oneshot"
@@ -642,13 +643,13 @@ def test_get_status_result_includes_mode_field(db, restore_queue_paused, monkeyp
     블록이 요구하는 필드를 API 스키마(`AppliedExamStatus.result.mode`)까지 그대로
     실어 나르는지 확인한다. 엔진 가용성은 스텁(실 PATH 비의존 — stage-65 §2 H)."""
     monkeypatch.setattr(llm_engine_service, "is_engine_available", lambda engine: True)
-    convert_service.pause_queue()
+    job_runner.pause()
     job_id = applied_exam_job.start_applied_exam_job(
         db=db, gen_id="g-status", scope_label="범위", requested_count=1, basis_docs=[], engine="claude-cli",
         mode="oneshot",
     )
-    with convert_service._JOBS_LOCK:
-        job = convert_service._JOBS[job_id]
+    with job_runner.JOBS_LOCK:
+        job = job_runner.JOBS[job_id]
         job["status"] = "done"
         job["result"] = {
             "run_category_id": 1,
@@ -675,8 +676,8 @@ def test_get_status_result_includes_mode_field(db, restore_queue_paused, monkeyp
     assert status_out.result is not None
     assert status_out.result.mode == "oneshot"
 
-    with convert_service._JOBS_LOCK:
-        convert_service._JOBS.pop(job_id, None)
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS.pop(job_id, None)
     with applied_exam_service._GENS_LOCK:
         applied_exam_service._GENS.pop("g-status", None)
 

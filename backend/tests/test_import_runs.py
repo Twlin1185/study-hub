@@ -31,7 +31,7 @@ import main
 import models
 from database import Base, get_db
 from schemas.import_schema import CommitRequest, ImportDecision
-from services import convert_service as cs
+from services import job_runner
 from services.jobs import answer_key as answer_key_job
 from services.jobs import convert as convert_job
 from services.jobs import fetch as fetch_job
@@ -107,8 +107,8 @@ def fake_jobs(monkeypatch):
         job["_label"] = job_label
         job["_split_id"] = kw.get("split_id")
         job["_split_chunk_index"] = kw.get("split_chunk_index")
-        with cs._JOBS_LOCK:
-            cs._JOBS[job_id] = job
+        with job_runner.JOBS_LOCK:
+            job_runner.JOBS[job_id] = job
         created.append((job_id, kw))
         return job_id
 
@@ -133,9 +133,9 @@ def fake_jobs(monkeypatch):
         lambda db, **kw: _register("answer_key", f"『{kw['source_filename']}』 답지 가공", **kw),
     )
     yield created
-    with cs._JOBS_LOCK:
+    with job_runner.JOBS_LOCK:
         for job_id, _ in created:
-            cs._JOBS.pop(job_id, None)
+            job_runner.JOBS.pop(job_id, None)
 
 
 def _payload(n: int = 2, *, tag: str = "a") -> bytes:
@@ -219,8 +219,8 @@ def test_convert_file_and_url_start_creates_queued_run_with_run_id(client, Sessi
     assert (run.kind, run.status, run.job_id) == ("convert_file", "queued", body["job_id"])
     assert run.label == "『기출.txt』 변환" and run.source_name == "기출.txt"
     assert run.category_path == "기사/2023"
-    with cs._JOBS_LOCK:
-        assert cs._JOBS[body["job_id"]]["_run_id"] == run.id  # 큐 투입 전에 심긴다
+    with job_runner.JOBS_LOCK:
+        assert job_runner.JOBS[body["job_id"]]["_run_id"] == run.id  # 큐 투입 전에 심긴다
     assert _event_types(Session, run.id) == ["created"]
 
     res = client.post("/api/convert", json={"url": " https://example.com/a.pdf "})
@@ -280,8 +280,8 @@ def test_answer_key_upload_creates_queued_run_and_process_attaches_job(client, S
     res = client.post(f"/api/import/answer-key/{body['key_id']}/process", json={})
     assert res.status_code == 202, res.text
     job_id = res.json()["job_id"]
-    with cs._JOBS_LOCK:
-        assert cs._JOBS[job_id]["_run_id"] == run.id
+    with job_runner.JOBS_LOCK:
+        assert job_runner.JOBS[job_id]["_run_id"] == run.id
     assert _run(Session, run.id).job_id == job_id
 
 
@@ -348,10 +348,10 @@ def _enqueue_fake_convert(run_id: int) -> str:
     job_id = f"tst_{uuid.uuid4().hex[:8]}"
     job = jobs_base._new_job_base("convert", resolved_engine="claude-cli", requested_engine="auto", model=None)
     job["_run_id"] = run_id
-    with cs._JOBS_LOCK:
-        cs._JOBS[job_id] = job
-    cs._ensure_worker()
-    cs._QUEUE.put(job_id)
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[job_id] = job
+    job_runner.ensure_worker()
+    job_runner.QUEUE.put(job_id)
     return job_id
 
 
@@ -371,19 +371,19 @@ def test_worker_done_records_job_started_and_preview_ready(Session, monkeypatch)
             ).first()
             assert last.message == "변환이 끝났습니다 — 미리보기에서 검토하세요"
         # 잡 목록 항목에 run_id(DB 조회 0 — 잡 레코드 값 그대로).
-        with cs._JOBS_LOCK:
-            item = cs._job_list_item(job_id, cs._JOBS[job_id], current_job_id=None)
+        with job_runner.JOBS_LOCK:
+            item = job_runner.job_list_item(job_id, job_runner.JOBS[job_id], current_job_id=None)
         assert item["run_id"] == run_id
     finally:
-        with cs._JOBS_LOCK:
-            cs._JOBS.pop(job_id, None)
+        with job_runner.JOBS_LOCK:
+            job_runner.JOBS.pop(job_id, None)
 
 
 def test_worker_error_records_job_failed_with_error_kind(Session, monkeypatch):
     from exceptions import ValidationAppError
 
     def _fail(job_id, job):
-        with cs._JOBS_LOCK:
+        with job_runner.JOBS_LOCK:
             job["_error_info"] = {"kind": "too_large", "message": "원본이 너무 큽니다 — 분할 반입을 이용하세요"}
         raise ValidationAppError("원본이 너무 큽니다")
 
@@ -402,8 +402,8 @@ def test_worker_error_records_job_failed_with_error_kind(Session, monkeypatch):
             ).first()
             assert json.loads(ev.detail_json)["error_kind"] == "too_large"
     finally:
-        with cs._JOBS_LOCK:
-            cs._JOBS.pop(job_id, None)
+        with job_runner.JOBS_LOCK:
+            job_runner.JOBS.pop(job_id, None)
 
 
 def test_cancel_job_records_job_cancelled(Session):
@@ -411,22 +411,22 @@ def test_cancel_job_records_job_cancelled(Session):
     job_id = f"tst_{uuid.uuid4().hex[:8]}"
     job = jobs_base._new_job_base("convert", resolved_engine="claude-cli", requested_engine="auto", model=None)
     job["_run_id"] = run_id
-    with cs._JOBS_LOCK:
-        cs._JOBS[job_id] = job
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[job_id] = job
     try:
-        cs.cancel_job(job_id)
+        job_runner.cancel(job_id)
         run = _run(Session, run_id)
         assert run.status == "cancelled"
         assert _event_types(Session, run_id) == ["created", "job_cancelled"]
     finally:
-        with cs._JOBS_LOCK:
-            cs._JOBS.pop(job_id, None)
+        with job_runner.JOBS_LOCK:
+            job_runner.JOBS.pop(job_id, None)
 
 
 def test_job_without_run_id_skips_hooks(Session):
     """레거시 잡(`_run_id` 없음) — 훅 스냅샷 None(DB 접근 0)."""
     job = jobs_base._new_job_base("convert", resolved_engine="claude-cli", requested_engine="auto", model=None)
-    assert cs._run_hook_snapshot("x", job) is None
+    assert job_runner.run_hook_snapshot("x", job) is None
 
 
 # ---------------------------------------------------------------------------
@@ -537,16 +537,16 @@ def test_dismiss_rules(client, Session):
     # 진행 중 + 활성 잡 존재 = 409.
     job_id = f"tst_{uuid.uuid4().hex[:8]}"
     job = jobs_base._new_job_base("convert", resolved_engine="claude-cli", requested_engine="auto", model=None)
-    with cs._JOBS_LOCK:
-        cs._JOBS[job_id] = job
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[job_id] = job
     try:
         queued = _new_run(Session, job_id=job_id)
         res = client.post(f"/api/import/runs/{queued}/dismiss")
         assert res.status_code == 409
         assert res.json()["error"]["detail"]["reason"] == "bad_transition"
     finally:
-        with cs._JOBS_LOCK:
-            cs._JOBS.pop(job_id, None)
+        with job_runner.JOBS_LOCK:
+            job_runner.JOBS.pop(job_id, None)
 
     # 진행 중이나 잡 없음(잡 소멸·분할 위저드 닫음 등) = 200 + detail.reason no_active_job.
     stuck = _new_run(Session, status="splitting")
@@ -751,9 +751,9 @@ def test_job_item_run_label(client, Session, fake_jobs):
     job_id = res.json()["job_id"]
     run_label = _run(Session, run_id).label
     assert run_label  # 둘 다 None이면 아래 비교가 공허해진다(검토 경미 ③)
-    with cs._JOBS_LOCK:
-        job = cs._JOBS[job_id]
-        assert cs._job_list_item(job_id, job, current_job_id=None)["run_label"] == run_label
+    with job_runner.JOBS_LOCK:
+        job = job_runner.JOBS[job_id]
+        assert job_runner.job_list_item(job_id, job, current_job_id=None)["run_label"] == run_label
 
     # plant_run_label — 분할 조각 2개
     split_run = _new_run(Session, label="『분할.txt』 변환")
@@ -762,12 +762,12 @@ def test_job_item_run_label(client, Session, fake_jobs):
         jid = f"tst_{uuid.uuid4().hex[:8]}"
         job = jobs_base._new_job_base("convert", resolved_engine="claude-cli", requested_engine="auto", model=None)
         job["_run_id"] = split_run
-        with cs._JOBS_LOCK:
-            cs._JOBS[jid] = job
+        with job_runner.JOBS_LOCK:
+            job_runner.JOBS[jid] = job
         ids.append(jid)
     plain_id = f"tst_{uuid.uuid4().hex[:8]}"
-    with cs._JOBS_LOCK:
-        cs._JOBS[plain_id] = jobs_base._new_job_base(
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[plain_id] = jobs_base._new_job_base(
             "convert", resolved_engine="claude-cli", requested_engine="auto", model=None
         )
     try:
@@ -775,11 +775,11 @@ def test_job_item_run_label(client, Session, fake_jobs):
             import_run_service.plant_run_label(db, split_run, ids)
             import_run_service.plant_run_label(db, None, [plain_id])
             import_run_service.plant_run_label(db, 99999, [plain_id])
-        with cs._JOBS_LOCK:
+        with job_runner.JOBS_LOCK:
             for jid in ids:
-                assert cs._job_list_item(jid, cs._JOBS[jid], current_job_id=None)["run_label"] == "『분할.txt』 변환"
-            assert cs._job_list_item(plain_id, cs._JOBS[plain_id], current_job_id=None)["run_label"] is None
+                assert job_runner.job_list_item(jid, job_runner.JOBS[jid], current_job_id=None)["run_label"] == "『분할.txt』 변환"
+            assert job_runner.job_list_item(plain_id, job_runner.JOBS[plain_id], current_job_id=None)["run_label"] is None
     finally:
-        with cs._JOBS_LOCK:
+        with job_runner.JOBS_LOCK:
             for jid in [*ids, plain_id]:
-                cs._JOBS.pop(jid, None)
+                job_runner.JOBS.pop(jid, None)

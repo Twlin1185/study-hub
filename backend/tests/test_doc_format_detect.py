@@ -28,7 +28,9 @@ import pytest
 from docx import Document as DocxDocument
 from openpyxl import Workbook
 
-from services import codex_adapter, convert_service, doc_extract, import_service
+from services import llm_engine_service
+from services.fetchers.base import UnsupportedFormatError
+from services import codex_adapter, doc_extract, import_service
 from services.jobs import convert as convert_job
 from services.jobs import fetch as fetch_job
 from services.jobs import _base as jobs_base
@@ -308,7 +310,7 @@ def test_detect_docx_without_lost_elements_has_no_note(isolated_sources):
 # ---------------------------------------------------------------------------
 def test_detect_plain_zip_rejected_and_original_saved(isolated_sources):
     data = _plain_zip_bytes()
-    with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
+    with pytest.raises(UnsupportedFormatError) as exc_info:
         format_detect._detect_import_format("묶음.zip", data)
     assert "ZIP" in exc_info.value.public_message
     assert exc_info.value.action.startswith("원본은 sources/에 저장했습니다.")
@@ -319,7 +321,7 @@ def test_detect_plain_zip_rejected_and_original_saved(isolated_sources):
 
 def test_detect_hwp_ole_rejected_with_hwp_message(isolated_sources):
     data = _OLE_MAGIC + b"\x00" * 64
-    with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
+    with pytest.raises(UnsupportedFormatError) as exc_info:
         format_detect._detect_import_format("기출.hwp", data)
     assert "한글" in exc_info.value.public_message
     assert "PDF" in exc_info.value.action
@@ -330,7 +332,7 @@ def test_detect_hwpx_zip_uses_hwp_message_not_generic_zip(isolated_sources, via)
     """S16 검토 3 — hwpx는 zip 계열이지만 "압축을 풀어…" 일반 zip 문구가 아니라 hwp와
     동일한 "한글에서 PDF로…" 문구로 안내돼야 한다(§4.18 ⑥ "hwp·hwpx" 행)."""
     data = _hwpx_bytes(via=via)
-    with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
+    with pytest.raises(UnsupportedFormatError) as exc_info:
         format_detect._detect_import_format("기출.hwpx", data)
     assert "한글" in exc_info.value.public_message
     assert "PDF" in exc_info.value.action
@@ -372,7 +374,7 @@ def test_detect_encrypted_xlsx_ole_maps_to_parse_failed(isolated_sources):
 
 def test_detect_doc_ole_rejected_with_doc_message(isolated_sources):
     data = _OLE_MAGIC + b"\x00" * 64
-    with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
+    with pytest.raises(UnsupportedFormatError) as exc_info:
         format_detect._detect_import_format("기출.doc", data)
     assert "워드" in exc_info.value.public_message
     assert "docx" in exc_info.value.action
@@ -380,7 +382,7 @@ def test_detect_doc_ole_rejected_with_doc_message(isolated_sources):
 
 def test_detect_xls_ole_rejected_with_xls_message(isolated_sources):
     data = _OLE_MAGIC + b"\x00" * 64
-    with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
+    with pytest.raises(UnsupportedFormatError) as exc_info:
         format_detect._detect_import_format("기출.xls", data)
     assert "엑셀" in exc_info.value.public_message
     assert "xlsx" in exc_info.value.action
@@ -388,14 +390,14 @@ def test_detect_xls_ole_rejected_with_xls_message(isolated_sources):
 
 def test_detect_ole_unknown_extension_uses_generic_message(isolated_sources):
     data = _OLE_MAGIC + b"\x00" * 64
-    with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
+    with pytest.raises(UnsupportedFormatError) as exc_info:
         format_detect._detect_import_format("확장자없음", data)
     assert "구버전" in exc_info.value.public_message
 
 
 def test_detect_binary_with_null_bytes_is_undetected(isolated_sources):
     data = b"\x00\x01\x02\x03" * 100
-    with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
+    with pytest.raises(UnsupportedFormatError) as exc_info:
         format_detect._detect_import_format("mystery.bin", data)
     assert "판별할 수 없습니다" in exc_info.value.public_message
 
@@ -403,7 +405,7 @@ def test_detect_binary_with_null_bytes_is_undetected(isolated_sources):
 def test_detect_undecodable_binary_without_null_bytes_is_undetected(isolated_sources):
     """널 바이트는 없지만 utf-8·cp949 둘 다 실패하는 바이트 — 조용히 텍스트로 흘러가면 안 된다."""
     data = bytes([0xFF, 0xFE, 0x81, 0x8F]) * 20
-    with pytest.raises(convert_service.UnsupportedFormatError) as exc_info:
+    with pytest.raises(UnsupportedFormatError) as exc_info:
         format_detect._detect_import_format("mystery.dat", data)
     assert "판별할 수 없습니다" in exc_info.value.public_message
 
@@ -725,14 +727,14 @@ def test_do_fetch_file_mode_routes_by_detected_group_not_extension(monkeypatch, 
 
     monkeypatch.setattr(llm_runner, "_run_api_streaming", _fake_run_api_streaming)
     monkeypatch.setattr(
-        convert_service.import_service, "create_preview", lambda *a, **k: _FakePreview()
+        import_service, "create_preview", lambda *a, **k: _FakePreview()
     )
 
     job = jobs_base._new_job_base(
         "fetch",
-        resolved_engine=convert_service.llm_engine_service.ENGINE_CLAUDE_API,
+        resolved_engine=llm_engine_service.ENGINE_CLAUDE_API,
         requested_engine="auto",
-        model=convert_service.llm_engine_service.DEFAULT_API_MODEL,
+        model=llm_engine_service.DEFAULT_API_MODEL,
     )
     job.update(
         {

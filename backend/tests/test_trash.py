@@ -34,7 +34,7 @@ from sqlalchemy.pool import StaticPool
 import main
 import models
 from database import Base, get_db
-from services import convert_service, preview_store
+from services import preview_store
 from services import storage_paths
 
 

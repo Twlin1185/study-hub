@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import models
-from services import convert_service
 from services.jobs import explain as explain_job
 from services.jobs import regenerate as regenerate_job
 

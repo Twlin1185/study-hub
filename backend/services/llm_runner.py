@@ -1,11 +1,11 @@
 """LLM 실행기 3종 본체 (stage-67 B-5 · V3-03) — claude CLI · anthropic API · codex CLI.
 
-`convert_service`에 있던 실행기 본문을 **옮기기만** 한 모듈이다. 실행기는 잡을 모른다 — 잡 레지스트리
+분할 전 단일 서비스 모듈에 있던 실행기 본문을 **옮기기만** 한 모듈이다. 실행기는 잡을 모른다 — 잡 레지스트리
 결합(활동 갱신·프로세스/스트림 핸들 등록·취소 확인)은 `RunHooks` 콜백으로 주입받는다
 (`codex_adapter.run_exec`의 `on_activity`·`on_process_start` 선례).
 
-의존 방향(단방향): `convert_service → llm_runner → {job_runner · settings_service · llm_engine_service ·
-codex_adapter · claude_cli_adapter · database}` — 이 모듈은 `convert_service`·`services.jobs`를 import하지 않는다.
+의존 방향(단방향): `services.jobs → llm_runner → {job_runner · settings_service · llm_engine_service ·
+codex_adapter · claude_cli_adapter · database}` — 이 모듈은 `services.jobs`를 import하지 않는다.
 (stage-71 PR-C — 잡 결합 어댑터·엔진 호출 디스패치·폴백 루프가 이 모듈로 이동했다.)
 """
 from __future__ import annotations
@@ -289,7 +289,7 @@ def run_codex(prompt: str, *, timeout_seconds: int, model: Optional[str], hooks:
 
 
 # ---------------------------------------------------------------------------
-# 잡 결합 실행 어댑터 · 엔진 호출 공용 함수 · 폴백 루프 (stage-71 PR-C — `convert_service.py`에서 이동 · 본문 무변)
+# 잡 결합 실행 어댑터 · 엔진 호출 공용 함수 · 폴백 루프 (stage-71 PR-C — 분할 전 단일 서비스 모듈에서 이동 · 본문 무변)
 # ---------------------------------------------------------------------------
 def _job_run_hooks(job_id: str) -> RunHooks:
     """실행기(`llm_runner`)가 잡 레지스트리에 닿는 지점을 콜백으로 묶는다 — 락 범위는 이동 전과

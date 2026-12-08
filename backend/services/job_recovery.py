@@ -3,7 +3,7 @@
 3함수: `install()`(저장소 주입 — PR-B) · `recover_on_startup()`(지시서 §2 G — lifespan 1회) · `after_restore()`(§2 K).
 저장소 주입 지점 = `main.py` lifespan 1곳(모듈 import 시점 주입 금지 — 무관한 테스트가 DB 쓰기 경로를 타지 않게).
 
-이 모듈만 `job_runner`·`job_store`·`import_run_service`·`convert_service` 4모듈을 엮는다(각 모듈끼리는 서로 모른다).
+이 모듈만 `job_runner`·`job_store`·`import_run_service`·`services.jobs` 4모듈을 엮는다(각 모듈끼리는 서로 모른다).
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Set
 from sqlalchemy import inspect
 
 import database
-from services import convert_service, import_run_service, job_runner, job_store
+from services import import_run_service, job_runner, job_store
 from services.jobs import _base as jobs_base
 
 _LOGGER = logging.getLogger(__name__)
@@ -254,7 +254,7 @@ def recover_on_startup() -> Dict[str, Any]:
 
     # 8. 재투입 — 등록순(created_at 오름차순 · `list_rows` 순서) 큐 투입 + 워커 깨움.
     try:
-        job_runner.requeue_existing(requeue_ids, wake=convert_service._ensure_worker)
+        job_runner.requeue_existing(requeue_ids, wake=job_runner.ensure_worker)
     except Exception:  # noqa: BLE001
         _LOGGER.warning("기동 복구 — 재투입 실패", exc_info=True)
 

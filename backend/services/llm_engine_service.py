@@ -10,7 +10,7 @@
   매핑한다(마이그레이션 없는 하위 호환) — 쓰기는 항상 신 id.
 - **폴백 = 우선순위 목록**: `llm.priority`는 엔진 id 배열(순서 = 시도 순서)로 저장한다.
   "다음 후보"는 항상 배열에서 찾는다 — `other = "api" if engine == "cli" else "cli"` 류의
-  이항 분기는 여기에도, 호출부(convert_service)에도 두지 않는다.
+  이항 분기는 여기에도, 호출부(`llm_runner`)에도 두지 않는다.
 - 키 저장은 루트 `secrets.json` **단일 출처** — **DB/settings 금지**(백업(F27) zip·git 추적
   대상 아님). 설정 화면에서 사용자가 직접 입력·등록한 값만 사용한다(환경변수·외부 프로필
   파일 등 다른 경로로의 폴백 없음 — 단순함·예측 가능성 우선, 사용자 결정). codex-cli는
@@ -851,7 +851,7 @@ def classify_api_exception(exc: Exception) -> Dict[str, Any]:
 
 def classify_engine_failure(engine: str, exc: Exception) -> Dict[str, Any]:
     """엔진별 분류기 단일 진입점(설계 §4.17 ① `classify()`) — engine kind로 분기하되
-    이항(2값)이 아니라 레지스트리 3종을 전부 다룬다. convert_service는 이 함수만 부른다."""
+    이항(2값)이 아니라 레지스트리 3종을 전부 다룬다. 잡 시작 경로(`jobs/_base`)는 이 함수만 부른다."""
     engine = normalize_engine_id(engine) or engine
     if engine == ENGINE_CLAUDE_CLI:
         return classify_cli_failure(str(exc))

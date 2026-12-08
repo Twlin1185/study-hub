@@ -47,7 +47,7 @@ RUN_STATUSES = (
 )
 IN_PROGRESS_STATUSES = ("queued", "converting", "splitting", "committing")
 
-# 워커 훅이 여는 세션 팩토리 — 기본은 database.SessionLocal(현행 워커 관례 convert_service
+# 워커 훅이 여는 세션 팩토리 — 기본은 database.SessionLocal(현행 워커 관례 `llm_runner`
 # `_handle_engine_failure`). 테스트는 이 값을 인메모리 세션 팩토리로 바꾼다(실 study.db 무접촉).
 _session_factory: Optional[Callable[[], Session]] = None
 

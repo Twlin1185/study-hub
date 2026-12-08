@@ -16,7 +16,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 import main
-from services import convert_service as cs
 from services.jobs import convert as convert_job
 from services.jobs import regenerate as regenerate_job
 from services.jobs import _base as jobs_base
@@ -55,8 +54,8 @@ def _record(kind: str, **overrides) -> dict:
 
 
 def _status(job_id: str):
-    with cs._JOBS_LOCK:
-        job = cs._JOBS.get(job_id)
+    with job_runner.JOBS_LOCK:
+        job = job_runner.JOBS.get(job_id)
         return None if job is None else job.get("status")
 
 
@@ -103,7 +102,7 @@ class _Lab:
         self.ids.append(jid)
         if block:  # 투입 전에 게이트를 등록해야 워커가 먼저 집어도 핸들러 안에서 대기한다
             self.block(jid)
-        job_runner.submit(jid, _record(kind, **overrides), wake=wake or cs._ensure_worker)
+        job_runner.submit(jid, _record(kind, **overrides), wake=wake or job_runner.ensure_worker)
         time.sleep(0.003)  # created_at 단조 증가 보장(등록순 단언용)
         return jid
 
@@ -113,7 +112,7 @@ def lab(monkeypatch, simulate_process_death):
     lab = _Lab()
     for kind, name in KIND_HANDLERS.items():
         monkeypatch.setattr(importlib.import_module(f"services.jobs.{kind}"), name, lab.handler)
-    cs.resume_queue()
+    job_runner.resume()
     simulate_process_death()
     job_runner.on_event(lab.on_event)
     yield lab
@@ -128,7 +127,7 @@ def lab(monkeypatch, simulate_process_death):
     )
     job_runner._SUBSCRIBERS.remove(lab.on_event)
     simulate_process_death()
-    cs.resume_queue()
+    job_runner.resume()
 
 
 # ===========================================================================
@@ -139,7 +138,7 @@ def test_lane_table_matches_design_and_queue_reexport_is_the_bulk_queue():
         assert job_runner.kind_lane(kind) == "bulk"
     for kind in INTERACTIVE:
         assert job_runner.kind_lane(kind) == "interactive"
-    assert cs._QUEUE is job_runner.QUEUE and job_runner.QUEUE is not job_runner.IQUEUE  # `_QUEUE` = bulk 큐
+    assert job_runner.QUEUE is job_runner.QUEUE and job_runner.QUEUE is not job_runner.IQUEUE  # `_QUEUE` = bulk 큐
 
 
 def test_submit_and_requeue_route_jobs_to_their_lane_queue(lab, monkeypatch):
@@ -155,9 +154,9 @@ def test_submit_and_requeue_route_jobs_to_their_lane_queue(lab, monkeypatch):
     # 재투입(PR-C) — 레인별 분배 · 같은 레인 안의 순서는 인자 순서
     r = [f"zz_rq_{n}" for n in range(4)]
     kinds = ["explain", "convert", "applied_exam", "split_analyze"]
-    with cs._JOBS_LOCK:
+    with job_runner.JOBS_LOCK:
         for jid, kind in zip(r, kinds):
-            cs._JOBS[jid] = _record(kind)
+            job_runner.JOBS[jid] = _record(kind)
     bq.queue.clear()
     iq.queue.clear()
     job_runner.requeue_existing(r, wake=noop)
@@ -178,7 +177,7 @@ def test_interactive_job_starts_while_twenty_bulk_jobs_wait(lab):
     assert ("started", regen) in lab.events
     assert not any(ev in ("done", "failed", "cancelled") and jid in bulk_ids for ev, jid in lab.events)
     assert lab.calls == [first, regen]  # 나머지 19개는 핸들러 호출 0
-    items = {it["job_id"]: it for it in cs.list_jobs_overview()["items"]}
+    items = {it["job_id"]: it for it in job_runner.list_overview()["items"]}
     assert items[first]["status"] == "running" and items[regen]["status"] == "done"
     assert [items[j]["status"] for j in bulk_ids[1:]] == ["queued"] * 19
 
@@ -194,7 +193,7 @@ def test_one_running_job_per_lane_at_most_two_overall(lab):
     assert lab.gates[ids["b1"]][0].wait(5) and lab.gates[ids["i1"]][0].wait(5)
     time.sleep(0.05)  # 둘째 잡들이 (잘못) 시작할 틈
     assert not lab.gates[ids["b2"]][0].is_set() and not lab.gates[ids["i2"]][0].is_set()
-    items = {it["job_id"]: it for it in cs.list_jobs_overview()["items"]}
+    items = {it["job_id"]: it for it in job_runner.list_overview()["items"]}
     assert [items[ids[n]]["status"] for n in ("b1", "b2", "i1", "i2")] == ["running", "queued", "running", "queued"]
     for name in ("b1", "i1"):
         lab.gates[ids[name]][1].set()
@@ -207,15 +206,15 @@ def test_one_running_job_per_lane_at_most_two_overall(lab):
 
 
 def test_pause_holds_the_next_job_of_both_lanes_and_resume_releases_them(lab):
-    cs.pause_queue()
+    job_runner.pause()
     b = lab.submit("convert", _url="https://example.test/x")
     i = lab.submit("regenerate", document_id=1)
     time.sleep(0.15)
     assert lab.calls == []  # 두 레인 모두 다음 잡 시작 보류
-    items = {it["job_id"]: it for it in cs.list_jobs_overview()["items"]}
+    items = {it["job_id"]: it for it in job_runner.list_overview()["items"]}
     assert items[b]["status"] == "queued" and items[i]["status"] == "queued"
-    assert cs.list_jobs_overview()["queue"] == {"paused": True, "concurrency": 1}
-    cs.resume_queue()
+    assert job_runner.list_overview()["queue"] == {"paused": True, "concurrency": 1}
+    job_runner.resume()
     assert _wait_until(lambda: _status(b) == "done" and _status(i) == "done")
     assert sorted(lab.calls) == sorted([b, i])
 
@@ -226,7 +225,7 @@ def test_pause_does_not_stop_already_running_jobs_in_either_lane(lab):
     eb, rb = lab.gates[b]
     ei, ri = lab.gates[i]
     assert eb.wait(5) and ei.wait(5)
-    cs.pause_queue()
+    job_runner.pause()
     rb.set()
     ri.set()
     assert _wait_until(lambda: _status(b) == "done" and _status(i) == "done")  # 실행 중인 작업은 끝까지
@@ -238,9 +237,9 @@ def test_cancel_each_of_two_running_jobs_independently(lab):
     eb, rb = lab.gates[b]
     ei, ri = lab.gates[i]
     assert eb.wait(5) and ei.wait(5)
-    assert cs.cancel_job(b)["status"] == "cancelled"  # 어느 레인에서든 "실행 중"으로 판정 → 프로세스 경로
+    assert job_runner.cancel(b)["status"] == "cancelled"  # 어느 레인에서든 "실행 중"으로 판정 → 프로세스 경로
     assert _status(b) == "cancelled" and _status(i) == "running"  # 다른 레인의 실행 중 잡은 영향 없음
-    assert cs.cancel_job(i)["status"] == "cancelled"
+    assert job_runner.cancel(i)["status"] == "cancelled"
     rb.set()
     ri.set()
     assert _wait_until(lambda: job_runner.CURRENT_JOB_ID is None and job_runner.ICURRENT_JOB_ID is None)
@@ -258,8 +257,8 @@ def test_cancelling_a_waiting_job_in_either_lane_removes_it_without_calling_its_
     assert eb.wait(5) and ei.wait(5)
     b1 = lab.submit("fetch", _url="https://example.test/1")
     i1 = lab.submit("regenerate", document_id=2)
-    cs.cancel_job(b1)
-    cs.cancel_job(i1)
+    job_runner.cancel(b1)
+    job_runner.cancel(i1)
     rb.set()
     ri.set()
     assert _wait_until(lambda: job_runner.CURRENT_JOB_ID is None and job_runner.ICURRENT_JOB_ID is None)
@@ -284,7 +283,7 @@ def test_list_order_running_by_start_then_queued_by_registration_then_terminal_l
     d = lab.submit("explain", document_id=2)
     e = lab.submit("fetch", _url="https://example.test/e")
 
-    overview = cs.list_jobs_overview()
+    overview = job_runner.list_overview()
     ids = [it["job_id"] for it in overview["items"]]
     assert ids == [a, b, c, d, e, done_new, done_old]  # 실행 중(시작순) → 대기(전 레인 통산 등록순) → 종료(최신순)
     assert all("lane" not in it for it in overview["items"])  # 서비스 dict의 키 집합은 그대로(`lane`은 응답 스키마에서 파생)
@@ -301,14 +300,14 @@ def test_list_order_running_by_start_then_queued_by_registration_then_terminal_l
 
 def test_set_current_job_id_still_marks_a_job_as_running_for_the_list(lab):
     jid = "zz_manual_cur"
-    with cs._JOBS_LOCK:
-        cs._JOBS[jid] = _record("explain", document_id=1)
-    cs._CURRENT_JOB_ID = jid  # V-R4 패치 지점(대입 11곳 호환)
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[jid] = _record("explain", document_id=1)
+    job_runner.set_current_job_id(jid)
     try:
-        item = next(it for it in cs.list_jobs_overview()["items"] if it["job_id"] == jid)
+        item = next(it for it in job_runner.list_overview()["items"] if it["job_id"] == jid)
         assert item["status"] == "running"
     finally:
-        cs._CURRENT_JOB_ID = None
+        job_runner.set_current_job_id(None)
 
 
 # ===========================================================================
@@ -338,9 +337,9 @@ def test_interactive_worker_death_does_not_block_the_bulk_lane_and_is_recovered_
     assert job_runner._WORKER_THREAD is bulk_thread and bulk_thread.is_alive()
     assert job_runner.CURRENT_JOB_ID is None
     # 사망 감지는 레인별 — 조회만으로 interactive 워커가 재기동되고 죽은 잡은 error로 확정(재실행 0)
-    cs.list_jobs_overview()
+    job_runner.list_overview()
     assert job_runner._IWORKER_THREAD.is_alive() and job_runner._WORKER_THREAD is bulk_thread
-    assert _status(dying) == "error" and cs._JOBS[dying]["_error_info"]["kind"] == "other"
+    assert _status(dying) == "error" and job_runner.JOBS[dying]["_error_info"]["kind"] == "other"
     assert job_runner.ICURRENT_JOB_ID is None
     monkeypatch.setattr(regenerate_job, "_do_regenerate", lab.handler)
     nxt = lab.submit("regenerate", document_id=1)
@@ -362,5 +361,5 @@ def test_bulk_worker_death_does_not_block_the_interactive_lane(lab, monkeypatch)
     other = lab.submit("regenerate", wake=lambda: None, document_id=1)
     assert _wait_until(lambda: _status(other) == "done")
     assert job_runner._IWORKER_THREAD is inter_thread and inter_thread.is_alive()
-    cs.list_jobs_overview()  # bulk 재기동 + 죽은 잡 확정
+    job_runner.list_overview()  # bulk 재기동 + 죽은 잡 확정
     assert job_runner._WORKER_THREAD.is_alive() and _status(dying) == "error"

@@ -26,7 +26,6 @@ import database
 import main
 import models
 from services import backup_service, import_run_service, improve_service, job_recovery, job_runner
-from services import convert_service as cs
 from services.jobs import explain as explain_job
 from services.jobs import regenerate as regenerate_job
 from services.jobs import _base as jobs_base
@@ -73,8 +72,8 @@ def _record(kind: str, **overrides) -> dict:
 
 
 def _mem_status(job_id: str):
-    with cs._JOBS_LOCK:
-        job = cs._JOBS.get(job_id)
+    with job_runner.JOBS_LOCK:
+        job = job_runner.JOBS.get(job_id)
         return None if job is None else job.get("status")
 
 
@@ -158,8 +157,8 @@ class _Env:
                 select(models.ImportRun).where(models.ImportRun.status.in_(import_run_service.IN_PROGRESS_STATUSES))
             ).all()
             ids = [r.id for r in runs]
-        with cs._JOBS_LOCK:
-            live = {j["_run_id"] for j in cs._JOBS.values() if j.get("status") not in ("done", "error", "cancelled")}
+        with job_runner.JOBS_LOCK:
+            live = {j["_run_id"] for j in job_runner.JOBS.values() if j.get("status") not in ("done", "error", "cancelled")}
         return [rid for rid in ids if rid not in live]
 
     # -- 행 직접 심기(워커 무관) --
@@ -187,7 +186,7 @@ def jr(persistent_jobs, simulate_process_death, monkeypatch):
     fake = _Fake()
     for kind, name in KIND_HANDLERS.items():
         monkeypatch.setattr(importlib.import_module(f"services.jobs.{kind}"), name, fake.make())
-    cs.resume_queue()
+    job_runner.resume()
     simulate_process_death()  # 앞선 테스트가 남긴 레지스트리·큐를 비운다
     env = _Env(persistent_jobs, factory, fake, simulate_process_death)
     yield env
@@ -195,13 +194,13 @@ def jr(persistent_jobs, simulate_process_death, monkeypatch):
     if fake.entered.is_set():  # 핸들러 안에서 대기시킨 테스트 — 놓여난 워커가 유휴가 될 때까지 잠깐 기다린다
         _wait_until(lambda: job_runner.CURRENT_JOB_ID is None and job_runner.QUEUE.empty(), timeout=5)
     simulate_process_death()
-    cs.resume_queue()
+    job_runner.resume()
 
 
 @pytest.fixture
 def paused(jr):
     """재투입된 잡이 실제로 실행되지 않게 큐를 일시정지한다(워커는 다음 잡을 집은 채 보류 — `jr` 정리가 비운다)."""
-    cs.pause_queue()
+    job_runner.pause()
     yield jr
 
 
@@ -220,17 +219,17 @@ def test_start_record_failing_twice_errors_the_job_and_never_calls_the_handler(j
 
     monkeypatch.setattr(jr.store, "record_started", fail_for_target)
     target = _jid("zz_explain")
-    job_runner.submit(target, _record("explain", document_id=5), wake=cs._ensure_worker)
+    job_runner.submit(target, _record("explain", document_id=5), wake=job_runner.ensure_worker)
     assert _wait_until(lambda: _mem_status(target) == "error")
     assert attempts == [target, target]  # 1회 재시도 뒤 확정
     assert jr.fake.calls == []  # 핸들러 호출 0 — LLM 호출 0
-    info = cs._JOBS[target]["_error_info"]
+    info = job_runner.JOBS[target]["_error_info"]
     assert info["kind"] == "other"  # 기존 미분류 경로
     assert _wait_until(lambda: jr.row(target)["status"] == "error")  # 종료 기록 시도 — DB에 `queued`로 남지 않는다
     assert json.loads(jr.row(target)["error_json"])["error_info"]["kind"] == "other"
     # 워커는 계속 돈다 — 다음 잡은 정상 실행
     nxt = _jid("zz_explain")
-    job_runner.submit(nxt, _record("explain", document_id=5), wake=cs._ensure_worker)
+    job_runner.submit(nxt, _record("explain", document_id=5), wake=job_runner.ensure_worker)
     assert _wait_until(lambda: _mem_status(nxt) == "done")
     assert jr.fake.calls == [nxt]
     assert job_runner.CURRENT_JOB_ID is None
@@ -248,7 +247,7 @@ def test_start_record_succeeding_on_the_second_try_runs_the_handler_once(jr, mon
 
     monkeypatch.setattr(jr.store, "record_started", flaky)
     jid = _jid("zz_explain")
-    job_runner.submit(jid, _record("explain", document_id=5), wake=cs._ensure_worker)
+    job_runner.submit(jid, _record("explain", document_id=5), wake=job_runner.ensure_worker)
     assert _wait_until(lambda: _mem_status(jid) == "done")
     assert len(attempts) == 2 and jr.fake.calls == [jid]
     assert jr.row(jid)["status"] in ("running", "done")
@@ -258,7 +257,7 @@ def test_start_record_zero_rows_is_not_an_error(jr, monkeypatch):
     """영속되지 않은 잡(등록 INSERT가 실패했던 잡)은 시작 기록이 0행이어도 핸들러가 호출된다."""
     monkeypatch.setattr(jr.store, "record_submitted", lambda *a, **k: None)
     jid = _jid("zz_explain")
-    job_runner.submit(jid, _record("explain", document_id=5), wake=cs._ensure_worker)
+    job_runner.submit(jid, _record("explain", document_id=5), wake=job_runner.ensure_worker)
     assert _wait_until(lambda: _mem_status(jid) == "done")
     assert jr.fake.calls == [jid] and jr.row(jid) is None
 
@@ -271,10 +270,10 @@ def _g1_setup(jr: _Env):
     run_a, run_b, run_c = jr.new_run("queued"), jr.new_run("queued"), jr.new_run("queued")
     j1, j2, j3 = _jid("zz_g1_run"), _jid("zz_g1_q1"), _jid("zz_g1_q2")
     jr.fake.behavior[j1] = jr.fake.hold_then_die()
-    job_runner.submit(j1, _record("convert", _url="https://example.test/a", _run_id=run_a), wake=cs._ensure_worker)
+    job_runner.submit(j1, _record("convert", _url="https://example.test/a", _run_id=run_a), wake=job_runner.ensure_worker)
     assert jr.fake.entered.wait(5)
-    job_runner.submit(j2, _record("convert", _url="https://example.test/b", _run_id=run_b), wake=cs._ensure_worker)
-    job_runner.submit(j3, _record("fetch", _url="https://example.test/c", _run_id=run_c), wake=cs._ensure_worker)
+    job_runner.submit(j2, _record("convert", _url="https://example.test/b", _run_id=run_b), wake=job_runner.ensure_worker)
+    job_runner.submit(j3, _record("fetch", _url="https://example.test/c", _run_id=run_c), wake=job_runner.ensure_worker)
     assert jr.row(j1)["status"] == "running"
     assert jr.row(j2)["status"] == "queued" and jr.row(j3)["status"] == "queued"
     assert jr.run_status(run_a) == "converting"  # `started` 훅
@@ -294,7 +293,7 @@ def test_g1_recover_requeues_waiting_jobs_in_order_and_interrupts_the_running_on
     info = json.loads(jr.row(j1)["error_json"])["error_info"]
     assert info["kind"] == "interrupted" and info["message"] == INTERRUPTED_MESSAGE and info["action"] == INTERRUPTED_ACTION
     # 목록: 중단 잡은 `interrupted`(+error_info) · 대기 잡 2는 `queued`
-    items = {it["job_id"]: it for it in cs.list_jobs_overview()["items"]}
+    items = {it["job_id"]: it for it in job_runner.list_overview()["items"]}
     assert items[j1]["status"] == "interrupted" and items[j1]["error_info"]["kind"] == "interrupted"
     assert items[j2]["status"] == "queued" and items[j3]["status"] == "queued"
     # ⓙ 반입 건: 중단 잡만 가진 run = expired · 재투입 잡의 run = 진행 상태 유지 · 고착 0
@@ -379,16 +378,16 @@ def test_requeue_table_queued_rows(paused, monkeypatch, kind):
     row = paused.row(jid)
     if kind in REQUEUEABLE:
         assert jid in summary["requeued"] and row["status"] == "queued"  # 같은 job_id · 행 그대로(`queued`)
-        with cs._JOBS_LOCK:
-            rec = cs._JOBS[jid]
+        with job_runner.JOBS_LOCK:
+            rec = job_runner.JOBS[jid]
         assert rec["status"] == "running" and rec["kind"] == kind  # 내부 literal(대기·실행 공용)
         assert rec["created_at"] == created and rec["_label"] == f"label-{kind}"
         assert not rec.get("_interrupted")
     else:
         assert jid in summary["interrupted"] and row["status"] == "interrupted"
         assert summary["requeued"] == []
-        with cs._JOBS_LOCK:
-            rec = cs._JOBS[jid]
+        with job_runner.JOBS_LOCK:
+            rec = job_runner.JOBS[jid]
         assert rec["status"] == "error" and rec["_interrupted"] is True
         assert rec["_error_info"]["kind"] == "interrupted"
         # 세션 의존 kind — ref의 id 값은 null([화면으로 이동] 미노출)
@@ -403,11 +402,11 @@ def test_requeue_table_running_rows_are_always_interrupted(paused, kind):
     assert summary["requeued"] == [] and jid in summary["interrupted"]
     assert paused.row(jid)["status"] == "interrupted" and paused.row(jid)["finished_at"] is not None
     assert json.loads(paused.row(jid)["error_json"])["error_info"]["kind"] == "interrupted"
-    with cs._JOBS_LOCK:
-        rec = cs._JOBS[jid]
+    with job_runner.JOBS_LOCK:
+        rec = job_runner.JOBS[jid]
     assert rec["status"] == "error" and rec["_interrupted"] is True
     assert paused.fake.calls == []  # 어떤 kind도 재실행하지 않는다
-    item = next(it for it in cs.list_jobs_overview()["items"] if it["job_id"] == jid)
+    item = next(it for it in job_runner.list_overview()["items"] if it["job_id"] == jid)
     assert item["status"] == "interrupted"
 
 
@@ -459,7 +458,7 @@ def test_split_run_with_one_interrupted_piece_and_one_requeued_piece(jr):
     run_id = jr.new_run("splitting", split_id="sp_t", chunks_total=2)
     p1 = jr.seed("convert", "running", _url="https://example.test/p1", _run_id=run_id, _split_id="sp_t", _split_chunk_index=1)
     p2 = jr.seed("convert", "queued", _url="https://example.test/p2", _run_id=run_id, _split_id="sp_t", _split_chunk_index=2)
-    cs.pause_queue()
+    job_runner.pause()
     job_recovery.recover_on_startup()
     summary = jr.run_summary(run_id)
     assert summary["chunks_failed"] == 1  # 조각 1 중단 = 실패 누적
@@ -469,7 +468,7 @@ def test_split_run_with_one_interrupted_piece_and_one_requeued_piece(jr):
     detail = json.loads(failed[0].detail_json)
     assert detail["job_id"] == p1 and detail["error_kind"] == "interrupted" and detail["message"] == INTERRUPTED_MESSAGE
     # 조각 2가 이어 돈다 → 산출 preview 부착 · 상태 review_ready · 실패 수 그대로
-    cs.resume_queue()
+    job_runner.resume()
     assert _wait_until(lambda: _mem_status(p2) == "done")
     assert _wait_until(lambda: jr.run_status(run_id) == "review_ready")
     assert jr.run_summary(run_id)["chunks_failed"] == 1
@@ -496,7 +495,7 @@ def test_terminal_rows_within_ttl_return_to_the_list_and_session_done_rows_do_no
         row.finished_at = dt.datetime.now() - dt.timedelta(hours=2)
         db.commit()
     job_recovery.recover_on_startup()
-    items = {it["job_id"]: it for it in cs.list_jobs_overview()["items"]}
+    items = {it["job_id"]: it for it in job_runner.list_overview()["items"]}
     assert items[done]["status"] == "done" and items[done]["ref"] == {"document_id": 3}
     assert sess_done not in items and old not in items
     assert items[sess_err]["status"] == "error" and items[sess_err]["ref"] == {"key_id": None}
@@ -511,18 +510,18 @@ def test_after_restore_interrupts_every_unfinished_row_without_requeue_and_expir
     r = paused.seed("convert", "running", _url="https://example.test/r", _run_id=run_id)
     done = paused.seed("regenerate", "done", document_id=2)
     stale = _jid("zz_stale")
-    with cs._JOBS_LOCK:
-        cs._JOBS[stale] = _record("explain", status="done")  # 복원 전 메모리의 잔재 — 비워진다
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[stale] = _record("explain", status="done")  # 복원 전 메모리의 잔재 — 비워진다
 
     summary = job_recovery.after_restore()
 
     assert summary["interrupted"] == 2
     assert paused.row(q)["status"] == "interrupted" and paused.row(r)["status"] == "interrupted"
     assert paused.row(done)["status"] == "done"
-    with cs._JOBS_LOCK:
-        assert stale not in cs._JOBS
-        assert cs._JOBS[q]["_interrupted"] is True and cs._JOBS[r]["_interrupted"] is True
-        assert all(j["status"] != "running" for j in cs._JOBS.values())  # 재투입 0
+    with job_runner.JOBS_LOCK:
+        assert stale not in job_runner.JOBS
+        assert job_runner.JOBS[q]["_interrupted"] is True and job_runner.JOBS[r]["_interrupted"] is True
+        assert all(j["status"] != "running" for j in job_runner.JOBS.values())  # 재투입 0
     assert job_runner.QUEUE.empty()
     assert paused.fake.calls == []
     assert paused.run_status(run_id) == "expired"
@@ -556,16 +555,16 @@ def test_restore_backup_calls_after_restore_end_to_end(jr, monkeypatch, tmp_path
     monkeypatch.setattr(import_run_service, "_session_factory", live_factory)
     monkeypatch.setattr(backup_service, "create_backup", lambda label="manual": {"id": "pre_fake"})
     stale = _jid("zz_stale")
-    with cs._JOBS_LOCK:
-        cs._JOBS[stale] = _record("explain", status="done")
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[stale] = _record("explain", status="done")
     try:
         result = backup_service.restore_backup("bk_job", "RESTORE")
         assert result == {"restored_from": "bk_job", "pre_restore_backup": "pre_fake"}
         with live_factory() as db:
             assert db.get(models.Job, q).status == "interrupted" and db.get(models.Job, r).status == "interrupted"
             assert db.get(models.ImportRun, run_id).status == "expired"
-        with cs._JOBS_LOCK:
-            assert stale not in cs._JOBS and cs._JOBS[r]["_interrupted"] is True
+        with job_runner.JOBS_LOCK:
+            assert stale not in job_runner.JOBS and job_runner.JOBS[r]["_interrupted"] is True
         assert jr.fake.calls == []
     finally:
         live_engine.dispose()
@@ -658,8 +657,8 @@ def test_worker_death_recovery_terminates_the_dead_jobs_subprocess_and_stream_on
     jid = _jid("zz_dead")
     rec = _record("convert", _url="https://example.test/d")
     rec["_proc"], rec["_api_stream"] = proc, stream
-    with cs._JOBS_LOCK:
-        cs._JOBS[jid] = rec
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[jid] = rec
         job_runner.CURRENT_JOB_ID = jid
         job_runner._CURRENT_RECORD = (jid, rec)
 
@@ -687,8 +686,8 @@ def test_worker_death_without_handles_calls_no_terminate(jr, monkeypatch):
     monkeypatch.setattr(job_runner, "terminate_process_tree", lambda p: called.append(p))
     jid = _jid("zz_dead")
     rec = _record("explain", document_id=1)
-    with cs._JOBS_LOCK:
-        cs._JOBS[jid] = rec
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[jid] = rec
         job_runner.CURRENT_JOB_ID = jid
         job_runner._CURRENT_RECORD = (jid, rec)
     dead = threading.Thread(target=lambda: None)
@@ -740,13 +739,13 @@ def test_interrupted_job_cannot_be_cancelled_but_can_be_dismissed(paused):
 # 검토 중요 1 — 복원 뒤 큐 잔재로 `interrupted` 잡이 실행되지 않는다
 # ===========================================================================
 def test_restore_never_runs_interrupted_jobs_left_in_the_lane_queues(jr):
-    cs.pause_queue()  # 대기 잡 X·Y (워커는 하나를 집은 채 보류 · 나머지는 큐에 남는다)
+    job_runner.pause()  # 대기 잡 X·Y (워커는 하나를 집은 채 보류 · 나머지는 큐에 남는다)
     x = _jid("zz_explain")
     y = _jid("zz_explain")
     for jid in (x, y):
-        job_runner.submit(jid, _record("explain", document_id=1), wake=cs._ensure_worker)
-    cs.cancel_job(x)
-    cs.cancel_job(y)  # 메모리·DB `cancelled` · id는 큐에 남는다
+        job_runner.submit(jid, _record("explain", document_id=1), wake=job_runner.ensure_worker)
+    job_runner.cancel(x)
+    job_runner.cancel(y)  # 메모리·DB `cancelled` · id는 큐에 남는다
     with jr.factory() as db:  # 복원본 = 백업 시점의 DB: 두 잡이 `queued`
         for jid in (x, y):
             row = db.get(models.Job, jid)
@@ -758,12 +757,12 @@ def test_restore_never_runs_interrupted_jobs_left_in_the_lane_queues(jr):
     assert summary["interrupted"] == 2
     assert job_runner.QUEUE.empty() and job_runner.IQUEUE.empty()  # (ⓑ) 두 레인 큐의 잔재 제거
     job_runner.IQUEUE.put(x)  # (ⓐ) 그래도 남은 잔재가 있었다면 — 종료 상태 레코드는 워커가 건너뛴다
-    cs.resume_queue()
+    job_runner.resume()
     time.sleep(0.3)
     assert jr.fake.calls == []  # 재개 뒤에도 핸들러 호출 0
     for jid in (x, y):
-        with cs._JOBS_LOCK:
-            rec = cs._JOBS[jid]
+        with job_runner.JOBS_LOCK:
+            rec = job_runner.JOBS[jid]
         assert rec["status"] == "error" and rec["_interrupted"] is True  # 메모리 `interrupted` 유지
         assert jr.row(jid)["status"] == "interrupted"  # DB도 유지
 
@@ -787,7 +786,7 @@ def test_cancel_arriving_before_the_insert_still_ends_as_cancelled_in_the_db(jr,
     )
     t.start()
     assert in_insert.wait(5)
-    cs.cancel_job(jid)  # 레지스트리엔 있고 행은 아직 없다 → 종료 기록 0행
+    job_runner.cancel(jid)  # 레지스트리엔 있고 행은 아직 없다 → 종료 기록 0행
     proceed.set()
     t.join(5)
     assert not t.is_alive()

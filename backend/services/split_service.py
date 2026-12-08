@@ -3,11 +3,11 @@
 플로우: 0단계 추출(LLM 0) → 1단계 휴리스틱 구조 분석(무비용·동기, 이 모듈) → 2단계 분할안
 제시 + 사용자 확인(프론트) → 3단계 선택 조각의 **기존 convert 잡** N개 투입 → 4단계 조각별
 미리보기 승인(기존 preview 경로, 이 모듈 범위 밖). LLM은 정밀 분석(kind `'split_analyze'`,
-`convert_service`가 공유 잡 큐로 실행)에서만 개입하며, 그 입력조차 원문 전문이 아니라
+`jobs/split_analyze`가 공유 잡 큐로 실행)에서만 개입하며, 그 입력조차 원문 전문이 아니라
 경계 후보 오프셋 + 주변 발췌(~200자) + 서두/말미 표본뿐이다(원문 전체 투입은 원리상 불가).
 
 불변 규칙 재확인:
-  - 판별·추출·SSRF·MIME은 `convert_service`(§4.18 계층)를 그대로 재사용한다(중복 구현 금지).
+  - 판별·추출·SSRF·MIME은 `format_detect`·`fetch_source`(§4.18 계층)를 그대로 재사용한다(중복 구현 금지).
     단, 이 모듈은 200,000자 상한을 우회해야 하므로 `_detect_import_format(..., max_chars=...)`
     로 호출한다(기존 호출부는 이 인자를 넘기지 않아 완전 불변 — 이 단계 DoD의 근거).
   - 조각 텍스트는 저장하지 않는다(R18 파생물 정신) — `sources/` 원본 + 오프셋으로 항상
@@ -35,7 +35,6 @@ from database import BASE_DIR
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import (
     category_path,
-    convert_service,
     doc_extract,
     fetch_source,
     format_detect,
@@ -47,6 +46,7 @@ from services import (
     ttl_store,
 )
 from services.jobs import split_analyze as split_analyze_job
+from services.fetchers.base import UnsupportedFormatError
 from services.jobs import convert as convert_job
 
 _LOGGER = logging.getLogger(__name__)
@@ -429,7 +429,7 @@ def start_split(
             filename, data, max_chars=_DETECT_BYPASS_MAX_CHARS
         )
     except (
-        convert_service.UnsupportedFormatError,
+        UnsupportedFormatError,
         format_detect.DocParseFailedError,
         format_detect.TooLargeError,
     ) as exc:
@@ -595,7 +595,7 @@ def get_state_response(split_id: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 2단계 — LLM 정밀 분석(convert_service의 split_analyze 잡이 호출)
+# 2단계 — LLM 정밀 분석(`jobs/split_analyze` 잡이 호출)
 # ---------------------------------------------------------------------------
 def set_analyze_job(split_id: str, job_id: str) -> None:
     state = get_state_or_404(split_id)

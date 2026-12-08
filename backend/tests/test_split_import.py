@@ -19,7 +19,7 @@ from sqlalchemy.orm import sessionmaker
 
 from database import Base
 from exceptions import ConflictError, NotFoundError, ValidationAppError
-from services import convert_service as cs
+from services import job_runner
 from services.jobs import split_analyze as split_analyze_job
 from services.jobs import _base as jobs_base
 from services import llm_output
@@ -59,13 +59,13 @@ def isolated_dirs(tmp_path, monkeypatch):
 @pytest.fixture()
 def restore_queue_paused():
     yield
-    cs.resume_queue()
+    job_runner.resume()
 
 
 def _drop_jobs(*job_ids: str) -> None:
-    with cs._JOBS_LOCK:
+    with job_runner.JOBS_LOCK:
         for jid in job_ids:
-            cs._JOBS.pop(jid, None)
+            job_runner.JOBS.pop(jid, None)
 
 
 # ---------------------------------------------------------------------------
@@ -341,20 +341,20 @@ def _start_split_with_two_subjects() -> tuple[dict, str]:
 
 def test_enqueue_recut_matches_original_substring_exactly(db, restore_queue_paused):
     result, original_text = _start_split_with_two_subjects()
-    cs.pause_queue()
+    job_runner.pause()
     chunk = result["chunks"][0]
     try:
         out = split_service.enqueue_split(
             db, result["split_id"], selections=[[chunk["chunk_id"]]]
         )
         job_id = out["jobs"][0]["job_id"]
-        with cs._JOBS_LOCK:
-            uploaded_bytes = open(cs._JOBS[job_id]["_tmp_path"], "rb").read()  # 잡 원본 바이트의 정본 = `_tmp_path` 파일(큐 일시정지 중이라 아직 있다)
+        with job_runner.JOBS_LOCK:
+            uploaded_bytes = open(job_runner.JOBS[job_id]["_tmp_path"], "rb").read()  # 잡 원본 바이트의 정본 = `_tmp_path` 파일(큐 일시정지 중이라 아직 있다)
         expected = original_text[chunk["start"] : chunk["end"]].encode("utf-8")
         assert uploaded_bytes == expected
         _drop_jobs(job_id)
     finally:
-        cs.resume_queue()
+        job_runner.resume()
 
 
 def test_enqueue_rejects_non_adjacent_merge_group():
@@ -386,7 +386,7 @@ def test_enqueue_rejects_merge_result_over_chunk_cap(db, restore_queue_paused):
 
 def test_enqueue_passes_category_path_by_representative_min_start_chunk_id(db, restore_queue_paused):
     result, _text = _start_split_with_two_subjects()
-    cs.pause_queue()
+    job_runner.pause()
     chunk_ids = [c["chunk_id"] for c in result["chunks"]]
     try:
         out = split_service.enqueue_split(
@@ -397,19 +397,19 @@ def test_enqueue_passes_category_path_by_representative_min_start_chunk_id(db, r
         )
         job_first = out["jobs"][0]["job_id"]
         job_second = out["jobs"][1]["job_id"]
-        with cs._JOBS_LOCK:
-            assert cs._JOBS[job_first]["_category_path"] == "품질경영기사/필기/2024년 1회"
-            assert cs._JOBS[job_second]["_category_path"] is None
+        with job_runner.JOBS_LOCK:
+            assert job_runner.JOBS[job_first]["_category_path"] == "품질경영기사/필기/2024년 1회"
+            assert job_runner.JOBS[job_second]["_category_path"] is None
         _drop_jobs(job_first, job_second)
     finally:
-        cs.resume_queue()
+        job_runner.resume()
 
 
 def test_enqueue_does_not_resave_chunk_text_as_new_source(db, restore_queue_paused):
     """§4.25 "조각 잡은 원본을 재저장하지 않는다" — enqueue 후 sources/에 원본 파일 1개만
     남아야 한다(조각 텍스트가 새 원본으로 저장되면 안 된다)."""
     result, _text = _start_split_with_two_subjects()
-    cs.pause_queue()
+    job_runner.pause()
     before = list(import_service.SOURCES_DIR.glob("*"))
     try:
         out = split_service.enqueue_split(
@@ -418,12 +418,12 @@ def test_enqueue_does_not_resave_chunk_text_as_new_source(db, restore_queue_paus
         after = list(import_service.SOURCES_DIR.glob("*"))
         assert len(after) == len(before)  # 새 파일이 추가되지 않았다
         job_ids = [j["job_id"] for j in out["jobs"]]
-        with cs._JOBS_LOCK:
+        with job_runner.JOBS_LOCK:
             for jid in job_ids:
-                assert cs._JOBS[jid]["_skip_source_save"] is True
+                assert job_runner.JOBS[jid]["_skip_source_save"] is True
         _drop_jobs(*job_ids)
     finally:
-        cs.resume_queue()
+        job_runner.resume()
 
 
 # ---------------------------------------------------------------------------
@@ -446,10 +446,10 @@ def test_split_analyze_job_appears_in_job_list_with_split_id_ref():
     )
     job.update({"_split_id": "spl_abc", "_label": "『x.txt』 분할 정밀 분석"})
     job_id = "spa_test1"
-    with cs._JOBS_LOCK:
-        cs._JOBS[job_id] = job
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[job_id] = job
     try:
-        overview = cs.list_jobs_overview()
+        overview = job_runner.list_overview()
         item = next(i for i in overview["items"] if i["job_id"] == job_id)
         assert item["kind"] == "split_analyze"
         assert item["ref"] == {"split_id": "spl_abc"}
@@ -464,13 +464,13 @@ def test_split_analyze_job_cancel_transitions_to_cancelled():
     )
     job.update({"_split_id": "spl_abc", "_label": "테스트"})
     job_id = "spa_test2"
-    with cs._JOBS_LOCK:
-        cs._JOBS[job_id] = job
+    with job_runner.JOBS_LOCK:
+        job_runner.JOBS[job_id] = job
     try:
-        result = cs.cancel_job(job_id)
+        result = job_runner.cancel(job_id)
         assert result["status"] == "cancelled"
-        with cs._JOBS_LOCK:
-            assert cs._JOBS[job_id]["status"] == "cancelled"
+        with job_runner.JOBS_LOCK:
+            assert job_runner.JOBS[job_id]["status"] == "cancelled"
     finally:
         _drop_jobs(job_id)
 
@@ -483,8 +483,8 @@ def test_split_analyze_model_outside_shortlist_rejects_with_422(db):
             db, split_id="spl_model_422", engine="claude-cli", model="not-a-real-model"
         )
     # 소목록 밖 model 검증은 잡 생성 전이라 잡이 큐에 남지 않아야 한다.
-    with cs._JOBS_LOCK:
-        assert not any(j.get("_split_id") == "spl_model_422" for j in cs._JOBS.values())
+    with job_runner.JOBS_LOCK:
+        assert not any(j.get("_split_id") == "spl_model_422" for j in job_runner.JOBS.values())
 
 
 # ---------------------------------------------------------------------------

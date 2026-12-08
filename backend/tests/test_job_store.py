@@ -15,7 +15,6 @@ from fastapi.testclient import TestClient
 
 import database
 import main
-from services import convert_service as cs
 from services.jobs import explain as explain_job
 from services.jobs import _base as jobs_base
 from services import import_run_service, job_recovery, job_runner, job_store
@@ -237,16 +236,16 @@ def test_result_over_cap_or_unserializable_is_null(persistent_jobs):
 def jobs_cleanup():
     ids: list[str] = []
     yield ids
-    with cs._JOBS_LOCK:
+    with job_runner.JOBS_LOCK:
         for jid in ids:
-            cs._JOBS.pop(jid, None)
-    cs.resume_queue()
+            job_runner.JOBS.pop(jid, None)
+    job_runner.resume()
 
 
 def _submit(kind: str, ids: list, **overrides) -> str:
     jid = _jid(f"zz_{kind}")
     ids.append(jid)
-    job_runner.submit(jid, _record(kind, **overrides), wake=cs._ensure_worker)
+    job_runner.submit(jid, _record(kind, **overrides), wake=job_runner.ensure_worker)
     return jid
 
 
@@ -265,10 +264,10 @@ def test_worker_path_writes_queued_running_done_rows(persistent_jobs, jobs_clean
         return {"draft": {"explanation": "x", "answer": None}}
 
     monkeypatch.setattr(explain_job, "_do_explain_job", handler)
-    cs.pause_queue()
+    job_runner.pause()
     jid = _submit("explain", jobs_cleanup, document_id=5)
     assert persistent_jobs.get(jid)["status"] == "queued"  # 등록 즉시 INSERT(큐 투입 전)
-    cs.resume_queue()
+    job_runner.resume()
     assert started.wait(5)
     assert seen_in_handler["status"] == "running" and seen_in_handler["started_at"] is not None
     gate.set()
@@ -277,7 +276,7 @@ def test_worker_path_writes_queued_running_done_rows(persistent_jobs, jobs_clean
     assert json.loads(row["result_json"]) == {"draft": {"explanation": "x", "answer": None}}
     assert row["finished_at"] is not None and row["started_at"] is not None
 
-    cs.dismiss_job(jid)  # 지우기 = 행 삭제
+    job_runner.dismiss(jid)  # 지우기 = 행 삭제
     assert persistent_jobs.get(jid) is None
 
 
@@ -295,12 +294,12 @@ def test_worker_failure_writes_error_row_with_error_info(persistent_jobs, jobs_c
 def test_cancel_waiting_job_writes_cancelled_row_and_it_is_never_started(persistent_jobs, jobs_cleanup, monkeypatch):
     called = []
     monkeypatch.setattr(explain_job, "_do_explain_job", lambda job_id, job: called.append(job_id) or {})
-    cs.pause_queue()
+    job_runner.pause()
     jid = _submit("explain", jobs_cleanup, document_id=5)
-    cs.cancel_job(jid)
+    job_runner.cancel(jid)
     row = persistent_jobs.get(jid)
     assert row["status"] == "cancelled" and row["finished_at"] is not None
-    cs.resume_queue()
+    job_runner.resume()
     time.sleep(0.2)
     assert called == [] and persistent_jobs.get(jid)["status"] == "cancelled"  # 워커가 건너뛴다 · 되돌리지 않는다
 
@@ -314,7 +313,7 @@ def test_store_write_failure_is_only_a_warning_and_the_job_still_runs(persistent
     monkeypatch.setattr(persistent_jobs, "record_finished", broken)
     monkeypatch.setattr(explain_job, "_do_explain_job", lambda job_id, job: {"ok": 1})
     jid = _submit("explain", jobs_cleanup, document_id=5)
-    assert _wait_until(lambda: cs._JOBS.get(jid, {}).get("status") == "done")  # 메모리로 진행
+    assert _wait_until(lambda: job_runner.JOBS.get(jid, {}).get("status") == "done")  # 메모리로 진행
     assert "잡 영속 쓰기 실패" in caplog.text
 
 
@@ -327,8 +326,8 @@ def test_without_a_store_no_database_access_happens(jobs_cleanup, monkeypatch):
     monkeypatch.setattr(database, "SessionLocal", forbidden)
     monkeypatch.setattr(explain_job, "_do_explain_job", lambda job_id, job: {"ok": 1})
     jid = _submit("explain", jobs_cleanup, document_id=5)
-    assert _wait_until(lambda: cs._JOBS.get(jid, {}).get("status") == "done")
-    cs.dismiss_job(jid)
+    assert _wait_until(lambda: job_runner.JOBS.get(jid, {}).get("status") == "done")
+    job_runner.dismiss(jid)
 
 
 # ===========================================================================

@@ -1,6 +1,6 @@
-"""답지 반입 LLM 가공 잡(F44 ①) — kind `answer_key` (stage-71 V3-07 PR-F). `convert_service.py`에서 옮겨 왔다 — 본문 무변(바뀐 것은 접두·import뿐).
+"""답지 반입 LLM 가공 잡(F44 ①) — kind `answer_key` (stage-71 V3-07 PR-F). 분할 전 단일 서비스 모듈에서 옮겨 왔다 — 본문 무변(바뀐 것은 접두·import뿐).
 
-kind 모듈 간 import 0 · `convert_service`를 import하지 않는다.
+kind 모듈 간 import 0.
 """
 from __future__ import annotations
 

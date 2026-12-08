@@ -1,4 +1,4 @@
-"""URL 다운로드·SSRF 가드 — 잎 모듈(stage-71 V3-07 PR-B). `convert_service.py`에서 옮겨 왔다(본문 무변 — 호출 접두만 바뀜).
+"""URL 다운로드·SSRF 가드 — 잎 모듈(stage-71 V3-07 PR-B). 분할 전 단일 서비스 모듈에서 옮겨 왔다(본문 무변 — 호출 접두만 바뀜).
 """
 from __future__ import annotations
 

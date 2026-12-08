@@ -20,7 +20,7 @@ from schemas.llm import (
     LoginEngineResponse,
     QueuePauseResult,
 )
-from services import convert_service, llm_engine_service
+from services import job_runner, jobs, llm_engine_service  # noqa: F401  (`jobs` import = 10 kind 등록)
 
 router = APIRouter(prefix="/api/llm", tags=["llm"])
 
@@ -88,30 +88,30 @@ def login_engine(engine_id: str) -> LoginEngineResponse:
 def list_jobs() -> JobListResponse:
     """전역 잡 목록 — 정렬: running → queued(등록순) → 종료(최신순). 페이지네이션 없음
     (잡 TTL 1시간 내 레코드뿐 — 상한 자연 형성)."""
-    return JobListResponse(**convert_service.list_jobs_overview())
+    return JobListResponse(**job_runner.list_overview())
 
 
 @router.post("/jobs/{job_id}/cancel", response_model=JobCancelResult)
 def cancel_job(job_id: str) -> JobCancelResult:
     """취소 — queued=큐 제거(비용 0) / running=실행 중단(부분 과금 가능 — 마지막 usage
     표기). 이미 종료된 작업은 409, 미존재·TTL 만료는 404(설계 §4.24 ⓐⓑ)."""
-    return JobCancelResult(**convert_service.cancel_job(job_id))
+    return JobCancelResult(**job_runner.cancel(job_id))
 
 
 @router.delete("/jobs/{job_id}", response_model=JobDismissResult)
 def dismiss_job(job_id: str) -> JobDismissResult:
     """목록에서 지우기(B2-1, 설계 §4.24 추기) — 종료(done·error·cancelled) 잡만 대상.
     진행 중(running·queued)은 409(먼저 취소 필요), 미존재·TTL 만료는 404."""
-    return JobDismissResult(**convert_service.dismiss_job(job_id))
+    return JobDismissResult(**job_runner.dismiss(job_id))
 
 
 @router.post("/queue/pause", response_model=QueuePauseResult)
 def pause_queue() -> QueuePauseResult:
     """대기열 일시정지 — 다음 잡 시작만 보류(running 잡은 계속). 멱등."""
-    return QueuePauseResult(paused=convert_service.pause_queue())
+    return QueuePauseResult(paused=job_runner.pause())
 
 
 @router.post("/queue/resume", response_model=QueuePauseResult)
 def resume_queue() -> QueuePauseResult:
     """재개 — 보류 해제, 대기 순서대로 실행. 멱등."""
-    return QueuePauseResult(paused=convert_service.resume_queue())
+    return QueuePauseResult(paused=job_runner.resume())

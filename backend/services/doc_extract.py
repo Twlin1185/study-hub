@@ -1,13 +1,13 @@
 """B군(docx·xlsx) 서버측 텍스트 추출 (S16 — F42, 설계 §4.18 ④).
 
 파서 채택(포맷당 1개, D1 확정): docx = **python-docx**, xlsx = **openpyxl**. 이 모듈은
-바이트 → 직렬화 텍스트만 다루는 순수 추출기다 — convert 파이프라인(`convert_service`)과
+바이트 → 직렬화 텍스트만 다루는 순수 추출기다 — convert 파이프라인(`services/jobs`)과
 원문 대조(`source_match.extract_source_text`, §4.17 ⑥)가 **같은 함수를 재사용**한다(분리만
 한다 — 대조 로직 변경·추출 텍스트 저장·색인은 없음, 과설계 금지).
 
 파서 예외는 두 typed 예외로만 좁혀 노출한다(원문 예외 텍스트는 로그에만 남긴다):
   - `DocExtractError` — 구조 해석 실패(암호·손상·구버전 포맷 위장). 판별이 docx/xlsx로
-    확정된 뒤의 추출 실패 한정 — 호출부(`convert_service`)가 `error_info.kind:'parse_failed'`
+    확정된 뒤의 추출 실패 한정 — 호출부(`format_detect`)가 `error_info.kind:'parse_failed'`
     로 매핑한다(신규 kind 없음, §4.18 ④ 경계 규칙).
   - `DocTooLargeError` — xlsx 시트10/행500/열50 상한 초과 또는 추출 텍스트 200,000자 상한
     초과. 호출부가 `error_info.kind:'too_large'`로 매핑한다(§4.18 ⑤).

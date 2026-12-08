@@ -1,6 +1,6 @@
 """잡 kind 10종의 배선 — 핸들러 등록(레인·재투입 가능 여부의 유일한 정본)과 `job_runner.configure` 주입 2종(stage-71 V3-07 PR-D·E·F).
 
-`convert_service.py`에 있던 배선 블록을 본문 그대로 옮겼고, 핸들러 10개는 kind 모듈(`services/jobs/<kind>.py`)이 가진다. 등록은 늦은 결합
+분할 전 단일 서비스 모듈에 있던 배선 블록을 본문 그대로 옮겼고, 핸들러 10개는 kind 모듈(`services/jobs/<kind>.py`)이 가진다. 등록은 늦은 결합
 lambda로 kind 모듈의 `_do_*` 속성을 호출 시점에 조회한다. 이 패키지를 import하면(`services.jobs._base` 포함) 이 배선이 일어난다.
 """
 from __future__ import annotations

@@ -33,7 +33,6 @@ from schemas.answer_key import (
     AnswerKeyUploadResult,
 )
 from services import (
-    convert_service,
     document_service,
     format_detect,
     import_run_service,
@@ -42,6 +41,7 @@ from services import (
     tree_utils,
     ttl_store,
 )
+from services.fetchers.base import UnsupportedFormatError
 from services.jobs import answer_key as answer_key_job
 
 KEY_TTL = dt.timedelta(hours=1)
@@ -125,7 +125,7 @@ def upload_answer_key(
     try:
         detected = format_detect._detect_import_format(filename, data)
     except (
-        convert_service.UnsupportedFormatError,
+        UnsupportedFormatError,
         format_detect.DocParseFailedError,
         format_detect.TooLargeError,
     ) as exc:
