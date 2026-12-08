@@ -32,6 +32,7 @@ import models
 from database import Base, get_db
 from schemas.import_schema import CommitRequest, ImportDecision
 from services import convert_service as cs
+from services.jobs import answer_key as answer_key_job
 from services.jobs import convert as convert_job
 from services.jobs import fetch as fetch_job
 from services.jobs import _base as jobs_base
@@ -127,7 +128,7 @@ def fake_jobs(monkeypatch):
         lambda **kw: _register("fetch", f"『{kw['cert_ref']} {kw['exam_ref']}』 사이트 반입", **kw),
     )
     monkeypatch.setattr(
-        cs,
+        answer_key_job,
         "start_answer_key_job",
         lambda db, **kw: _register("answer_key", f"『{kw['source_filename']}』 답지 가공", **kw),
     )
@@ -701,7 +702,7 @@ def test_answer_key_apply_marks_committed_in_same_transaction(Session, monkeypat
         "source_bytes": b"1. 1",
         "job_id": "ak_t1",
     }
-    monkeypatch.setattr(cs, "get_answer_key_job", lambda job_id: {"status": "done", "items": []})
+    monkeypatch.setattr(answer_key_job, "get_answer_key_job", lambda job_id: {"status": "done", "items": []})
     try:
         with Session() as db:
             answer_key_service.apply_answer_key(db, "akk_t1", [])

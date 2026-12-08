@@ -18,6 +18,8 @@ import pytest
 
 import models
 from services import codex_adapter, convert_service as cs, improve_service, llm_engine_service, split_service
+from services.jobs import answer_key as answer_key_job
+from services.jobs import applied_exam as applied_exam_job
 from services.jobs import explain as explain_job
 from services.jobs import explain_extra as explain_extra_job
 from services.jobs import regenerate as regenerate_job
@@ -94,29 +96,29 @@ def _convert_embedded_api_blocks(tmp_path, mp):
 
 def _ak_cli(tmp_path, mp):
     p, s = _tmp_file(tmp_path)
-    return cs._build_answer_key_prompt_cli(p, FILENAME), s
+    return answer_key_job._build_answer_key_prompt_cli(p, FILENAME), s
 
 
 def _ak_codex(tmp_path, mp):
     p, s = _tmp_file(tmp_path)
-    return cs._build_answer_key_prompt_codex(p, FILENAME, group="pdf"), None
+    return answer_key_job._build_answer_key_prompt_codex(p, FILENAME, group="pdf"), None
 
 
 def _ak_api(tmp_path, mp):
     p, s = _tmp_file(tmp_path)
-    return cs._build_answer_key_prompt_api(p, FILENAME, group="pdf", file_type="pdf")[0], None
+    return answer_key_job._build_answer_key_prompt_api(p, FILENAME, group="pdf", file_type="pdf")[0], None
 
 
 def _ak_embedded(tmp_path, mp):
-    return cs._build_answer_key_embedded_prompt(FILENAME, TEXT), None
+    return answer_key_job._build_answer_key_embedded_prompt(FILENAME, TEXT), None
 
 
 def _ak_embedded_api(tmp_path, mp):
-    return cs._build_answer_key_embedded_prompt_api(FILENAME, TEXT)[0], None
+    return answer_key_job._build_answer_key_embedded_prompt_api(FILENAME, TEXT)[0], None
 
 
 def _ak_embedded_api_blocks(tmp_path, mp):
-    return cs._build_answer_key_embedded_prompt_api(FILENAME, TEXT)[1][0]["text"], None
+    return answer_key_job._build_answer_key_embedded_prompt_api(FILENAME, TEXT)[1][0]["text"], None
 
 
 def _regen_cli_choices_source(tmp_path, mp):
@@ -176,7 +178,7 @@ APPLIED_DOCS = [
 
 def _applied(mode, docs):
     def fn(tmp_path, mp):
-        return cs._build_applied_exam_prompt(docs, 5, mode), None
+        return applied_exam_job._build_applied_exam_prompt(docs, 5, mode), None
 
     return fn
 

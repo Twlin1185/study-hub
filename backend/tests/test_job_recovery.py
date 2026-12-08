@@ -186,7 +186,7 @@ def jr(persistent_jobs, simulate_process_death, monkeypatch):
     monkeypatch.setattr(main, "SessionLocal", factory)
     fake = _Fake()
     for kind, name in KIND_HANDLERS.items():
-        monkeypatch.setattr(importlib.import_module(f"services.jobs.{kind}") if kind in ("convert", "fetch", "regenerate", "explain", "explain_extra") else cs, name, fake.make())
+        monkeypatch.setattr(importlib.import_module(f"services.jobs.{kind}"), name, fake.make())
     cs.resume_queue()
     simulate_process_death()  # 앞선 테스트가 남긴 레지스트리·큐를 비운다
     env = _Env(persistent_jobs, factory, fake, simulate_process_death)

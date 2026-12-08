@@ -20,6 +20,7 @@ from sqlalchemy.orm import sessionmaker
 from database import Base
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import convert_service as cs
+from services.jobs import split_analyze as split_analyze_job
 from services.jobs import _base as jobs_base
 from services import llm_output
 from services import import_service, improve_service, preview_store, split_service
@@ -478,7 +479,7 @@ def test_split_analyze_model_outside_shortlist_rejects_with_422(db):
     state = _base_state("spl_model_422")
     split_service._remember_state(state)
     with pytest.raises(ValidationAppError):
-        cs.start_split_analyze_job(
+        split_analyze_job.start_split_analyze_job(
             db, split_id="spl_model_422", engine="claude-cli", model="not-a-real-model"
         )
     # 소목록 밖 model 검증은 잡 생성 전이라 잡이 큐에 남지 않아야 한다.

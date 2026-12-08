@@ -17,7 +17,7 @@
   ③ 제안함 승인·반영 — `apply_proposal`(**이 기능의 유일한 파일 쓰기**: 사례집 append
      또는 convert.md 헝크 치환) · `reject_proposal`.
   ④ 회귀 재검증 — `prepare_regression`(LLM 0·견적) → 실제 재변환은
-     `convert_service._do_improve_regression_job`이 수행(엔진 실행은 convert_service
+     `jobs.improve_regression._do_improve_regression_job`이 수행(엔진 실행은 convert_service
      소관 — 이 모듈은 사례 IO·판정 보조 함수만 제공, 중복 구현 금지).
 
 정책 잠금 검증(`check_policy_lock`)과 헝크 적용(`apply_hunks`)은 ②(생성 게이트 사전
@@ -863,20 +863,26 @@ def prepare_gen(case_ids: Sequence[str]) -> dict:
     return {"gen_id": gen_id, "case_count": len(seen), "estimate": estimate}
 
 
-def start_generation(db, gen_id: str, *, engine: str = "auto", model: Optional[str] = None) -> str:
-    from services import convert_service  # 지연 import — 순환 회피(applied_exam_service 전례)
+def _improve_proposal_job():
+    """`jobs.improve_proposal`의 지연 import 접근 지점(모듈 안 1곳) — kind 모듈이 이 서비스를 최상위로 import하므로 반대 방향은 여기서만 호출 시점에 푼다
+    (stage-71 PR-F §2 J ⓚ). `improve_service`가 `services.jobs`를 최상위로 import하면 패키지 `__init__`이 `import_run_service`를 먼저 끌어와 이벤트 구독 순서(수집 → 반입 건 훅)가 뒤집힌다."""
+    from services.jobs import improve_proposal as improve_proposal_job
 
+    return improve_proposal_job
+
+
+def start_generation(db, gen_id: str, *, engine: str = "auto", model: Optional[str] = None) -> str:
     state = _get_gen_or_404(gen_id)
     existing_job_id = state.get("job_id")
     if existing_job_id is not None:
         try:
-            existing_job = convert_service.get_improve_proposal_job(gen_id, existing_job_id)
+            existing_job = _improve_proposal_job().get_improve_proposal_job(gen_id, existing_job_id)
         except NotFoundError:
             existing_job = None
         if existing_job is not None and existing_job["status"] == "running":
             raise ConflictError("이미 제안 생성이 진행 중입니다", detail={"job_id": existing_job_id})
 
-    job_id = convert_service.start_improve_proposal_job(
+    job_id = _improve_proposal_job().start_improve_proposal_job(
         db, gen_id=gen_id, prompt=state["prompt"], case_ids=state["case_ids"], engine=engine, model=model
     )
     with _GENS_LOCK:
@@ -887,14 +893,12 @@ def start_generation(db, gen_id: str, *, engine: str = "auto", model: Optional[s
 
 
 def get_gen_status(gen_id: str) -> dict:
-    from services import convert_service
-
     state = _get_gen_or_404(gen_id)
     job_id = state.get("job_id")
     if job_id is None:
         return {"gen_id": gen_id, "status": "prepared"}
 
-    job = convert_service.get_improve_proposal_job(gen_id, job_id)
+    job = _improve_proposal_job().get_improve_proposal_job(gen_id, job_id)
     return {
         "gen_id": gen_id,
         "status": job["status"],
@@ -961,20 +965,26 @@ def prepare_regression(case_ids: Sequence[str]) -> dict:
     return {"reg_id": reg_id, "case_count": len(seen), "estimate": estimate}
 
 
-def start_regression(db, reg_id: str, *, engine: str = "auto", model: Optional[str] = None) -> str:
-    from services import convert_service
+def _improve_regression_job():
+    """`jobs.improve_regression`의 지연 import 접근 지점(모듈 안 1곳) — kind 모듈이 이 서비스를 최상위로 import하므로 반대 방향은 여기서만 호출 시점에 푼다
+    (stage-71 PR-F §2 J ⓚ)."""
+    from services.jobs import improve_regression as improve_regression_job
 
+    return improve_regression_job
+
+
+def start_regression(db, reg_id: str, *, engine: str = "auto", model: Optional[str] = None) -> str:
     state = _get_reg_or_404(reg_id)
     existing_job_id = state.get("job_id")
     if existing_job_id is not None:
         try:
-            existing_job = convert_service.get_improve_regression_job(reg_id, existing_job_id)
+            existing_job = _improve_regression_job().get_improve_regression_job(reg_id, existing_job_id)
         except NotFoundError:
             existing_job = None
         if existing_job is not None and existing_job["status"] == "running":
             raise ConflictError("이미 회귀 재검증이 진행 중입니다", detail={"job_id": existing_job_id})
 
-    job_id = convert_service.start_improve_regression_job(
+    job_id = _improve_regression_job().start_improve_regression_job(
         db, reg_id=reg_id, case_ids=state["case_ids"], engine=engine, model=model
     )
     with _REGS_LOCK:
@@ -985,14 +995,12 @@ def start_regression(db, reg_id: str, *, engine: str = "auto", model: Optional[s
 
 
 def get_reg_status(reg_id: str) -> dict:
-    from services import convert_service
-
     state = _get_reg_or_404(reg_id)
     job_id = state.get("job_id")
     if job_id is None:
         return {"reg_id": reg_id, "status": "prepared", "results": []}
 
-    job = convert_service.get_improve_regression_job(reg_id, job_id)
+    job = _improve_regression_job().get_improve_regression_job(reg_id, job_id)
     result = job.get("result") or {}
     return {
         "reg_id": reg_id,

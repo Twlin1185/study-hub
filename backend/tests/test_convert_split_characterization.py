@@ -56,8 +56,12 @@ from services.jobs import explain as explain_job  # noqa: E402
 from services.jobs import explain_extra as explain_extra_job  # noqa: E402
 from services.jobs import fetch as fetch_job  # noqa: E402
 from services.jobs import regenerate as regenerate_job  # noqa: E402
-answer_key_job = applied_exam_job = improve_proposal_job = improve_regression_job = split_analyze_job = _cs  # PR-F
-_ENTRY_MODULE = "services.convert_service"  # 10 kind 배선을 일으키는 진입 모듈 — PR-G 뒤 "services.jobs"
+from services.jobs import answer_key as answer_key_job  # noqa: E402  PR-F
+from services.jobs import applied_exam as applied_exam_job  # noqa: E402
+from services.jobs import improve_proposal as improve_proposal_job  # noqa: E402
+from services.jobs import improve_regression as improve_regression_job  # noqa: E402
+from services.jobs import split_analyze as split_analyze_job  # noqa: E402
+_ENTRY_MODULE = "services.jobs"  # 10 kind 배선을 일으키는 진입 모듈(PR-F 뒤 convert_service 의존 0)
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 

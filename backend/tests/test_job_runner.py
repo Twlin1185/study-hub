@@ -212,6 +212,7 @@ from sqlalchemy.orm import sessionmaker  # noqa: E402
 import database  # noqa: E402
 from database import Base  # noqa: E402
 from services import convert_service as cs  # noqa: E402
+from services.jobs import answer_key as answer_key_job
 from services.jobs import convert as convert_kind
 from services.jobs import _base as jobs_base
 from services import storage_paths
@@ -382,7 +383,7 @@ def test_jobs_started_by_start_functions_have_no_source_bytes_key(h, mem_db, mon
     convert_id = convert_kind.start_convert_job(
         db=mem_db, upload_filename="a.txt", upload_bytes=b"hello-bytes", engine="claude-cli"
     )
-    key_id = cs.start_answer_key_job(
+    key_id = answer_key_job.start_answer_key_job(
         mem_db, source_filename="k.txt", source_bytes=b"key-bytes", engine="claude-cli", key_id="ak_x"
     )
     h.job_ids.extend([convert_id, key_id])

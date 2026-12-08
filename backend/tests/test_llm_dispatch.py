@@ -16,6 +16,11 @@ from pathlib import Path
 import pytest
 
 from services import convert_service, improve_service, llm_engine_service, preview_store
+from services.jobs import answer_key as answer_key_job
+from services.jobs import applied_exam as applied_exam_job
+from services.jobs import improve_proposal as improve_proposal_job
+from services.jobs import improve_regression as improve_regression_job
+from services.jobs import split_analyze as split_analyze_job
 from services.jobs import convert as convert_job
 from services.jobs import fetch as fetch_job
 from services.jobs import regenerate as regenerate_job
@@ -203,7 +208,7 @@ def _build_answer_key(engine, model, tmp_path, monkeypatch, enc):
     src = _write_src(tmp_path, "답지.txt", enc)
     job = _base_job(engine, model, _tmp_path=str(src), _source_filename="답지.txt")
     job["_source_bytes"] = src.read_bytes()
-    invoke = lambda: convert_service._do_answer_key_job(JOB_ID, job)  # noqa: E731
+    invoke = lambda: answer_key_job._do_answer_key_job(JOB_ID, job)  # noqa: E731
     return job, invoke, lambda e, c, j, en: _check_text_source(e, c, j, en, with_category=False)
 
 
@@ -284,7 +289,7 @@ def _build_fetch_structured(engine, model, tmp_path, monkeypatch, enc):
 def _fixed_builder(func_name: str, **extra):
     def build(engine, model, tmp_path, monkeypatch, enc):
         job = _base_job(engine, model, _prompt="FIXED_PROMPT 고정 프롬프트", **extra)
-        fn = getattr(next(m for m in (jobs_base, regenerate_job, convert_service) if hasattr(m, func_name)), func_name)
+        fn = getattr(next(m for m in (jobs_base, regenerate_job, answer_key_job, applied_exam_job, improve_proposal_job, split_analyze_job) if hasattr(m, func_name)), func_name)
         return job, (lambda: fn(JOB_ID, job)), _check_fixed
 
     return build
@@ -488,7 +493,7 @@ def test_regression_single_shot_dispatch(enc, engine, model, rig, monkeypatch):
     job, record = _regression_setup(engine, model, monkeypatch, enc)
     rig.script[engine] = ["not json at all"]
 
-    outcome, detail = convert_service._regression_run_case(JOB_ID, job, record)
+    outcome, detail = improve_regression_job._regression_run_case(JOB_ID, job, record)
 
     assert rig.engines_called() == [engine]
     call = rig.calls[0]
@@ -529,7 +534,7 @@ def test_regression_failure_skips_handler_and_maps_kind(engine, original_matches
     job, record = _regression_setup(engine, None, monkeypatch, "utf8", original_kind=original_kind)
     rig.script[engine] = [exc]
 
-    outcome, detail = convert_service._regression_run_case(JOB_ID, job, record)
+    outcome, detail = improve_regression_job._regression_run_case(JOB_ID, job, record)
 
     assert rig.engines_called() == [engine]  # 재시도 없음
     assert rig.handle_calls == []
@@ -546,7 +551,7 @@ def test_regression_ignores_cancel_flag(rig, monkeypatch):
     job["_cancel_requested"] = True
     rig.script[CODEX] = [_exc_for(CODEX)]
 
-    convert_service._regression_run_case(JOB_ID, job, record)
+    improve_regression_job._regression_run_case(JOB_ID, job, record)
 
     assert rig.engines_called() == [CODEX]
 
@@ -752,7 +757,7 @@ def test_smoke_answer_key_builder_inputs(group, engine, rig, smoke):
     job = _base_job(engine, None, _tmp_path=str(src), _source_filename=filename)
     job["_source_bytes"] = data
 
-    result = convert_service._do_answer_key_job(JOB_ID, job)
+    result = answer_key_job._do_answer_key_job(JOB_ID, job)
 
     assert result == {"items": []}
     assert rig.engines_called() == [engine]
@@ -775,7 +780,7 @@ def test_smoke_regression_case_builder_inputs(group, engine, rig, smoke, monkeyp
     }
     job = {"_engine": engine, "_timeout": TIMEOUT, "_model": None, "_extra_tmp_paths": []}
 
-    outcome, _detail = convert_service._regression_run_case(JOB_ID, job, record)
+    outcome, _detail = improve_regression_job._regression_run_case(JOB_ID, job, record)
 
     assert outcome == "still_failing"
     assert rig.engines_called() == [engine]

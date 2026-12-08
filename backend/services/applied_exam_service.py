@@ -226,6 +226,14 @@ def prepare(db: Session, payload: AppliedExamPrepareRequest) -> AppliedExamPrepa
 # ---------------------------------------------------------------------------
 # ② generate — 잡 시작·상태 조회 (convert 잡 큐 재사용, kind='applied_exam')
 # ---------------------------------------------------------------------------
+def _applied_exam_job():
+    """`jobs.applied_exam`의 지연 import 접근 지점(모듈 안 1곳) — kind 모듈이 이 서비스를 최상위로 import하므로 반대 방향은 여기서만
+    호출 시점에 푼다(stage-71 PR-F §2 J ⓚ)."""
+    from services.jobs import applied_exam as applied_exam_job
+
+    return applied_exam_job
+
+
 def start_generation(
     db: Session,
     gen_id: str,
@@ -234,20 +242,17 @@ def start_generation(
     model: Optional[str] = None,
     mode: str = MODE_ACCUMULATE,
 ) -> str:
-    from services import convert_service  # 지연 import — convert_service가 이 모듈을 되부르는
-    # 순환(마무리 단계 finalize_generation)을 피한다.
-
     state = _get_gen_or_404(gen_id)
     existing_job_id = state.get("job_id")
     if existing_job_id is not None:
         try:
-            existing_job = convert_service.get_applied_exam_job(gen_id, existing_job_id)
+            existing_job = _applied_exam_job().get_applied_exam_job(gen_id, existing_job_id)
         except NotFoundError:
             existing_job = None
         if existing_job is not None and existing_job["status"] == "running":
             raise ConflictError("이미 생성이 진행 중입니다", detail={"job_id": existing_job_id})
 
-    job_id = convert_service.start_applied_exam_job(
+    job_id = _applied_exam_job().start_applied_exam_job(
         db,
         gen_id=gen_id,
         scope_label=state["scope_label"],
@@ -265,14 +270,12 @@ def start_generation(
 
 
 def get_status(gen_id: str) -> AppliedExamStatus:
-    from services import convert_service
-
     state = _get_gen_or_404(gen_id)
     job_id = state.get("job_id")
     if job_id is None:
         return AppliedExamStatus(gen_id=gen_id, status="prepared")
 
-    job = convert_service.get_applied_exam_job(gen_id, job_id)
+    job = _applied_exam_job().get_applied_exam_job(gen_id, job_id)
     result_out: Optional[AppliedExamResult] = None
     raw_result = job.get("result")
     if job["status"] == "done" and raw_result:
@@ -581,7 +584,7 @@ def _save_generated(db: Session, job: dict, passed_items: List[dict]) -> dict:
 
 def finalize_generation(job: dict, items: List[dict]) -> dict:
     """LLM 산출 직후(백그라운드 워커 스레드) 검증 게이트 → 저장까지 마친다 — 별도 승인
-    엔드포인트가 없다(설계 §4.21 결정 ⑤). `convert_service._do_applied_exam_job`이 지연
+    엔드포인트가 없다(설계 §4.21 결정 ⑤). `jobs.applied_exam._do_applied_exam_job`이 지연
     import로 호출한다."""
     basis_docs = job.get("_basis_docs") or []
     basis_by_doc_no = {d["doc_no"]: d for d in basis_docs}

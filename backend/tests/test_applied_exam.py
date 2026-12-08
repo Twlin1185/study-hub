@@ -20,6 +20,7 @@ from exceptions import ValidationAppError
 from schemas.applied_exam import AppliedExamGenerateRequest, AppliedExamPrepareRequest
 from schemas.exam import ExamAnswerItem, ExamSubmitRequest
 from services import applied_exam_service, convert_service, exam_service, llm_engine_service, quiz_service
+from services.jobs import applied_exam as applied_exam_job
 from services.jobs import regenerate as regenerate_job
 from services import llm_output
 from services import source_match, tag_rule_service
@@ -223,13 +224,13 @@ def test_normalize_applied_exam_items_drops_non_string_basis_elements():
             }
         ]
     }
-    items = convert_service._normalize_applied_exam_items(payload)
+    items = applied_exam_job._normalize_applied_exam_items(payload)
     assert items[0]["basis"] == ["DOC-0001"]
 
 
 def test_normalize_applied_exam_items_basis_not_list_becomes_empty():
     payload = {"items": [{"content": "지문", "basis": {"doc_no": "DOC-0001"}}]}
-    items = convert_service._normalize_applied_exam_items(payload)
+    items = applied_exam_job._normalize_applied_exam_items(payload)
     assert items[0]["basis"] == []
 
 
@@ -610,10 +611,10 @@ def test_start_applied_exam_job_stores_mode_in_job_record_label_unchanged(
     엔진 가용성은 스텁(실 PATH의 claude CLI 탐지에 의존하지 않는다 — stage-65 §2 H)."""
     monkeypatch.setattr(llm_engine_service, "is_engine_available", lambda engine: True)
     convert_service.pause_queue()
-    job_id_default = convert_service.start_applied_exam_job(
+    job_id_default = applied_exam_job.start_applied_exam_job(
         db=db, gen_id="g1", scope_label="범위", requested_count=2, basis_docs=[], engine="claude-cli"
     )
-    job_id_oneshot = convert_service.start_applied_exam_job(
+    job_id_oneshot = applied_exam_job.start_applied_exam_job(
         db=db, gen_id="g2", scope_label="범위", requested_count=2, basis_docs=[], engine="claude-cli", mode="oneshot"
     )
     with convert_service._JOBS_LOCK:
@@ -629,8 +630,8 @@ def test_start_applied_exam_job_stores_mode_in_job_record_label_unchanged(
 def test_build_applied_exam_prompt_tags_instruction_only_for_accumulate():
     """생성 프롬프트 출력 스키마 확장(accumulate만) — oneshot은 tags 지시 자체가 없다
     (출력 토큰 절감이 1회성의 존재 이유)."""
-    prompt_accumulate = convert_service._build_applied_exam_prompt([], 3, mode="accumulate")
-    prompt_oneshot = convert_service._build_applied_exam_prompt([], 3, mode="oneshot")
+    prompt_accumulate = applied_exam_job._build_applied_exam_prompt([], 3, mode="accumulate")
+    prompt_oneshot = applied_exam_job._build_applied_exam_prompt([], 3, mode="oneshot")
     assert "tags" in prompt_accumulate
     assert "tags" not in prompt_oneshot
 
@@ -642,7 +643,7 @@ def test_get_status_result_includes_mode_field(db, restore_queue_paused, monkeyp
     실어 나르는지 확인한다. 엔진 가용성은 스텁(실 PATH 비의존 — stage-65 §2 H)."""
     monkeypatch.setattr(llm_engine_service, "is_engine_available", lambda engine: True)
     convert_service.pause_queue()
-    job_id = convert_service.start_applied_exam_job(
+    job_id = applied_exam_job.start_applied_exam_job(
         db=db, gen_id="g-status", scope_label="범위", requested_count=1, basis_docs=[], engine="claude-cli",
         mode="oneshot",
     )
@@ -1101,5 +1102,5 @@ def test_save_generated_title_topic_subject_fallbacks(db):
 
 def test_applied_prompt_has_topic_in_both_modes():
     for mode in ("accumulate", "oneshot"):
-        prompt = convert_service._build_applied_exam_prompt([], 3, mode=mode)
+        prompt = applied_exam_job._build_applied_exam_prompt([], 3, mode=mode)
         assert '"topic"' in prompt and "정답·보기 문구" in prompt

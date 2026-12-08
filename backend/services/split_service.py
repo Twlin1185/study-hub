@@ -46,6 +46,7 @@ from services import (
     prompt_store,
     ttl_store,
 )
+from services.jobs import split_analyze as split_analyze_job
 from services.jobs import convert as convert_job
 
 _LOGGER = logging.getLogger(__name__)
@@ -563,7 +564,7 @@ def get_state_response(split_id: str) -> dict:
     job_id = state.get("analyze_job_id")
     if job_id:
         try:
-            job = convert_service.get_split_analyze_job(job_id)
+            job = split_analyze_job.get_split_analyze_job(job_id)
         except NotFoundError:
             job = None
         if job is not None:
@@ -610,7 +611,7 @@ def assert_analyze_not_running(split_id: str) -> None:
     if not job_id:
         return
     try:
-        job = convert_service.get_split_analyze_job(job_id)
+        job = split_analyze_job.get_split_analyze_job(job_id)
     except NotFoundError:
         return
     if job["status"] == "running":
