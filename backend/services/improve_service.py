@@ -38,7 +38,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from database import BASE_DIR
 from exceptions import ConflictError, NotFoundError, ValidationAppError
-from services import job_runner, preview_store, prompt_store, source_match, ttl_store
+from services import job_runner, preview_store, prompt_store, source_match, storage_paths, ttl_store
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -199,11 +199,6 @@ def _hash12_of(data: Optional[bytes]) -> Optional[str]:
     return hashlib.sha256(data).hexdigest()[:12]
 
 
-def _safe_name(name: str) -> str:
-    base = Path(name).name.replace("\\", "_").replace("/", "_").strip()
-    return base or "source"
-
-
 def _dedup_key(
     *,
     kind: str,
@@ -291,7 +286,7 @@ def _record_case(
     if hash12:
         # 스키마 계약(프론트 `ImproveCaseSource`) — path·hash12·filename 전부 non-null.
         safe_filename = source_filename or "source"
-        name_part = _safe_name(safe_filename)
+        name_part = storage_paths._safe_name(safe_filename)
         source_field = {"path": f"{hash12}_{name_part}", "hash12": hash12, "filename": safe_filename}
     record = {
         "case_id": case_id,

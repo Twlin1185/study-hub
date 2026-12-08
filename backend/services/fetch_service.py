@@ -225,6 +225,7 @@ def list_exams(db: Session, sources: List[dict], *, include_notices: bool = Fals
                         "label": entry.label,
                         "adapter": adapter_id,
                         "cert_ref": cert_ref,
+                        # FB-49 — exam_ref = 사이트 게시물 키(어댑터가 쓰는 회차 식별자) — `documents.exam_ref`(시험 식별)와 무관
                         "exam_ref": entry.exam_ref,
                         # 단일 어댑터 계약 — 프론트 렌더 코드 불변을 위해 필드는 유지
                         # (설계 §4.13, S13). 병합·대안 어댑터가 없어 refs는 항상 1건,

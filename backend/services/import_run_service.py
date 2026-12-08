@@ -1231,7 +1231,7 @@ def fetch_summary(
     *,
     adapter: str,
     cert_ref: str,
-    exam_ref: str,
+    exam_ref: str,  # FB-49 — 사이트 게시물 키(어댑터가 쓰는 회차 식별자) — `documents.exam_ref`(시험 식별)와 무관
     source_url: Optional[str],
     exam_key: Optional[str],
 ) -> dict:

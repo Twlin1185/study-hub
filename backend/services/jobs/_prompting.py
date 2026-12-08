@@ -12,6 +12,9 @@ from typing import List, Optional, Tuple
 from services import codex_adapter, fetch_service, llm_engine_service, prompt_store
 from services.fetchers.base import FetchedExam
 
+# FB-55 ⓔ — 재생성·풀이 프롬프트의 원본 출처 블록 머리(두 빌더 공용 · 조립 결과 바이트 무변)
+SOURCE_BLOCK_HEADER = "\n\n## 원본 출처\n"
+
 
 # ---------------------------------------------------------------------------
 # API 엔진 실행 — anthropic SDK 스트리밍 (F34)
