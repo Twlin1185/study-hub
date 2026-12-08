@@ -16,7 +16,7 @@
      GET은 404(app-wide SPA catch-all 관례 — 지시서 405 언급과 달리 실측 확정),
      본문 동봉해도 무시하고 200.
 
-`tmp_path`로 `convert_service.SOURCES_IMAGES_DIR`·`preview_store.AUTO_DIR`·
+`tmp_path`로 `storage_paths.SOURCES_IMAGES_DIR`·`preview_store.AUTO_DIR`·
 `main.IMAGES_DIR`를 monkeypatch — 실 `sources/` 무접촉.
 """
 from __future__ import annotations
@@ -35,6 +35,7 @@ import main
 import models
 from database import Base, get_db
 from services import convert_service, preview_store
+from services import storage_paths
 
 
 # ---------------------------------------------------------------------------
@@ -83,9 +84,9 @@ def dirs(tmp_path, monkeypatch):
     images_dir.mkdir(parents=True)
     auto_dir = tmp_path / "import" / "auto"
     auto_dir.mkdir(parents=True)
-    # 스캔·이동은 convert_service.SOURCES_IMAGES_DIR/preview_store.AUTO_DIR를 호출
+    # 스캔·이동은 storage_paths.SOURCES_IMAGES_DIR/preview_store.AUTO_DIR를 호출
     # 시점에 읽는다(trash_service.py 설계). 서빙(main.py)은 별도 IMAGES_DIR 상수.
-    monkeypatch.setattr(convert_service, "SOURCES_IMAGES_DIR", images_dir)
+    monkeypatch.setattr(storage_paths, "SOURCES_IMAGES_DIR", images_dir)
     monkeypatch.setattr(preview_store, "AUTO_DIR", auto_dir)
     monkeypatch.setattr(main, "IMAGES_DIR", images_dir)
     return images_dir, auto_dir

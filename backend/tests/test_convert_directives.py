@@ -8,43 +8,44 @@ import pytest
 
 from exceptions import ValidationAppError
 from services import convert_service
+from services import category_path, llm_output
 
 
 # --- ① category_path 검증 -------------------------------------------------------
 def test_category_path_normalizes_whitespace():
     assert (
-        convert_service.normalize_category_path("  품질경영기사 / 필기 /2022년 2회 ")
+        category_path.normalize_category_path("  품질경영기사 / 필기 /2022년 2회 ")
         == "품질경영기사/필기/2022년 2회"
     )
 
 
 def test_category_path_allows_five_levels():
     path = "/".join(["a", "b", "c", "d", "e"])
-    assert convert_service.normalize_category_path(path) == path
+    assert category_path.normalize_category_path(path) == path
 
 
 def test_category_path_unset_is_none():
-    assert convert_service.normalize_category_path(None) is None
-    assert convert_service.normalize_category_path("   ") is None
+    assert category_path.normalize_category_path(None) is None
+    assert category_path.normalize_category_path("   ") is None
 
 
 def test_category_path_rejects_six_levels():
     with pytest.raises(ValidationAppError) as excinfo:
-        convert_service.normalize_category_path("a/b/c/d/e/f")
+        category_path.normalize_category_path("a/b/c/d/e/f")
     assert excinfo.value.status_code == 422
 
 
 def test_category_path_rejects_empty_segment():
     with pytest.raises(ValidationAppError):
-        convert_service.normalize_category_path("품질경영기사//2022년 2회")
+        category_path.normalize_category_path("품질경영기사//2022년 2회")
     with pytest.raises(ValidationAppError):
-        convert_service.normalize_category_path("품질경영기사/필기/")
+        category_path.normalize_category_path("품질경영기사/필기/")
 
 
 def test_category_path_rejects_long_segment():
     with pytest.raises(ValidationAppError):
-        convert_service.normalize_category_path("가" * 61)
-    assert convert_service.normalize_category_path("가" * 60) == "가" * 60
+        category_path.normalize_category_path("가" * 61)
+    assert category_path.normalize_category_path("가" * 60) == "가" * 60
 
 
 # --- ② 지시 문자열에 경로가 정확히 1건 ------------------------------------------
@@ -86,9 +87,9 @@ def test_directive_path_is_json_escaped():
 
 # --- ③ 출력 잘림 오안내 수정 (F40-④) -------------------------------------------
 def _error_info_for(text: str) -> dict:
-    with pytest.raises(convert_service.InvalidLlmOutputError) as excinfo:
-        convert_service._parse_json_payload(text)
-    return convert_service._fallback_error_info(excinfo.value)
+    with pytest.raises(llm_output.InvalidLlmOutputError) as excinfo:
+        llm_output._parse_json_payload(text)
+    return llm_output._fallback_error_info(excinfo.value)
 
 
 def test_truncated_json_reports_invalid_output():
@@ -102,11 +103,11 @@ def test_truncated_json_reports_invalid_output():
 
 def test_invalid_output_never_leaks_raw():
     truncated = '{"documents": [{"title": "비밀원문MARKER", "content": "잘린 출력'
-    with pytest.raises(convert_service.InvalidLlmOutputError) as excinfo:
-        convert_service._parse_json_payload(truncated)
+    with pytest.raises(llm_output.InvalidLlmOutputError) as excinfo:
+        llm_output._parse_json_payload(truncated)
     exc = excinfo.value
     assert exc.detail is None  # AppError.detail에 raw를 담지 않는다
-    info = convert_service._fallback_error_info(exc)
+    info = llm_output._fallback_error_info(exc)
     assert "MARKER" not in repr(info)
     assert "raw" not in info
 
@@ -130,29 +131,29 @@ def test_invalid_output_action_does_not_promise_engine_swap():
 
 def test_regenerate_invalid_output_action_is_context_appropriate():
     """F30 재생성 실패에는 반입 전용 문구('원본을 과목·회차 단위로 나눠 올리기')가 나가면 안 된다."""
-    with pytest.raises(convert_service.InvalidLlmOutputError) as excinfo:
-        convert_service._parse_json_payload('{"documents": [{"title": "잘린')
+    with pytest.raises(llm_output.InvalidLlmOutputError) as excinfo:
+        llm_output._parse_json_payload('{"documents": [{"title": "잘린')
     exc = excinfo.value
 
-    regen = convert_service._fallback_error_info(exc, job_kind="regenerate")
+    regen = llm_output._fallback_error_info(exc, job_kind="regenerate")
     assert regen["kind"] == "invalid_output"  # kind 계약은 유지
     assert "나눠 올리" not in regen["action"]
     assert "재생성" in regen["action"]
 
     # 반입 경로는 기존 안내 유지
-    convert_job = convert_service._fallback_error_info(exc, job_kind="convert")
+    convert_job = llm_output._fallback_error_info(exc, job_kind="convert")
     assert "나눠 올려" in convert_job["action"]
 
 
 def test_valid_json_still_parses():
-    payload = convert_service._parse_json_payload('{"format_version": 1}\n')
+    payload = llm_output._parse_json_payload('{"format_version": 1}\n')
     assert payload == {"format_version": 1}
 
 
 def test_code_fence_is_no_longer_stripped():
     """S15(§8.2 v1.1 / 설계 §4.17 ⑤ — PoC I1): 코드펜스·전후 잡문을 벗겨내던 관대한 처리는
     제거됐다. 순수 JSON이 아니면 `invalid_output`으로 실패한다(규율 이완 금지)."""
-    with pytest.raises(convert_service.InvalidLlmOutputError) as excinfo:
-        convert_service._parse_json_payload('```json\n{"format_version": 1}\n```')
+    with pytest.raises(llm_output.InvalidLlmOutputError) as excinfo:
+        llm_output._parse_json_payload('```json\n{"format_version": 1}\n```')
     assert excinfo.value.impure is True
-    assert convert_service._fallback_error_info(excinfo.value)["kind"] == "invalid_output"
+    assert llm_output._fallback_error_info(excinfo.value)["kind"] == "invalid_output"

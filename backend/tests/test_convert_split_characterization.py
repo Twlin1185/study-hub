@@ -48,7 +48,7 @@ from services import llm_engine_service as engine_svc
 # ---------------------------------------------------------------------------
 from services import convert_service as _cs  # noqa: E402
 
-fetch_source = format_detect = llm_output = category_path = storage_paths = _cs  # PR-B 잎 모듈
+from services import category_path, fetch_source, format_detect, llm_output, storage_paths  # noqa: E402,F401  PR-B 잎 모듈
 jobs_base = _cs  # PR-D `services/jobs/_base`(`_new_job_base`·`rebuild_job_record`)
 labels = _cs  # PR-D `job_label`·`set_job_run_label` → `job_runner`
 convert_job = fetch_job = regenerate_job = explain_job = explain_extra_job = _cs  # PR-E

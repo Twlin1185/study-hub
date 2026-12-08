@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from services import convert_service, improve_service, llm_engine_service, preview_store
+from services import llm_output, storage_paths
 from services import codex_adapter
 from services.fetchers import registry as fetch_registry
 from services.fetchers.base import FetchedExam, FetchedFile, FetchedQuestion
@@ -112,7 +113,7 @@ def rig(monkeypatch) -> _Rig:
             job["_cancel_requested"] = True
         return True
 
-    real_parse = convert_service._parse_json_payload
+    real_parse = llm_output._parse_json_payload
 
     def fake_parse(text):
         if r.real_parse:
@@ -125,7 +126,7 @@ def rig(monkeypatch) -> _Rig:
     monkeypatch.setattr(convert_service, "_run_api_streaming", fake_api)
     monkeypatch.setattr(convert_service, "_set_phase", fake_set_phase)
     monkeypatch.setattr(convert_service, "_handle_engine_failure", fake_handle)
-    monkeypatch.setattr(convert_service, "_parse_json_payload", fake_parse)
+    monkeypatch.setattr(llm_output, "_parse_json_payload", fake_parse)
     monkeypatch.setattr(llm_engine_service, "record_engine_result", fake_record)
     monkeypatch.setattr(improve_service, "load_convert_prompt_with_casebook", lambda: "CONVERT_MD")
     monkeypatch.setattr(codex_adapter, "build_text_for_prompt", lambda path, group=None: "EXTRACTED_TEXT")
@@ -628,8 +629,8 @@ def _smoke_sample(group: str):
 
 
 def _smoke_tmp_file(tag: str, filename: str, data: bytes) -> Path:
-    """`convert_service.CONVERT_TMP_DIR`(conftest 격리값) **직속** 파일 — 원본 바이트의 `_tmp_path` 표현."""
-    directory = convert_service.CONVERT_TMP_DIR
+    """`storage_paths.CONVERT_TMP_DIR`(conftest 격리값) **직속** 파일 — 원본 바이트의 `_tmp_path` 표현."""
+    directory = storage_paths.CONVERT_TMP_DIR
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"smoke_{tag}_{filename}"
     path.write_bytes(data)
@@ -640,7 +641,7 @@ def _smoke_tmp_file(tag: str, filename: str, data: bytes) -> Path:
 def smoke(rig, monkeypatch):
     """rig 위에 — codex 추출 호출 기록 · 파싱 통과 · `create_preview` 가로채기."""
     state = SimpleNamespace(codex_calls=[], previews=[], real_parse=False)
-    rig_parse = convert_service._parse_json_payload  # rig의 센티넬 파서(`rig.real_parse`면 실제 파서로 위임)
+    rig_parse = llm_output._parse_json_payload  # rig의 센티넬 파서(`rig.real_parse`면 실제 파서로 위임)
 
     def parse_stub(text):
         if state.real_parse:
@@ -657,7 +658,7 @@ def smoke(rig, monkeypatch):
         return SimpleNamespace(preview_id="pv_smoke")
 
     monkeypatch.setattr(codex_adapter, "build_text_for_prompt", fake_text_for_prompt)
-    monkeypatch.setattr(convert_service, "_parse_json_payload", parse_stub)
+    monkeypatch.setattr(llm_output, "_parse_json_payload", parse_stub)
     monkeypatch.setattr(import_service, "create_preview", fake_create_preview)
     return state
 
@@ -782,6 +783,6 @@ def test_smoke_regression_case_builder_inputs(group, engine, rig, smoke, monkeyp
         assert len(job["_extra_tmp_paths"]) == 1
         attach_path = Path(job["_extra_tmp_paths"][0])
         assert attach_path.read_bytes() == data  # 케이스 tmp = sources 원본 바이트 그대로
-        assert attach_path.parent.resolve() == convert_service.CONVERT_TMP_DIR.resolve()
+        assert attach_path.parent.resolve() == storage_paths.CONVERT_TMP_DIR.resolve()
     _check_smoke_attach(engine, group, rig.calls[0], attach_path, data, smoke.codex_calls)
     assert smoke.previews == []

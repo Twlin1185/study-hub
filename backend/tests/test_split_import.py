@@ -20,6 +20,7 @@ from sqlalchemy.orm import sessionmaker
 from database import Base
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import convert_service as cs
+from services import llm_output
 from services import import_service, improve_service, preview_store, split_service
 
 
@@ -291,7 +292,7 @@ def _base_state(split_id: str, **overrides) -> dict:
 def test_apply_analyze_result_rejects_offset_outside_allowed_ranges():
     state = _base_state("spl_invalid_offset")
     split_service._remember_state(state)
-    with pytest.raises(cs.InvalidLlmOutputError):
+    with pytest.raises(llm_output.InvalidLlmOutputError):
         split_service.apply_analyze_result(
             "spl_invalid_offset", [{"offset": 500, "label": "창작된 경계"}]
         )
@@ -300,9 +301,9 @@ def test_apply_analyze_result_rejects_offset_outside_allowed_ranges():
 def test_apply_analyze_result_rejects_non_list_and_non_int_offset():
     state = _base_state("spl_invalid_shape")
     split_service._remember_state(state)
-    with pytest.raises(cs.InvalidLlmOutputError):
+    with pytest.raises(llm_output.InvalidLlmOutputError):
         split_service.apply_analyze_result("spl_invalid_shape", {"offset": 10, "label": "x"})
-    with pytest.raises(cs.InvalidLlmOutputError):
+    with pytest.raises(llm_output.InvalidLlmOutputError):
         split_service.apply_analyze_result("spl_invalid_shape", [{"offset": "10", "label": "x"}])
 
 

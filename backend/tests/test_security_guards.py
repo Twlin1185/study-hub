@@ -16,6 +16,7 @@ import main
 from database import Base, get_db
 from exceptions import NotFoundError
 from services import backup_service, convert_service, improve_service, split_service, upload_service
+from services import fetch_source
 
 client = TestClient(main.app)
 
@@ -221,7 +222,7 @@ def mem_db_override():
 
 @pytest.mark.parametrize("size", [150, 20_000])  # 150 = 스트리밍 차단 · 20000 = Content-Length 1차 차단
 def test_upload_limit_three_routes(monkeypatch, mem_db_override, size):
-    monkeypatch.setattr(convert_service, "MAX_DOWNLOAD_BYTES", 100)
+    monkeypatch.setattr(fetch_source, "MAX_DOWNLOAD_BYTES", 100)
     data = b"a" * size
 
     for url in ("/api/convert", "/api/import/split"):

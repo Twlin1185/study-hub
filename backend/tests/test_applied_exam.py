@@ -20,6 +20,7 @@ from exceptions import ValidationAppError
 from schemas.applied_exam import AppliedExamGenerateRequest, AppliedExamPrepareRequest
 from schemas.exam import ExamAnswerItem, ExamSubmitRequest
 from services import applied_exam_service, convert_service, exam_service, llm_engine_service, quiz_service
+from services import llm_output
 from services import source_match, tag_rule_service
 from services.source_match import SourceMatcher
 
@@ -567,15 +568,15 @@ def test_submit_applied_exam_wrong_answer_still_records_and_creates_review_note(
 # 요청 문항 수가 입력이다.
 # ---------------------------------------------------------------------------
 def test_invalid_output_action_applied_exam_branch_differs_from_convert():
-    applied_msg = convert_service._invalid_output_action(truncated=False, job_kind="applied_exam")
-    convert_msg = convert_service._invalid_output_action(truncated=False, job_kind="convert")
+    applied_msg = llm_output._invalid_output_action(truncated=False, job_kind="applied_exam")
+    convert_msg = llm_output._invalid_output_action(truncated=False, job_kind="convert")
     assert applied_msg != convert_msg
     assert "범위를 좁히거나 문항 수를 줄여 다시 시도해 보세요." == applied_msg
     assert "원본" not in applied_msg  # "원본을 과목·회차 단위로…" 류 문구가 새지 않는다
 
 
 def test_invalid_output_action_applied_exam_truncated_variant():
-    msg = convert_service._invalid_output_action(truncated=True, job_kind="applied_exam")
+    msg = llm_output._invalid_output_action(truncated=True, job_kind="applied_exam")
     assert "문항 수를 줄이거나" in msg
     assert "원본" not in msg
 

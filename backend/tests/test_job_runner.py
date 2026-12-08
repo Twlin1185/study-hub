@@ -212,6 +212,7 @@ from sqlalchemy.orm import sessionmaker  # noqa: E402
 import database  # noqa: E402
 from database import Base  # noqa: E402
 from services import convert_service as cs  # noqa: E402
+from services import storage_paths
 from services import import_run_service, llm_engine_service  # noqa: E402
 from test_job_runner_characterization import _Harness, _wait_until, _status  # noqa: E402
 
@@ -228,12 +229,12 @@ def h(monkeypatch):
 
 
 def _tmp_files():
-    return sorted(p.name for p in cs.CONVERT_TMP_DIR.iterdir())
+    return sorted(p.name for p in storage_paths.CONVERT_TMP_DIR.iterdir())
 
 
 def _mk(name: str, data: bytes = b"x"):
-    cs.CONVERT_TMP_DIR.mkdir(parents=True, exist_ok=True)
-    path = cs.CONVERT_TMP_DIR / name
+    storage_paths.CONVERT_TMP_DIR.mkdir(parents=True, exist_ok=True)
+    path = storage_paths.CONVERT_TMP_DIR / name
     path.write_bytes(data)
     return path
 
@@ -296,7 +297,7 @@ def test_waiting_cancel_deletes_tmp_after_cancelled_event(h):
 def test_files_outside_convert_tmp_dir_are_not_deleted(h, tmp_path):
     outside = tmp_path / "zz_outside.txt"
     outside.write_bytes(b"keep")
-    nested_dir = cs.CONVERT_TMP_DIR / "sub"
+    nested_dir = storage_paths.CONVERT_TMP_DIR / "sub"
     nested_dir.mkdir()
     nested = nested_dir / "zz_nested.txt"  # 직속이 아닌 하위 경로도 지우지 않는다
     nested.write_bytes(b"keep")

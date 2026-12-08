@@ -49,6 +49,7 @@ from schemas.import_schema import (
     SuggestRelationResult,
 )
 from services import (
+    category_path,
     doc_identity,
     embed_service,
     import_run_service,
@@ -322,9 +323,6 @@ def _normalize_suggest_categories(raw_value: object) -> Tuple[List[str], List[st
     구분자 통일·NFC·5단·60자)를 통과한 것만 채택한다. 형식 자체가 틀렸거나 정규화에
     실패한 원소가 하나라도 있으면 `'category_malformed'`, 최종 채택 경로가 0개면
     `'no_category'`를 반환한다(둘 다 항목 warning — errors 아님)."""
-    # 순환 임포트 회피(convert_service가 import_service를 임포트한다) — 지연 임포트.
-    from services import convert_service
-
     warnings: List[str] = []
     malformed = False
     if raw_value is None:
@@ -345,7 +343,7 @@ def _normalize_suggest_categories(raw_value: object) -> Tuple[List[str], List[st
         else:
             malformed = True
             continue
-        normalized_path = convert_service.normalize_category_path_lenient(candidate)
+        normalized_path = category_path.normalize_category_path_lenient(candidate)
         if normalized_path is None:
             malformed = True
             continue
@@ -1575,9 +1573,7 @@ def _apply_categories(
             # B4-S4/S6(설계 §4.11 추기) — 커밋 시점에도 관대 정규화기를 한 번 더 통과시킨다
             # (LLM 제안 경로가 그대로 승인됐을 수 있는 경로 — `>`·`\` 등 구분자 이형이나
             # 5단·60자 위반이 남아 있으면 조용히 건너뛴다. 커밋 트랜잭션 전체를 막지 않는다).
-            from services import convert_service
-
-            path = convert_service.normalize_category_path_lenient(approval)
+            path = category_path.normalize_category_path_lenient(approval)
             if not path:
                 continue
             existed_id, existed = _resolve_category_path(db, path)

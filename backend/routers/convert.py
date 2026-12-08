@@ -17,7 +17,8 @@ from starlette import status
 from database import get_db
 from exceptions import ValidationAppError
 from schemas.convert import ConvertJobStart, ConvertJobStatus
-from services import convert_service, import_run_service, llm_engine_service, upload_service
+from services import category_path as category_path_mod  # 함수 지역변수 `category_path`와 충돌 방지
+from services import convert_service, fetch_source, import_run_service, llm_engine_service, upload_service
 
 router = APIRouter(prefix="/api/convert", tags=["convert"])
 
@@ -42,7 +43,7 @@ async def start_convert(request: Request, db: Session = Depends(get_db)) -> Conv
     if content_type.startswith("multipart/form-data") or content_type.startswith(
         "application/x-www-form-urlencoded"
     ):
-        form = await upload_service.parse_form_limited(request, convert_service.MAX_DOWNLOAD_BYTES)
+        form = await upload_service.parse_form_limited(request, fetch_source.MAX_DOWNLOAD_BYTES)
         engine = str(form.get("engine") or "auto")
         raw_model = form.get("model")
         model = raw_model if isinstance(raw_model, str) and raw_model.strip() else None
@@ -83,7 +84,7 @@ async def start_convert(request: Request, db: Session = Depends(get_db)) -> Conv
         )
 
     # 분류 경로는 잡 생성 전에 검증한다 — 위반이면 파일 저장·큐 투입 없이 즉시 422(설계 §4.11).
-    category_path = convert_service.normalize_category_path(category_path)
+    category_path = category_path_mod.normalize_category_path(category_path)
 
     # S56(F63, 설계 §4.34 ②) — 반입 건(run)을 먼저 열고 잡에 `_run_id`를 심는다(응답 run_id 가산).
     if url:

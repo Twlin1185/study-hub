@@ -23,6 +23,7 @@ from sqlalchemy.orm import sessionmaker
 
 from database import Base
 from services import convert_service, import_service, improve_service, preview_store, source_match
+from services import llm_output
 
 
 # ---------------------------------------------------------------------------
@@ -412,23 +413,23 @@ def test_missing_content_is_tolerated_for_direct_upload(db):
 # ⑥ 순수 JSON 위반 = invalid_output (관대한 벗겨내기 없음)
 # ---------------------------------------------------------------------------
 def test_code_fenced_output_is_invalid_output():
-    with pytest.raises(convert_service.InvalidLlmOutputError) as excinfo:
-        convert_service._parse_json_payload('```json\n{"format_version": 1}\n```')
+    with pytest.raises(llm_output.InvalidLlmOutputError) as excinfo:
+        llm_output._parse_json_payload('```json\n{"format_version": 1}\n```')
     exc = excinfo.value
     assert exc.impure is True
-    info = convert_service._fallback_error_info(exc)
+    info = llm_output._fallback_error_info(exc)
     assert info["kind"] == "invalid_output"
     assert "순수 JSON" in info["message"]
 
 
 def test_prose_wrapped_output_is_invalid_output():
     text = '변환 결과입니다:\n{"format_version": 1}\n필요하면 알려주세요.'
-    with pytest.raises(convert_service.InvalidLlmOutputError):
-        convert_service._parse_json_payload(text)
+    with pytest.raises(llm_output.InvalidLlmOutputError):
+        llm_output._parse_json_payload(text)
 
 
 def test_pure_json_still_parses():
-    assert convert_service._parse_json_payload('  {"format_version": 1}  ') == {
+    assert llm_output._parse_json_payload('  {"format_version": 1}  ') == {
         "format_version": 1
     }
 
