@@ -179,14 +179,14 @@
 - [x] F-8 `pages/Flashcards.tsx` — `start(cards, categoryId)` · 복원 세션 `scope` 불일치 시 `reset()` 뒤 새 시작 · 렌더 순서(복원 세션 우선 — §2 F ⓙ) · 언마운트 `reset()` 유지 · 복원 안내 1줄.
 
 **PR-C `returnTo` + 퀴즈 결과 화면**
-- [ ] F-9 호출부 6곳에 `returnTo` 전달(§2 I 표 — `Study.tsx:659` · `ReviewNotes.tsx:61`·`:210` · `CurriculumDetail.tsx:124` · `WeaknessWidget.tsx:39` · `ExamRun.tsx:567`) · `Quiz.tsx:58`은 무변. 그 밖의 줄(요청 본문·오류 처리)은 건드리지 않는다.
-- [ ] F-10 `QuizRun.tsx` 종료 2곳(`:272`·`:415`) → `returnTo ?? '/quiz'` · 결과 화면 종료 버튼 글자 = `returnLabel`.
-- [ ] F-11 `QuizSummary` — [틀린 N문제 다시 풀기]·[오답노트](§2 J — 표시 조건 · 요청 본문 · `returnTo` 승계 · 오류 1줄 · 전송 중 비활성 · `Button` 부품).
+- [x] F-9 호출부 6곳에 `returnTo` 전달(§2 I 표 — `Study.tsx:659` · `ReviewNotes.tsx:61`·`:210` · `CurriculumDetail.tsx:124` · `WeaknessWidget.tsx:39` · `ExamRun.tsx:567`) · `Quiz.tsx:58`은 무변. 그 밖의 줄(요청 본문·오류 처리)은 건드리지 않는다.
+- [x] F-10 `QuizRun.tsx` 종료 2곳(`:272`·`:415`) → `returnTo ?? '/quiz'` · 결과 화면 종료 버튼 글자 = `returnLabel`.
+- [x] F-11 `QuizSummary` — [틀린 N문제 다시 풀기]·[오답노트](§2 J — 표시 조건 · 요청 본문 · `returnTo` 승계 · 오류 1줄 · 전송 중 비활성 · `Button` 부품).
 
 **PR-D 복습·플래시카드 완료 화면**
-- [ ] F-12 `Review.tsx` `ReviewSummary` — [오답노트](§2 K 1행 · 기존 `leave(to)` 경유).
-- [ ] F-13 `Flashcards.tsx` 완료 화면 — [이어하기로 계속 ▶](§2 K 2행 · `leaveHome`을 목적지 인자를 받는 형태로 — 확정 전송 순서 무변).
-- [ ] F-14 `hooks/useAppUpdate.ts` — 목록 무변 · `:24~25` 주석에 "세션은 복원되지만 보류 유지(stage-72 §2 H)" 1구.
+- [x] F-12 `Review.tsx` `ReviewSummary` — [오답노트](§2 K 1행 · 기존 `leave(to)` 경유).
+- [x] F-13 `Flashcards.tsx` 완료 화면 — [이어하기로 계속 ▶](§2 K 2행 · `leaveHome`을 목적지 인자를 받는 형태로 — 확정 전송 순서 무변).
+- [x] F-14 `hooks/useAppUpdate.ts` — 목록 무변 · `:24~25` 주석에 "세션은 복원되지만 보류 유지(stage-72 §2 H)" 1구.
 
 ### 묶음 V — 검증(메인 세션 · 브라우저 왕복은 `browser-debugger` 위임 가능)
 

@@ -23,6 +23,7 @@ function runningAssetName(): string | null {
 
 // 자동 새로고침 보류 라우트(FB-38ⓓ) — 풀이·편집 중 입력/세션이 날아가지 않게 한다. 정확 일치만
 // (접두 비교 금지: `/review-notes`가 `/review`에, `/notes`·`/docs/<id>`가 걸리지 않게).
+// 세션은 복원되지만 보류 유지(stage-72 §2 H — beforeunload·전송 중 제출·지역 상태 유실).
 const DEFERRED_EXACT = new Set(['/quiz/run', '/exam/run', '/review', '/flashcards', '/docs/new'])
 const DEFERRED_PATTERNS = [/^\/study\/[^/]+$/, /^\/notes\/[^/]+$/, /^\/docs\/[^/]+\/edit$/]
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useCategoryTree } from '../api/categories'
 import { useReviewNotes, useUpdateReviewNote } from '../api/reviewNotes'
 import { useCreateQuizSession } from '../api/quiz'
@@ -26,6 +26,7 @@ export default function ReviewNotesPage() {
   const navigate = useNavigate()
   const treeQuery = useCategoryTree()
   const start = useQuizSessionStore((s) => s.start)
+  const location = useLocation() // stage-72 §2 I — 퀴즈 종료 목적지(= 출발 화면)
   const createSession = useCreateQuizSession()
 
   const [resolvedFilter, setResolvedFilter] = useState<'' | 'unresolved' | 'resolved'>('unresolved')
@@ -58,7 +59,7 @@ export default function ReviewNotesPage() {
             setRetryError('재도전할 오답 문제가 없습니다.')
             return
           }
-          start(data.items, 'wrong_only', filters.category_id ?? null)
+          start(data.items, 'wrong_only', filters.category_id ?? null, location.pathname + location.search)
           navigate('/quiz/run')
         },
         onError: (e) => setRetryError(errMsg(e, '재도전 세션을 시작하지 못했습니다.')),
@@ -191,6 +192,7 @@ function TopGroupSection({
 function ReviewNoteCard({ note, onUpdate }: { note: ReviewNote; onUpdate: ReturnType<typeof useUpdateReviewNote> }) {
   const navigate = useNavigate()
   const start = useQuizSessionStore((s) => s.start)
+  const location = useLocation() // stage-72 §2 I — 퀴즈 종료 목적지(= 출발 화면)
   const createSession = useCreateQuizSession()
   const [noteText, setNoteText] = useState(note.note ?? '')
   const [error, setError] = useState<string | null>(null)
@@ -207,7 +209,7 @@ function ReviewNoteCard({ note, onUpdate }: { note: ReviewNote; onUpdate: Return
             setError('재도전할 문제를 찾지 못했습니다.')
             return
           }
-          start(data.items, 'sequential', null)
+          start(data.items, 'sequential', null, location.pathname + location.search)
           navigate('/quiz/run')
         },
         onError: () => setError('재도전을 시작하지 못했습니다.'),
