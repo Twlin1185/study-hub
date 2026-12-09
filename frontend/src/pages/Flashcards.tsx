@@ -66,21 +66,55 @@ export default function FlashcardsPage() {
         }))
 
   const status = useFlashcardSessionStore((s) => s.status)
+  const sessionScope = useFlashcardSessionStore((s) => s.scope)
   const start = useFlashcardSessionStore((s) => s.start)
   const reset = useFlashcardSessionStore((s) => s.reset)
 
-  // 데이터가 준비되면 세션 시작(한 번). 언마운트 시 리셋해 다음 진입에서 새 큐로 시작.
+  // stage-72 §2 F — hydration 뒤에만 세션 유무를 판정한다(복원 전 idle로 새로 시작해 덮어쓰지 않게).
+  const [hydrated, setHydrated] = useState(() => useFlashcardSessionStore.persist.hasHydrated())
   useEffect(() => {
-    if (status === 'idle' && !isLoading && cards.length > 0) {
-      start(cards)
+    if (hydrated) return
+    const unsub = useFlashcardSessionStore.persist.onFinishHydration(() => setHydrated(true))
+    if (useFlashcardSessionStore.persist.hasHydrated()) setHydrated(true)
+    return unsub
+  }, [hydrated])
+
+  // 복원된(또는 진행 중인) 세션이 현재 URL 범위와 같으면 쿼리 상태와 무관하게 그 세션을 그린다.
+  const sessionMatches = hydrated && status !== 'idle' && sessionScope === categoryId
+  // 범위가 다른 세션(같은 탭에서 다른 범위 주소를 연 경우)은 버리고 종전 흐름으로 새로 시작한다.
+  const sessionMismatch = hydrated && status !== 'idle' && sessionScope !== categoryId
+
+  useEffect(() => {
+    if (sessionMismatch) reset()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionMismatch])
+
+  // 데이터가 준비되면 세션 시작(한 번). 복원된 세션이 있으면(status !== 'idle') 덮어쓰지 않는다.
+  useEffect(() => {
+    if (hydrated && status === 'idle' && !isLoading && cards.length > 0) {
+      start(cards, categoryId)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, isLoading, cards.length])
+  }, [hydrated, status, isLoading, cards.length])
 
+  // 언마운트 시 리셋 — 화면을 떠나면 세션 종료(종전 그대로). 새로고침·탭 폐기는 언마운트가 아니라
+  // 페이지 소멸이라 이 정리가 돌지 않고, 저장된 세션이 복원된다.
   useEffect(() => {
     return () => reset()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  if (!hydrated) {
+    return (
+      <div className="p-4">
+        <h1 className="ui-sr-only">플래시카드</h1>
+        <Skeleton variant="card" />
+      </div>
+    )
+  }
+  // stage-72 §2 F ⓙ — 세션이 있으면 쿼리 로딩·오류·0건 분기보다 먼저(큐 모드에서 다 판정한 뒤 새로고침하면
+  // srs/today가 0건이라도 완료 화면이 떠야 한다).
+  if (sessionMatches) return <FlashcardSession />
 
   if (isLoading) {
     return (
@@ -139,6 +173,7 @@ function FlashcardSession() {
   const grade = useFlashcardSessionStore((s) => s.grade)
   const undo = useFlashcardSessionStore((s) => s.undo)
   const pending = useFlashcardSessionStore((s) => s.pending)
+  const restored = useFlashcardSessionStore((s) => s.restored)
   const clearPending = useFlashcardSessionStore((s) => s.clearPending)
   const reset = useFlashcardSessionStore((s) => s.reset)
 
@@ -317,6 +352,9 @@ function FlashcardSession() {
         </Button>
         <span className="text-sm text-muted">남은 {remaining}장</span>
       </div>
+
+      {/* stage-72 §2 G — 저장소에서 복원된 세션이면 1줄 안내(첫 동작 — 뒤집기·판정 — 에 사라진다). */}
+      {restored && <p className="mb-3 text-xs text-muted">보던 카드부터 이어서 엽니다</p>}
 
       <div className="mb-4">
         <ProgressBar value={cards.length > 0 ? index / cards.length : 0} label={`${index}/${cards.length}`} />
