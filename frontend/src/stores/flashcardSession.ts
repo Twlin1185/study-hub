@@ -1,5 +1,13 @@
 import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 import type { DocumentType } from '../api/types'
+import {
+  flashcardSessionStorage,
+  SESSION_KEYS,
+  SESSION_PERSIST_VERSION,
+  toPersistedFlashcard,
+} from './sessionPersist'
+import type { PersistedFlashcard } from './sessionPersist'
 
 // 플래시카드 큐 항목 — srs/today 항목과 documents 목록 항목 모두에서 만들 수 있다.
 // srs 큐 경로는 콘텐츠가 함께 오므로 embedded=true(별도 조회 불필요),
@@ -31,6 +39,9 @@ export interface PendingJudgment {
 
 interface FlashcardSessionState {
   status: FlashcardStatus
+  // stage-72 §2 F — 세션의 범위: category_id(범위 모드) 또는 null(큐 모드). 복원된 세션의 scope가
+  // 현재 URL과 다르면 화면이 reset 뒤 새로 시작한다.
+  scope: number | null
   cards: FlashcardCard[]
   index: number
   flipped: boolean
@@ -38,8 +49,11 @@ interface FlashcardSessionState {
   results: Record<number, number>
   // 아직 서버에 확정 전송하지 않은 직전 판정(undo 대상). null이면 되돌릴 판정 없음.
   pending: PendingJudgment | null
+  // stage-72 §2 G — 런타임 전용(저장 안 함): 저장소에서 복원된 active 세션이면 참. start·flip·
+  // setFlipped·grade·undo·reset에서 거짓 — "이어서 엽니다" 안내 1줄을 첫 동작에 지우는 신호.
+  restored: boolean
 
-  start: (cards: FlashcardCard[]) => void
+  start: (cards: FlashcardCard[], scope: number | null) => void
   flip: () => void
   setFlipped: (v: boolean) => void
   // 현재 카드에 판정(q)을 기록하고 다음 카드로 넘어간다. 마지막이면 finished.
@@ -53,22 +67,28 @@ interface FlashcardSessionState {
 
 const initialState = {
   status: 'idle' as FlashcardStatus,
+  scope: null as number | null,
   cards: [] as FlashcardCard[],
   index: 0,
   flipped: false,
   results: {} as Record<number, number>,
   pending: null as PendingJudgment | null,
+  restored: false,
 }
 
 // 설계 §7: flashcardSession은 지정된 zustand 로컬 스토어 3개 중 하나.
-export const useFlashcardSessionStore = create<FlashcardSessionState>((set, get) => ({
+// stage-72 §2 — sessionStorage(`study-hub:session:flashcard`)에 persist: 새로고침·탭 폐기 뒤 복원한다
+// (복원 = 앞면 · flipped 미저장 · pending 저장 → 복원 뒤 다음 판정·이탈에서 종전 경로로 전송).
+export const useFlashcardSessionStore = create<FlashcardSessionState>()(
+  persist(
+    (set, get) => ({
   ...initialState,
 
-  start: (cards) => set({ ...initialState, status: 'active', cards }),
+  start: (cards, scope) => set({ ...initialState, status: 'active', cards, scope }),
 
-  flip: () => set((s) => ({ flipped: !s.flipped })),
+  flip: () => set((s) => ({ flipped: !s.flipped, restored: false })),
 
-  setFlipped: (v) => set({ flipped: v }),
+  setFlipped: (v) => set({ flipped: v, restored: false }),
 
   grade: (q) => {
     const { cards, index, results } = get()
@@ -77,9 +97,9 @@ export const useFlashcardSessionStore = create<FlashcardSessionState>((set, get)
     const nextResults = { ...results, [card.document_id]: q }
     const pending: PendingJudgment = { document_id: card.document_id, q }
     if (index + 1 >= cards.length) {
-      set({ results: nextResults, status: 'finished', flipped: false, pending })
+      set({ results: nextResults, status: 'finished', flipped: false, pending, restored: false })
     } else {
-      set({ results: nextResults, index: index + 1, flipped: false, pending })
+      set({ results: nextResults, index: index + 1, flipped: false, pending, restored: false })
     }
   },
 
@@ -92,10 +112,33 @@ export const useFlashcardSessionStore = create<FlashcardSessionState>((set, get)
     const nextResults = { ...results }
     const card = cards[judgedIndex]
     if (card) delete nextResults[card.document_id]
-    set({ index: judgedIndex, results: nextResults, flipped: false, status: 'active', pending: null })
+    set({ index: judgedIndex, results: nextResults, flipped: false, status: 'active', pending: null, restored: false })
   },
 
   clearPending: () => set({ pending: null }),
 
   reset: () => set({ ...initialState }),
-}))
+    }),
+    {
+      name: SESSION_KEYS.flashcard,
+      version: SESSION_PERSIST_VERSION,
+      storage: flashcardSessionStorage,
+      partialize: (s): PersistedFlashcard => toPersistedFlashcard(s),
+      merge: (persisted, current) => {
+        const p = persisted as PersistedFlashcard | undefined
+        if (!p || p.status === 'idle') return current
+        return {
+          ...current,
+          status: p.status,
+          scope: p.scope,
+          cards: p.cards,
+          index: p.index,
+          results: p.results,
+          pending: p.pending,
+          flipped: false,
+          restored: p.status === 'active',
+        }
+      },
+    },
+  ),
+)

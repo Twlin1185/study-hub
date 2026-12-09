@@ -175,8 +175,8 @@
 - [x] F-6 `pages/ExamRun.tsx` — idle 가드 hydration 뒤 판정 · 더미 히스토리 중복 금지(`history.state?.examGuard`) · **마감 뒤 복원 확인 창**(§2 E — 그 동안 자동 제출 효과 `:200~207` 미발동 · [제출하고 결과 보기] = 기존 `doSubmit` · [기록 없이 끝내기] = `allowLeaveRef` 경로로 `reset()` → `/exam` · Esc·바깥 닫기 불가) · `doSubmit`의 `elapsedSeconds` 상한(§2 E) · 복원 안내 1줄. 화면이 살아 있는 채 0초 도달 = 자동 제출 무변.
 
 **PR-B 플래시카드 복원**
-- [ ] F-7 `stores/flashcardSession.ts` — `scope` 필드 · `start(cards, scope)` · `persist` 적용 · `restored` · 판정·뒤집기 액션에서 `restored` 해제.
-- [ ] F-8 `pages/Flashcards.tsx` — `start(cards, categoryId)` · 복원 세션 `scope` 불일치 시 `reset()` 뒤 새 시작 · 렌더 순서(복원 세션 우선 — §2 F ⓙ) · 언마운트 `reset()` 유지 · 복원 안내 1줄.
+- [x] F-7 `stores/flashcardSession.ts` — `scope` 필드 · `start(cards, scope)` · `persist` 적용 · `restored` · 판정·뒤집기 액션에서 `restored` 해제.
+- [x] F-8 `pages/Flashcards.tsx` — `start(cards, categoryId)` · 복원 세션 `scope` 불일치 시 `reset()` 뒤 새 시작 · 렌더 순서(복원 세션 우선 — §2 F ⓙ) · 언마운트 `reset()` 유지 · 복원 안내 1줄.
 
 **PR-C `returnTo` + 퀴즈 결과 화면**
 - [ ] F-9 호출부 6곳에 `returnTo` 전달(§2 I 표 — `Study.tsx:659` · `ReviewNotes.tsx:61`·`:210` · `CurriculumDetail.tsx:124` · `WeaknessWidget.tsx:39` · `ExamRun.tsx:567`) · `Quiz.tsx:58`은 무변. 그 밖의 줄(요청 본문·오류 처리)은 건드리지 않는다.
