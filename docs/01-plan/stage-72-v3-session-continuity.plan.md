@@ -1,6 +1,6 @@
 # Stage 72 — V3-08 세션 연속성: 풀이 세션 3종(퀴즈·모의고사·플래시카드) 새로고침·탭 폐기 복원 · 퀴즈 `returnTo` 복귀 · 결과 화면 다음 행동 · 복습·플래시카드 완료 화면 다음 행동 (v2.0.x · 핵심)
 
-> 상태: **착수 전** — 편성 2026-12-09 · 번호 72 · 선행 없음(V3-P2 = stage-71까지 완료 · v2.08.2 발행 대기와 무접촉 — 이 stage는 프론트 전용) · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 무접촉) · **사용자 확정 대기 0**(§2의 UX 선택지 U1~U6은 권고안 확정 · **사후 확인** — 이견 시 해당 규약만 교체) · **사용자 확인 항목 2**(§5 — 폰 실기기 백그라운드 복귀 · PC 사용감).
+> 상태: **구현·검토 완료(2026-12-09) — PR-A #183 · PR-B #185 · PR-C·D 합본 #186 머지(전 PR CI 2잡 통과) · **검토 조건부 통과(치명 0 · 중요 0 · 경미 4 — 3건 같은 사이클 수정 · 1건 FB-60 등재 — §7.4)** · v2.09.1 발행 대기 · 사용자 확인 2건(§5 10·11) 미실시 — 발행 뒤 확인** — 편성 2026-12-09 · 번호 72 · 선행 없음(V3-P2 = stage-71까지 완료 · v2.08.2 발행 대기와 무접촉 — 이 stage는 프론트 전용) · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 무접촉) · **사용자 확정 대기 0**(§2의 UX 선택지 U1~U6은 권고안 확정 · **사후 확인** — 이견 시 해당 규약만 교체) · **사용자 확인 항목 2**(§5 — 폰 실기기 백그라운드 복귀 · PC 사용감).
 > **버전 영향: 핵심**(CHANGELOG 머리 규약 ③ — "새 기능 표면"): 세션 복원(새로고침·탭 폐기 뒤 이어 풀기) · 퀴즈 종료 목적지 변경(`returnTo`) · 퀴즈 결과 화면의 새 버튼 2 · 복습·플래시카드 완료 화면의 새 버튼 — 사용자 체감이 큰 동작 변화. `v3.plan.md`가 V3-08을 "(핵심)"으로 명기 · 게이트 **G5** 담당. → 산출 버전 = 규약 ② MM+1·PP=1 = **v2.09.1 예정**(현재 `VERSION` 2.08.1 · stage-71 v2.08.2 발행 대기 — 핵심이라 어느 쪽이 먼저 발행돼도 2.09.1 · 완료·발행 순서로 확정 — 선점 없음). 단독 편성(동승 0). 마스터 §14 **M45** · §5 F 행 추가 없음(기존 퀴즈·모의고사·플래시카드 기능의 동작 확장 — stage-70/M44 선례) · §15 R 신설 0(DDL 0 — 리스크 정본 = `v3.plan.md` §8 **V-R3**).
 > 생성 경위: `backlog.md` §1 **V3-P3**(정본 `v3.plan.md` §4 P3 **V3-08** — 게이트 **G5** · V3-10의 선행). 같은 행의 V3-09(D-V3 미확정)·V3-10(D-V1 미확정 · FB-39)·V3-11(이행 완료)은 이 stage가 아니다. FB·D 출처 없음(감사 기반 계획 단계).
 > 정본 포인터: 범위·순서·DoD = `v3.plan.md` V3-08 · 게이트 = 같은 문서 §2 **G5** · 리스크 = §8 **V-R3** · 미검증 한계 = §7(실화면 실측 — 이 stage는 §2 A로 이행) · 화면·상태 계약 = 설계 `.screens.md` **§7 `[S72]`**(저장 스키마·복원 규칙 정본) + §5.6·§5.7·§5.12 `[S72]` · **DDL 0 · API 0 · 백엔드 0 · 신규 의존 0**(`zustand` ^5.0.14의 `persist` 미들웨어는 기존 패키지 내장 — D10/R40 무관) · 불변 규칙 1·2·5·9·10.
@@ -162,7 +162,7 @@
   - ⑤ Grep 재확인: 퀴즈 `start(` 호출부 7 · 모의고사 2 · 플래시카드 1(§1과 다르면 표 갱신) · 커리큘럼 라우트 접두(`App.tsx`) · 학습 화면 재진입 시 첫 화면(복귀 뒤 사용자가 보는 것 — 기록만).
   - ⑥ `jiti`로 `stores/*.ts`(타입 import만 있는 순수 모듈) 로드 가능 확인 → `s72` 스크립트 형태 확정.
   - ⑦ (가능하면) 데스크톱 Chrome의 탭 폐기(`chrome://discards`) 뒤 `sessionStorage` 유지 확인 — 폰 실기기 확인(§5)의 사전 근거. 불가면 "미실측"으로 기록.
-- [ ] B-1 백엔드 무변 확인 — 구현 PR 전체에서 `backend/**`·`alembic/**`·`prompts/**` diff 0.
+- [x] B-1 백엔드 무변 확인 — 구현 PR 전체에서 `backend/**`·`alembic/**`·`prompts/**` diff 0.
 
 ### 묶음 F — 프론트(frontend-dev · 수정은 Edit 도구로)
 
@@ -190,9 +190,9 @@
 
 ### 묶음 V — 검증(메인 세션 · 브라우저 왕복은 `browser-debugger` 위임 가능)
 
-- [ ] V-1 PR마다: `npm run typecheck` · `npm run lint:ci` · `npm run verify`(12/12 — `s72` PASS) · `npm run build`(성공/실패만) · `scripts/invariant-scan.ps1` PASS(신규 위반 0 — 색 하드코딩 포함).
-- [ ] V-2 불변 1 정적 확인: `sessionPersist.ts` 밖에서 `sessionStorage`의 세션 키 3개를 쓰는 코드 0(Grep `study-hub:session:`) · 스토어 3개의 `partialize`가 F-1 함수만 호출 · 저장 변환 함수에 객체 전개 0.
-- [ ] V-3 브라우저 스모크(B-0과 같은 서버 규칙 · PC 폭 + 390px · 결과를 §7에 표로):
+- [x] V-1 PR마다: `npm run typecheck` · `npm run lint:ci` · `npm run verify`(12/12 — `s72` PASS) · `npm run build`(성공/실패만) · `scripts/invariant-scan.ps1` PASS(신규 위반 0 — 색 하드코딩 포함).
+- [x] V-2 불변 1 정적 확인: `sessionPersist.ts` 밖에서 `sessionStorage`의 세션 키 3개를 쓰는 코드 0(Grep `study-hub:session:`) · 스토어 3개의 `partialize`가 F-1 함수만 호출 · 저장 변환 함수에 객체 전개 0.
+- [x] V-3 브라우저 스모크(B-0과 같은 서버 규칙 · PC 폭 + 390px · 결과를 §7에 표로):
   - ⓐ **G5**: 모의고사 진행 중(답 3개 이상 · 다른 문항으로 이동) 새로고침 → 같은 문항·답안 유지 · 남은 시간이 새로고침 전 마감 시각 기준으로 이어짐(초 단위 대조) · 복원 안내 1줄 → 첫 동작에 사라짐.
   - ⓑ 저장소 확인: 진행 중 `sessionStorage['study-hub:session:exam']`·`…:quiz` 문자열에 `"answer"`·`"explanation"` 키가 **미답 문항에 대해 0**(퀴즈는 답한 문항의 `result` 안에만 · 시험은 제출 전 0회).
   - ⓒ 모의고사 마감 뒤 복원: 저장소의 `deadlineAt`을 과거로 고친 뒤 새로고침 → 자동 제출 **없음** + 확인 창 → [기록 없이 끝내기] = `/exam` · 서버 `attempts` 증가 0 / [제출하고 결과 보기] = 결과 화면 · `elapsed_seconds` ≤ 제한 시간.
@@ -207,14 +207,14 @@
   - ⓛ 플래시카드 완료: [이어하기로 계속 ▶] 이동 시 미전송 판정 전송 · 이어할 분류가 없으면 [홈으로]만.
   - ⓜ 저장 실패 내성: `sessionStorage.setItem`을 예외를 던지게 바꾼 뒤(콘솔) 퀴즈 진행 → 화면 정상 · 경고 1회.
   - ⓝ 3테마(시험지·독서실·다크)에서 복원 안내 줄·확인 창·새 버튼 대비 육안 확인(테마는 설정 토글로만).
-- [ ] V-4 `stage-reviewer` 검토(Opus) — 중점: 불변 1(§2 D) · 미전송 판정의 중복·누락 전송 0 · `time_spent` 오염 0 · 모의고사 히스토리 가드 · §4 준수.
+- [x] V-4 `stage-reviewer` 검토(Opus) — 중점: 불변 1(§2 D) · 미전송 판정의 중복·누락 전송 0 · `time_spent` 오염 0 · 모의고사 히스토리 가드 · §4 준수.
 
 ### 묶음 D — 문서(PR-E)
 
-- [ ] D-1 이 문서 체크박스 `[x]` · §7 완료 기록(B-0 실측 · PR별 요약 · V-3 표 · 검토 결과 · 편차).
-- [ ] D-2 설계 `.screens.md` §7·§5.6·§5.7·§5.12 `[S72]`의 "착수 전" → "구현 실측 확정" + 편차(판번 +1 · 머리말 회전 — 넘치는 줄은 `docs/04-archive/design-changelog.md`로 원문 이동).
-- [ ] D-3 `docs/manual/user-manual.html` — 퀴즈·모의고사·플래시카드 절에 "새로고침해도 이어서" · 모의고사 "시간은 계속 흐름 · 마감 뒤에는 확인 창" · 퀴즈 결과 화면 버튼 · 복귀 목적지.
-- [ ] D-4 §6 완료 절차 전건(CHANGELOG · stage-index · backlog · `v3.plan.md` · 마스터 M45).
+- [x] D-1 이 문서 체크박스 `[x]` · §7 완료 기록(B-0 실측 · PR별 요약 · V-3 표 · 검토 결과 · 편차).
+- [x] D-2 설계 `.screens.md` §7·§5.6·§5.7·§5.12 `[S72]`의 "착수 전" → "구현 실측 확정" + 편차(판번 +1 · 머리말 회전 — 넘치는 줄은 `docs/04-archive/design-changelog.md`로 원문 이동).
+- [x] D-3 `docs/manual/user-manual.html` — 퀴즈·모의고사·플래시카드 절에 "새로고침해도 이어서" · 모의고사 "시간은 계속 흐름 · 마감 뒤에는 확인 창" · 퀴즈 결과 화면 버튼 · 복귀 목적지.
+- [x] D-4 §6 완료 절차 전건(CHANGELOG · stage-index · backlog · `v3.plan.md` · 마스터 M45).
 
 ## 4. 이 단계에서 하지 않는 것 (불변 규칙 9 — 이 절이 우선)
 
@@ -237,7 +237,7 @@
 2. **불변 1(V-R3)**: `s72` 스크립트 ⓐ~ⓙ 전건 통과 + V-2 정적 확인 + V-3 ⓑ(실제 저장소 문자열) — 미답 문항의 정답·해설 0.
 3. 퀴즈·플래시카드 복원: V-3 ⓔⓕⓖ 통과 · `time_spent` 오염 0 · `srs/answer` 중복·누락 전송 0.
 4. 마감 뒤 복원: V-3 ⓒ 통과 — 사용자 동작 없는 제출 0 · `elapsed_seconds` 상한.
-5. `returnTo`·결과 화면: V-3 ⓗⓘⓙ 통과 — 호출부 7곳의 종료 목적지·버튼 글자가 §2 I 표와 일치 · 챕터 재도전 뒤 복귀 탭 수가 B-0 대비 감소(수치 기록).
+5. `returnTo`·결과 화면: V-3 ⓗⓘⓙ 통과 — 호출부 7곳의 종료 목적지·버튼 글자가 §2 I 표와 일치 · 챕터 재도전 뒤 복귀 탭 수가 B-0 대비 감소(수치 기록). ← 실측: **챕터 복귀 4클릭 이상 → 1클릭**(§7.3 ⓘ).
 6. 복습·플래시카드 완료 화면: V-3 ⓚⓛ 통과.
 7. 회귀 0: 모의고사 뒤로가기·링크 이탈 가드(V-3 ⓓ) · 화면이 살아 있는 채 0초 자동 제출 · 플래시카드 undo · 복습 흐름이 종전과 같다.
 8. 게이트: `typecheck` · `lint:ci`(경고 증가 0) · `verify` 12/12 · `build` · `invariant-scan` PASS · CI 2잡 전 PR 통과 · `backend/**` diff 0 · 신규 의존 0(`package.json` dependencies·devDependencies diff 0).
@@ -279,4 +279,74 @@
 | ⑥ jiti | `sessionPersist.ts`(타입 import만) 로드 가능 — `s72` 스크립트가 그 형태 |
 | ⑦ 탭 폐기 | `sessionStorage`는 새로고침 뒤 유지 확인 · `chrome://discards`는 자동화 도구가 내부 URL을 거부 → **미실측**(§5 사용자 확인 10이 담당) |
 
-부수 관찰(범위 밖 — 기록만): 퀴즈 랜덤 모드·일부 챕터에 보기 없는 주관식 문항이 섞이면 답할 UI가 없어 진행이 막힌다(사본 DB 실측).
+부수 관찰(범위 밖 — 기록만): 퀴즈 랜덤 모드·일부 챕터에 보기 없는 주관식 문항이 섞이면 답할 UI가 없어 진행이 막힌다(사본 DB 실측). → §7.6 FB-60ⓔ로 등재.
+
+### 7.2 PR별 요약 (전부 main 머지 · PR마다 CI 2잡 통과)
+
+| PR | 내용 | 게이트 |
+|---|---|---|
+| **PR-A #183** | 신규 `frontend/src/stores/sessionPersist.ts`(저장 타입 3 · 변환 3 · 복원 검증 3 · `sanitizeReturnTo` · `returnLabel` · `isPastDeadline` · `examElapsedSeconds` · 자체 `PersistStorage` 래퍼 `createSessionStorage` · 컴파일 타임 단언 `NoAnswerKeys`) + 신규 `frontend/scripts/s72-session-persist.mjs`(단언 **91** — §2 M ⓐ~ⓙ) + `scripts/verify.mjs` 등록(11 → 12) · `stores/quizSession.ts`·`examSession.ts` persist · `restored` · 퀴즈 `returnTo` 필드(저장만) · `pages/QuizRun.tsx`·`ExamRun.tsx` — hydration 뒤 idle 가드 · 더미 히스토리 중복 금지 · 마감 뒤 복원 확인 창 · `elapsed_seconds` 상한 · 복원 안내 1줄 · 자동 다음 억제 | V-3 ⓐ~ⓔ |
+| **PR-B #185** | `stores/flashcardSession.ts` persist · `scope` · `restored` · `pages/Flashcards.tsx` `start(cards, scope)` · 범위 불일치 시 `reset()` 뒤 새 시작 · 렌더 순서(복원 세션이 쿼리 로딩·0건 분기보다 먼저) · 언마운트 `reset()` 유지 | V-3 ⓕⓖ |
+| **PR-C·D 합본 #186** | `returnTo` 호출부 6곳(`Study.tsx` · `ReviewNotes.tsx` 2 · `CurriculumDetail.tsx` · `components/WeaknessWidget.tsx` · `ExamRun.tsx` 결과 재도전) · `QuizRun.tsx` 종료 2곳 + `returnLabel` 글자 · `QuizSummary` [틀린 N문제 다시 풀기]·[오답노트] · `Review.tsx` 완료 [오답노트] · `Flashcards.tsx` 완료 [이어하기로 계속 ▶] · `hooks/useAppUpdate.ts` 주석 1구(목록 무변) + 스모크 결함 ⓗ 수정(`leavingRef`) + 검토 경미 ②③④ 수정 | V-3 ⓗ~ⓛ |
+| **PR-E**(이 문서 묶음) | 지시서 §7 · 설계 `[S72]` 실측 확정(Design v1.93) · 매뉴얼 7·8·10장 · CHANGELOG · stage-index · backlog · `v3.plan.md` · 마스터 M45 · 별지 FB-60 | backlog-scan PASS |
+
+**게이트(최종)**: `typecheck` 통과 · `lint:ci` 경고 21(증가 0) · `verify` **12/12**(`s72` 91 PASS) · `build` 성공 + `frontend/dist` 갱신 커밋 · `invariant-scan` PASS(신규 위반 0) · `backend/**`·`alembic/**`·`prompts/**`·`package.json`·`package-lock.json` diff 0(B-1 · 신규 의존 0) · CI 2잡 전 PR 통과.
+
+**구현 방식 요점**: ⓐ B-0 ①에 따라 zustand `createJSONStorage` 대신 자체 `PersistStorage`(읽기·파싱·버전·형태 검증을 `getItem` 안에서 — 실패 = 키 삭제 + `null` · `setItem` 예외 흡수 + `console.warn` 1회 · idle이면 키 삭제) ⓑ 마감 뒤 복원 확인 창 = `ExamRun.tsx` 지역 컴포넌트 `ExpiredExamDialog`(공용 `Modal`·`ConfirmDialog`는 닫기를 항상 제공해 미사용 · 기존 훅 `useOverlay(closeOnEsc:false)` 재사용 · `components/ui` 신설·variant 0) · 판정은 마운트 시점 1회 ⓒ 퀴즈 명시 종료 시 idle 가드가 `returnTo` 이동을 덮지 않게 `leavingRef`(`ExamRun`의 `allowLeaveRef`와 같은 구조) ⓓ 결과 화면 [틀린 N문제 다시 풀기]는 화면을 떠나지 않고 새 세션을 열므로 세션이 바뀌면(`startedAt` 변화) 자동 다음 억제 인덱스를 지운다 ⓔ 복원 시 자동 다음 억제는 **이미 답한 문항으로 복원됐을 때만**(미답 문항은 답한 뒤 종전대로 자동 다음 — 검토 경미 ②).
+
+**V-2 정적 확인**: `sessionPersist.ts` 밖에서 `study-hub:session:`·`sessionStorage`를 직접 쓰는 코드 0(주석 제외) · 스토어 3개 `partialize` = `toPersisted*`만 · 저장 변환에 객체 전개 0.
+
+### 7.3 V-3 브라우저 스모크 (임시 서버 `127.0.0.1:8765` · 사본 DB · PC 폭 + 390px iframe — 여러 회차 · 종료 + 리스너 부재 확인)
+
+| 항목 | 결과 |
+|---|---|
+| ⓐ G5 | **통과**(PC·390px) — 진짜 reload(`navigation.type=reload`) 전후 `/exam/run` · 같은 문항(5/10) · 답 3개 · `deadlineAt` 동일 · 화면 남은 시간 = `deadlineAt − now`(오차 0초) · 안내 1줄 → 첫 동작에 사라짐 |
+| ⓑ 저장소 | **통과** — 시험 제출 전 `"answer"`·`"explanation"` 0회 · `items[0]` 키 9 · 퀴즈 `questions[0]` 키 7 · `"explanation"`은 답한 문항의 `answers.{id}.result` 안에만 · `cardShownAt`·`restored` 문자열 없음 |
+| ⓒ 마감 뒤 복원 | **통과** — `deadlineAt`을 과거로 고쳐 reload: 5초간 submit 요청 0 + 확인 창(문구·N/M 일치 · Esc·바깥 클릭 불가) · [기록 없이 끝내기] → `/exam` · 키 삭제 · submit 0 / [제출하고 결과 보기] → 결과 화면 · `elapsed_seconds` = 900(15분 제한 · 마감 15분 지난 조건 — 상한 적용). 대조: `deadlineAt = now+9초`로 reload → 확인 창 없이 0초 자동 제출(무변) |
+| ⓓ 히스토리 | **통과** — reload 전후 `history.length` 15→15 · state `{examGuard:true}` → `{examGuard:true, idx:0}`(더미 추가 0) · 뒤로가기 → 이탈 확인 → [나가기] → `/exam`(빈 화면 아님) · 결과 화면 reload → 결과 유지 |
+| ⓔ 퀴즈 | **통과** — 미답 문항 reload → 같은 문항 + 안내 → 답하면 사라짐 · `time_spent` = 24(reload 이후 24.3초 · reload 전 37초 미포함) · 답한 문항 reload → 판정 줄·해설 유지 · 자동 다음 on + 정답 문항 reload → 넘어가지 않음(진짜 reload로 3.5초 확인 — 메인 세션 재확인 포함) · 미답 문항 복원 뒤 정답 → 자동 다음 정상 · 결과 화면 reload → 유지 · 저장소 없이 `/quiz/run` → `/quiz` |
+| ⓕ 플래시카드(범위) | **통과**(PC·390px) — 3장 판정 뒤 reload → 3/4 4번째 카드 앞면 + 안내 · `pending` 복원 · `srs/answer` 카드 4장 각 1회(중복 0 · 되돌린 판정 미전송) · 완료 화면 reload → 유지 · 복원 뒤 undo 정상 |
+| ⓖ 플래시카드(큐) | **통과** — 1장 판정 뒤 reload → 2번째 카드 · 전부 판정 뒤 완료 화면에서 reload → **완료 화면 유지**(그때 `srs/today` flashcard 1건 = 미전송분) · 범위 세션 뒤 `/flashcards`로 이동 → 범위 세션 폐기(새 세션) · 화면을 떠났다 돌아오면 새 세션 · 중도 [종료] → `/` · 키 삭제 |
+| ⓗ `returnTo` | **1차 실패 → 수정 → 재실측 통과** — 1차: 버튼 글자·저장값은 맞는데 도착이 전부 `/quiz`(`reset()`이 status를 idle로 바꾸는 순간 idle 가드가 `navigate('/quiz',{replace})`로 덮음 — **검토(코드 대조)는 놓쳤고 브라우저 스모크가 잡았다**) → `leavingRef` 수정 → 7 출발지 전부 기대 도착(결과 화면 돌아가기 + 중도 종료 · `/exam/run` 복귀 시 결과 리포트 재표시 · 키 삭제) |
+| ⓘ 챕터 복귀 | **통과** — 결과 화면 → 챕터 = **1클릭**(B-0 기준선 = 최소 4클릭 또는 뒤로가기 2회) · 도착 `/study/3` 첫 화면 = 그 챕터의 첫 단계(진행 미복원 — 종전 그대로) |
+| ⓙ `QuizSummary` | **통과** — 버튼 3개 순서·PC 가로/390px 세로(가로 넘침 0) · [틀린 2문제 다시 풀기] → 같은 `/quiz/run`에서 2문항 세션(요청 `{mode:'sequential',count:2,document_ids:[…],category_id:3}`) · `returnTo` 승계(2차 세션 종료 → `/study/3`) · [오답노트] 이동 뒤 뒤로가기 = 결과 화면 · 전부 정답 = 버튼 1개 · 오답노트 출발 세션 = [오답노트] 없음 · 새 세션에서 자동 다음 정상 · 재도전 실패 문구 = 버튼 묶음 아래 |
+| ⓚ 복습 | **통과** — 복습 새로고침(§2 L): 4건 중 1건 답 → reload → 남은 3건 1/3 · 답한 문제 재등장 0 · 완료 화면(틀린 문제 있는 세션): 버튼 순서 [마지막 판정 되돌리기] → [이어하기로 계속 ▶](주) → **[오답노트]**(보조) → [홈으로](보조) · [오답노트] 클릭 → `/review-notes` + 미전송 플래시카드 판정 1건 전송(중복 0) · 대조: 틀린 문제 없는 세션 = [오답노트] 없음 |
+| ⓛ 플래시카드 완료 | **통과** — [마지막 판정 되돌리기]·[이어하기로 계속 ▶](주)·[홈으로](보조) · [이어하기로 계속 ▶] → `/study/9` + 마지막 판정 1건 전송(중복 0) + 키 삭제 · `study/continue` 0건일 때 [홈으로]만 = **미실측**(§7.5) |
+| ⓜ 저장 실패 | **통과** — `setItem`이 QuotaExceededError를 던져도 화면 오류 0 · `console.warn` "[session-persist] …" 1회 |
+| 손상 폐기 | **통과** — `{bad json`·`version:99` → 초기 상태 + 키 삭제(퀴즈) · 플래시카드 손상 값 → 새 세션 |
+| ⓝ 3테마 | **통과** — 대비비(getComputedStyle): 복원 안내 5.23/5.28/7.69 · 주 버튼 10.34/9.54/7.43 · 보조 버튼 15.52/14.33/13.38 · 마감 확인 창 본문 15.81/14.88/10.2(시험지/독서실/다크) |
+
+**DoD 판정**: 1(G5 자동 검증분) = ⓐ 통과 · 2(불변 1) = `s72` 91 + V-2 + ⓑ 통과 · 3 = ⓔⓕⓖ 통과(`time_spent` 오염 0 · `srs/answer` 중복·누락 0 — 세션 안 경로 기준 · 앱 안 이동 이탈의 기존 누락 1건은 §7.6 FB-60ⓐ) · 4 = ⓒ 통과 · 5 = ⓗⓘⓙ 통과 — **챕터 재도전 뒤 복귀 4클릭 이상 → 1클릭** · 6 = ⓚⓛ 통과 · 7(회귀 0) = ⓓ·ⓒ 대조·ⓕ undo·ⓚ 통과 · 8 = §7.2 게이트 · 9 = §7.4. **사용자 확인 10·11 = 미실시**(발행 뒤 확인 — 발행 관례).
+
+### 7.4 검토 (`stage-reviewer` · Opus · 2026-12-09) — **조건부 통과: 치명 0 · 중요 0 · 경미 4 + 관찰 1**
+
+검토는 스토어를 가짜 `sessionStorage` 위에 실제로 띄워 13건을 확인했다.
+
+| # | 지적 | 처리 |
+|---|---|---|
+| 경미 ① | 개발 서버(`npm run dev`)의 StrictMode 이중 마운트에서는 플래시카드 페이지 언마운트 `reset()`이 복원 직후 돌아 복원이 안 된다 — **배포본(서빙 `dist`)은 무영향** | 미수정 · **FB-60ⓒ 등재** |
+| 경미 ② | 복원 시 미답 문항까지 자동 다음을 억제 | **같은 사이클 수정** — 이미 답한 문항으로 복원됐을 때만 억제(§7.2 요점 ⓔ) |
+| 경미 ③ | 재도전 실패 문구 위치가 설계(버튼 아래)와 다름 | **같은 사이클 수정** — 버튼 묶음 아래 |
+| 경미 ④ | `s72` 단언 1건이 `null`에도 통과 | **같은 사이클 수정** — `!== null` 추가 |
+| 관찰 | 마감 뒤 복원 판정·자동 다음 억제 초기값이 마운트 시점 `getState()`라 저장소를 비동기로 바꾸면 hydration 가드 밖 — 현행 동기 저장소에서는 정상 | 기록만 |
+
+**검토가 놓친 것 1건 = V-3 ⓗ**(명시 종료 중 idle 가드가 `returnTo` 이동을 덮음 — 코드 대조로는 안 보이고 브라우저 스모크가 잡았다 · `leavingRef`로 수정 후 재실측 통과).
+
+### 7.5 편차·미실측
+
+- **편차 ①(PR 구성)**: §2 O는 PR-C·PR-D를 따로 뒀으나 `frontend/dist` 신선도(한 빌드 = 한 `dist`) 때문에 **합본 1 PR(#186)**. 게이트·범위 무변.
+- **편차 ②(저장소 래퍼)**: §2 F 첫 줄의 `createJSONStorage` 대신 **자체 `PersistStorage`**(B-0 ① 판정 — `setItem` 예외 전파 · 파싱 예외 시 `hasHydrated()` 거짓 고착). 동기 복원·hydration 뒤 판정 규약은 그대로.
+- **편차 ③(확인 창 부품)**: 마감 뒤 복원 확인 창은 공용 `Modal`/`ConfirmDialog`가 닫기를 항상 제공해 §2 E "닫기 불가"를 만족하지 못하므로 `ExamRun.tsx` **지역 컴포넌트**로(기존 `useOverlay` 재사용 · `components/ui` 신설·variant 0 — §4 준수).
+- **편차 ④(자동 다음 억제 범위)**: §2 F "복원된 현재 문항의 자동 다음을 끈다"를 **답한 문항으로 복원됐을 때만**으로 좁힘(검토 경미 ② — 미답 문항은 복원 뒤 답하면 종전대로 자동 다음).
+- **미실측**: ⑴ 탭 폐기(`chrome://discards` — 자동화 도구가 내부 URL 거부 → 사용자 확인 10) ⑵ 오답노트 필터 쿼리가 걸린 출발 경로(이 화면은 필터를 URL에 싣지 않아 해당 경우 없음) ⑶ `study/continue` 0건일 때 플래시카드 완료 [홈으로]만(사본 DB에서 0건을 만들 수 없음 — 코드 조건만).
+
+### 7.6 범위 밖 발견 → **FB-60** 등재(별지 `editor-v2.plan.md` §13 · `backlog.md` §2 — 이 stage에 구현 추가 0)
+
+번호: 지시서 작성 시점 예상 "FB-59"는 같은 날 사용자 등재(수식 원시 텍스트 노출)가 먼저 차지해 **FB-60**.
+
+- ⓐ **(결함 · stage-72 이전부터)** 플래시카드 진행 중 앱 안 이동(하단 탭·사이드바·뒤로가기)으로 떠나면 마지막 판정 1건의 `srs/answer`가 빠진다 — `Flashcards.tsx` 페이지의 언마운트 `reset()`(부모 정리)이 `FlashcardSession`의 언마운트 flush(자식 정리)보다 먼저 돌아 `pending`이 지워진 뒤 자식이 `null`을 읽는다(React 19.2.8 실행 확인: parent-cleanup → child-cleanup).
+- ⓑ 복원된 플래시카드 세션의 범위가 현재 URL과 달라 `reset`할 때 미전송 판정 1건이 버려진다(종전에도 새로 열면 전부 소실 — 회귀 아님).
+- ⓒ 개발 서버 StrictMode에서 플래시카드 복원 불가(§7.4 경미 ①).
+- ⓓ (관찰 — 수용된 잔여) 답안·시험 제출 요청이 진행 중일 때 새로고침하면 서버엔 기록되고 화면은 미답으로 복원돼 다시 제출할 수 있다 · 탭 복제도 같다(§4 제외 범위).
+- ⓔ (관찰) 퀴즈 랜덤 모드·일부 챕터에 보기 없는 주관식 문항이 섞이면 답할 UI가 없어 진행이 막힌다(사본 DB 실측 — 기존 FB 중복 없음).
+- ⓕ (관찰) 설정에서 테마를 "독서실" → "시스템 따름"으로 되돌리면 `localStorage.theme_light`가 `reading`으로 남는다(의도 여부 미확인).

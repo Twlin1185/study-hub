@@ -138,7 +138,10 @@ export default function QuizRunPage() {
   // 넘어가지 않게 · 사용자가 [다음]). restored 플래그가 꺼져도 그 문항에서 유지된다.
   const [autoCancelledIndex, setAutoCancelledIndex] = useState<number | null>(() => {
     const s = useQuizSessionStore.getState()
-    return s.restored && s.status === 'active' ? s.currentIndex : null
+    if (!s.restored || s.status !== 'active') return null
+    // 이미 답한 문항으로 복원됐을 때만(미답 문항은 답한 뒤 자동 다음이 종전대로 동작한다).
+    const cur = s.questions[s.currentIndex]
+    return cur && s.answers[cur.document_id] ? s.currentIndex : null
   })
   // stage-72 §2 J — 결과 화면의 [틀린 N문제 다시 풀기]는 이 화면을 떠나지 않고 새 세션을 연다(재마운트
   // 없음). 지난 세션의 억제 인덱스가 새 세션의 같은 번호 문항에 남지 않게 세션이 바뀌면 지운다.
@@ -159,6 +162,10 @@ export default function QuizRunPage() {
   }, [hydrated])
   // 제출 in-flight 가드(FB-38ⓒ) — 키보드 핸들러의 stale closure와 무관하게 중복 제출을 막는다.
   const submittingRef = useRef(false)
+  // stage-72 §2 I — 명시 종료(결과 화면 돌아가기 · 중도 종료 확정) 중에는 idle 가드가 `/quiz`로 덮어쓰지
+  // 않는다(reset()이 status를 idle로 바꾸면 가드가 returnTo 이동을 replace로 가로챈다 — ExamRun의
+  // allowLeaveRef와 같은 구조).
+  const leavingRef = useRef(false)
 
   // 새로고침/닫기 시 세션 종료 확인 (설계 §5.6 — 진행 중인 세션 이탈은 브라우저 경고)
   useEffect(() => {
@@ -179,7 +186,7 @@ export default function QuizRunPage() {
   }, [status])
 
   useEffect(() => {
-    if (hydrated && status === 'idle') {
+    if (hydrated && status === 'idle' && !leavingRef.current) {
       navigate('/quiz', { replace: true })
     }
   }, [hydrated, status, navigate])
@@ -296,6 +303,7 @@ export default function QuizRunPage() {
         returnTo={returnTo}
         onExit={() => {
           const dest = returnTo ?? '/quiz' // reset 전에 잡는다
+          leavingRef.current = true
           reset()
           navigate(dest)
         }}
@@ -443,6 +451,7 @@ export default function QuizRunPage() {
           onClose={() => setExitConfirm(false)}
           onConfirm={() => {
             const dest = returnTo ?? '/quiz' // reset 전에 잡는다(stage-72 §2 I)
+            leavingRef.current = true
             reset()
             navigate(dest)
           }}
@@ -538,7 +547,6 @@ function QuizSummary({
       )}
 
       {/* stage-72 §2 J — 결과 화면의 다음 행동. 돌아가기 글자 = 종료 목적지에서 파생(목적지가 글자로 보인다). */}
-      {retryError && <p className="mb-3 text-sm text-wrong">{retryError}</p>}
       {wrongQuestions.length > 0 ? (
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button
@@ -563,6 +571,7 @@ function QuizSummary({
           {returnLabel(returnTo)}
         </Button>
       )}
+      {retryError && <p className="mt-3 text-sm text-wrong">{retryError}</p>}
     </PageContainer>
   )
 }
