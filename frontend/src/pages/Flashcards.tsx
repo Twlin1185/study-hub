@@ -4,6 +4,7 @@ import MarkdownView from '../components/MarkdownView'
 import ExplanationBlock from '../components/ExplanationBlock'
 import FlipCard from '../components/FlipCard'
 import ProgressBar from '../components/ProgressBar'
+import { useContinueList } from '../api/study'
 import { useSrsToday } from '../api/srs'
 import { useSrsAnswer } from '../api/srs'
 import { useDocument, useDocuments } from '../api/documents'
@@ -178,6 +179,8 @@ function FlashcardSession() {
   const reset = useFlashcardSessionStore((s) => s.reset)
 
   const srsAnswer = useSrsAnswer()
+  const continueQuery = useContinueList()
+  const nextCard = continueQuery.data?.[0] ?? null
   const [error, setError] = useState<string | null>(null)
 
   // 전송 지연 확정(설계 §4.12 F36-⑧) — 미전송 판정을 서버로 보낸다.
@@ -214,11 +217,11 @@ function FlashcardSession() {
   }
 
   // 완료 화면 이탈 시 미확정 판정을 확정 전송한다 (검토 지시 2 — 완료 화면 진입 즉시 flush하지 않음).
-  function leaveHome() {
+  function leaveTo(to: string) {
     flush(useFlashcardSessionStore.getState().pending)
     clearPending()
     reset()
-    navigate('/')
+    navigate(to)
   }
 
   // 세션 이탈(라우팅 등 unmount) 시 미확정 판정을 빠짐없이 확정 전송 — 마지막 카드 누락 방지.
@@ -274,9 +277,17 @@ function FlashcardSession() {
             마지막 판정 되돌리기
           </Button>
         )}
-        <Button variant="primary" fullWidth onClick={leaveHome}>
-          홈으로
-        </Button>
+        {/* stage-72 §2 K — 복습 완료 화면과 같은 규칙·글자의 [이어하기로 계속](있을 때 주 버튼) */}
+        <div className="flex flex-col gap-2">
+          {nextCard && (
+            <Button variant="primary" fullWidth onClick={() => leaveTo(`/study/${nextCard.category_id}`)}>
+              이어하기로 계속 ▶
+            </Button>
+          )}
+          <Button variant={nextCard ? 'secondary' : 'primary'} fullWidth onClick={() => leaveTo('/')}>
+            홈으로
+          </Button>
+        </div>
       </div>
     )
   }

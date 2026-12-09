@@ -552,6 +552,7 @@ function ReviewSummary({
   const quizItems = items.filter((it) => isQuestionLike(it.type))
   const flipItems = items.filter((it) => !isQuestionLike(it.type))
   const quizCorrect = quizItems.filter((it) => quizAnswers[it.document_id]?.result.is_correct).length
+  const quizWrong = quizItems.filter((it) => quizAnswers[it.document_id]?.result.is_correct === false).length
   const quizDone = quizItems.filter((it) => quizAnswers[it.document_id]).length
   const flipKnew = flipItems.filter((it) => (flipResults[it.document_id] ?? 0) >= 3).length
   const flipDone = flipItems.filter((it) => flipResults[it.document_id] != null).length
@@ -617,6 +618,12 @@ function ReviewSummary({
         {nextCard && (
           <Button variant="primary" fullWidth onClick={() => leave(`/study/${nextCard.category_id}`)}>
             이어하기로 계속 ▶
+          </Button>
+        )}
+        {/* stage-72 §2 K — 이번 세션에서 틀린 문제가 있을 때만(이탈은 기존 leave 경유 = 미전송 판정 확정). */}
+        {quizWrong > 0 && (
+          <Button variant="secondary" fullWidth onClick={() => leave('/review-notes')}>
+            오답노트
           </Button>
         )}
         <Button variant={nextCard ? 'secondary' : 'primary'} fullWidth onClick={() => leave('/')}>

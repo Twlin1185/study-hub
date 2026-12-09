@@ -8,7 +8,8 @@ import ProgressBar from '../components/ProgressBar'
 import BookmarkButton from '../components/BookmarkButton'
 import { useQuizSessionStore } from '../stores/quizSession'
 import type { QuizAnswerRecord } from '../stores/quizSession'
-import { useSubmitAttempt } from '../api/quiz'
+import { useCreateQuizSession, useSubmitAttempt } from '../api/quiz'
+import { returnLabel } from '../stores/sessionPersist'
 import { useUpdateReviewNote } from '../api/reviewNotes'
 import { useDocument, useToggleBookmark } from '../api/documents'
 import { useSettings } from '../api/settings'
@@ -116,6 +117,7 @@ export default function QuizRunPage() {
   const finishedAt = useQuizSessionStore((s) => s.finishedAt)
   const cardShownAt = useQuizSessionStore((s) => s.cardShownAt)
   const restored = useQuizSessionStore((s) => s.restored)
+  const returnTo = useQuizSessionStore((s) => s.returnTo)
   const recordAnswer = useQuizSessionStore((s) => s.recordAnswer)
   const goNext = useQuizSessionStore((s) => s.goNext)
   const reset = useQuizSessionStore((s) => s.reset)
@@ -138,6 +140,14 @@ export default function QuizRunPage() {
     const s = useQuizSessionStore.getState()
     return s.restored && s.status === 'active' ? s.currentIndex : null
   })
+  // stage-72 §2 J — 결과 화면의 [틀린 N문제 다시 풀기]는 이 화면을 떠나지 않고 새 세션을 연다(재마운트
+  // 없음). 지난 세션의 억제 인덱스가 새 세션의 같은 번호 문항에 남지 않게 세션이 바뀌면 지운다.
+  const sessionStartRef = useRef(startedAt)
+  useEffect(() => {
+    if (sessionStartRef.current === startedAt) return
+    sessionStartRef.current = startedAt
+    setAutoCancelledIndex(null)
+  }, [startedAt])
   // stage-72 §2 F — hydration 뒤에만 idle 가드를 판정한다(복원 전 idle로 설정 화면에 튕기지 않게).
   const [hydrated, setHydrated] = useState(() => useQuizSessionStore.persist.hasHydrated())
   useEffect(() => {
@@ -282,9 +292,12 @@ export default function QuizRunPage() {
         answers={answers}
         elapsedMs={(finishedAt ?? now) - (startedAt ?? now)}
         updateReviewNote={updateReviewNote}
+        categoryId={categoryId}
+        returnTo={returnTo}
         onExit={() => {
+          const dest = returnTo ?? '/quiz' // reset 전에 잡는다
           reset()
-          navigate('/quiz')
+          navigate(dest)
         }}
       />
     )
@@ -429,8 +442,9 @@ export default function QuizRunPage() {
           danger
           onClose={() => setExitConfirm(false)}
           onConfirm={() => {
+            const dest = returnTo ?? '/quiz' // reset 전에 잡는다(stage-72 §2 I)
             reset()
-            navigate('/quiz')
+            navigate(dest)
           }}
         />
       )}
@@ -443,18 +457,52 @@ function QuizSummary({
   answers,
   elapsedMs,
   updateReviewNote,
+  categoryId,
+  returnTo,
   onExit,
 }: {
   questions: QuizQuestion[]
   answers: Record<number, QuizAnswerRecord>
   elapsedMs: number
   updateReviewNote: ReturnType<typeof useUpdateReviewNote>
+  categoryId: number | null
+  returnTo: string | null
   onExit: () => void
 }) {
+  const navigate = useNavigate()
+  const createSession = useCreateQuizSession()
+  const startQuiz = useQuizSessionStore((s) => s.start)
+  const [retryError, setRetryError] = useState<string | null>(null)
   const total = questions.length
   const correctCount = questions.filter((q) => answers[q.document_id]?.result.is_correct).length
   const accuracy = total > 0 ? Math.round((correctCount / total) * 100) : 0
   const wrongQuestions = questions.filter((q) => answers[q.document_id] && !answers[q.document_id].result.is_correct)
+  // 돌아가기 목적지가 오답노트면 [오답노트] 버튼은 같은 곳 2개라 그리지 않는다.
+  const isReviewNotesDest = returnTo !== null && /^\/review-notes(?:[/?#]|$)/.test(returnTo)
+
+  // 틀린 문항만 같은 /quiz/run에서 새 세션으로(이동 0). Study·ExamRun의 재도전과 같은 요청 형태(공용 훅 아님).
+  function handleRetryWrong() {
+    setRetryError(null)
+    const documentIds = wrongQuestions.map((q) => q.document_id)
+    createSession.mutate(
+      {
+        mode: 'sequential',
+        count: documentIds.length,
+        document_ids: documentIds,
+        ...(categoryId != null ? { category_id: categoryId } : {}),
+      },
+      {
+        onSuccess: (data) => {
+          if (data.items.length === 0) {
+            setRetryError('재도전할 문제를 찾지 못했습니다.')
+            return
+          }
+          startQuiz(data.items, 'sequential', categoryId, returnTo)
+        },
+        onError: () => setRetryError('재도전 세션을 시작하지 못했습니다.'),
+      },
+    )
+  }
 
   return (
     <PageContainer width="narrow">
@@ -489,9 +537,32 @@ function QuizSummary({
         </div>
       )}
 
-      <Button variant="primary" fullWidth onClick={onExit}>
-        퀴즈 설정으로
-      </Button>
+      {/* stage-72 §2 J — 결과 화면의 다음 행동. 돌아가기 글자 = 종료 목적지에서 파생(목적지가 글자로 보인다). */}
+      {retryError && <p className="mb-3 text-sm text-wrong">{retryError}</p>}
+      {wrongQuestions.length > 0 ? (
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button
+            variant="primary"
+            className="flex-1"
+            disabled={createSession.isPending}
+            onClick={handleRetryWrong}
+          >
+            틀린 {wrongQuestions.length}문제 다시 풀기
+          </Button>
+          {!isReviewNotesDest && (
+            <Button variant="secondary" className="flex-1" onClick={() => navigate('/review-notes')}>
+              오답노트
+            </Button>
+          )}
+          <Button variant="secondary" className="flex-1" onClick={onExit}>
+            {returnLabel(returnTo)}
+          </Button>
+        </div>
+      ) : (
+        <Button variant="primary" fullWidth onClick={onExit}>
+          {returnLabel(returnTo)}
+        </Button>
+      )}
     </PageContainer>
   )
 }

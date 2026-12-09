@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import type { WeaknessItem } from '../api/types'
 import { useCreateQuizSession } from '../api/quiz'
 import { useQuizSessionStore } from '../stores/quizSession'
@@ -19,6 +19,7 @@ function errMsg(e: unknown, fallback: string) {
 export default function WeaknessWidget({ items }: WeaknessWidgetProps) {
   const navigate = useNavigate()
   const start = useQuizSessionStore((s) => s.start)
+  const location = useLocation() // stage-72 §2 I — 퀴즈 종료 목적지(= 출발 화면)
   const createSession = useCreateQuizSession()
   const [error, setError] = useState<string | null>(null)
 
@@ -36,7 +37,7 @@ export default function WeaknessWidget({ items }: WeaknessWidgetProps) {
             setError('재도전할 문제를 찾지 못했습니다.')
             return
           }
-          start(data.items, 'sequential', null)
+          start(data.items, 'sequential', null, location.pathname + location.search)
           navigate('/quiz/run')
         },
         onError: (e) => setError(errMsg(e, '재도전을 시작하지 못했습니다.')),

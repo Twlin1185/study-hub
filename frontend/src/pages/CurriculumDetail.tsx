@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   useCategoryTree,
   useCategoryTreePipeline,
@@ -104,6 +104,7 @@ export default function CurriculumDetailPage() {
   const deleteCategory = useDeleteCategory()
   const createSession = useCreateQuizSession()
   const startQuiz = useQuizSessionStore((s) => s.start)
+  const location = useLocation() // stage-72 §2 I — 퀴즈 종료 목적지(= 출발 화면)
 
   function closeModal() {
     setModal({ kind: 'none' })
@@ -121,7 +122,7 @@ export default function CurriculumDetailPage() {
             setQuizError('출제할 문제가 없습니다.')
             return
           }
-          startQuiz(data.items, 'sequential', catId)
+          startQuiz(data.items, 'sequential', catId, location.pathname + location.search)
           navigate('/quiz/run')
         },
         onError: (e) => setQuizError(errMsg(e, '퀴즈를 시작하지 못했습니다.')),

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import MarkdownView from '../components/MarkdownView'
 import ExplanationBlock from '../components/ExplanationBlock'
 import InlineRichText from '../components/markdown/InlineRichText'
@@ -590,6 +590,7 @@ function ChapterJourney({
   const pipelineQuery = useCategoryTreePipeline()
   const createSession = useCreateQuizSession()
   const startQuiz = useQuizSessionStore((s) => s.start)
+  const location = useLocation() // stage-72 §2 I — 퀴즈 종료 목적지(= 출발 화면)
   const direct = entry === 'direct'
 
   const [stage, setStage] = useState<JourneyStage>(() => {
@@ -656,7 +657,7 @@ function ChapterJourney({
             setError('다시 풀 문제가 없습니다.')
             return
           }
-          startQuiz(data.items, 'sequential', categoryId)
+          startQuiz(data.items, 'sequential', categoryId, location.pathname + location.search)
           navigate('/quiz/run')
         },
         onError: (e) => setError(errMsg(e, '재도전 세션을 시작하지 못했습니다.')),

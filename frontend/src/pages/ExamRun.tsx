@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Icon } from '../components/ui'
 import { useOverlay } from '../hooks/useOverlay'
 import { examElapsedSeconds, isPastDeadline } from '../stores/sessionPersist'
-import { useNavigate, Link } from 'react-router-dom'
+import { useLocation, useNavigate, Link } from 'react-router-dom'
 import MarkdownView from '../components/MarkdownView'
 import ExplanationBlock from '../components/ExplanationBlock'
 import QuestionCard from '../components/QuestionCard'
@@ -639,6 +639,7 @@ function ExamReport({
   onExit: () => void
 }) {
   const navigate = useNavigate()
+  const location = useLocation() // stage-72 §2 I — 재도전 퀴즈의 종료 목적지(= 이 결과 화면)
   // S19(§4.21) — applied 세션은 이 페이지에서 실전 이력을 조회하지 않는다(요청 §4.21 "이력" 항).
   const historyQuery = useExamHistory(5, !applied)
   const [retryError, setRetryError] = useState<string | null>(null)
@@ -658,7 +659,7 @@ function ExamReport({
             setRetryError('재도전할 문제를 찾지 못했습니다.')
             return
           }
-          startQuiz(data.items, 'sequential', null)
+          startQuiz(data.items, 'sequential', null, location.pathname + location.search)
           navigate('/quiz/run')
         },
         onError: () => setRetryError('재도전 세션을 시작하지 못했습니다.'),
