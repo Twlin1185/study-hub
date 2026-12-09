@@ -115,6 +115,7 @@ export default function QuizRunPage() {
   const startedAt = useQuizSessionStore((s) => s.startedAt)
   const finishedAt = useQuizSessionStore((s) => s.finishedAt)
   const cardShownAt = useQuizSessionStore((s) => s.cardShownAt)
+  const restored = useQuizSessionStore((s) => s.restored)
   const recordAnswer = useQuizSessionStore((s) => s.recordAnswer)
   const goNext = useQuizSessionStore((s) => s.goNext)
   const reset = useQuizSessionStore((s) => s.reset)
@@ -131,7 +132,21 @@ export default function QuizRunPage() {
   const [autoRemain, setAutoRemain] = useState<number | null>(null)
   const autoActiveRef = useRef(false)
   // S59 규약 L — 추가 해설 영역을 누르면 그 문항의 자동 다음을 끈다(재개 없음 · 사용자가 [다음]).
-  const [autoCancelledIndex, setAutoCancelledIndex] = useState<number | null>(null)
+  // stage-72 §2 F — 복원 진입이면 그 문항의 자동 다음을 끈다(정답 + 자동 다음 on인 문항이 뜨자마자
+  // 넘어가지 않게 · 사용자가 [다음]). restored 플래그가 꺼져도 그 문항에서 유지된다.
+  const [autoCancelledIndex, setAutoCancelledIndex] = useState<number | null>(() => {
+    const s = useQuizSessionStore.getState()
+    return s.restored && s.status === 'active' ? s.currentIndex : null
+  })
+  // stage-72 §2 F — hydration 뒤에만 idle 가드를 판정한다(복원 전 idle로 설정 화면에 튕기지 않게).
+  const [hydrated, setHydrated] = useState(() => useQuizSessionStore.persist.hasHydrated())
+  useEffect(() => {
+    if (hydrated) return
+    const unsub = useQuizSessionStore.persist.onFinishHydration(() => setHydrated(true))
+    // 구독 직전에 끝났을 수 있다 — 재확인.
+    if (useQuizSessionStore.persist.hasHydrated()) setHydrated(true)
+    return unsub
+  }, [hydrated])
   // 제출 in-flight 가드(FB-38ⓒ) — 키보드 핸들러의 stale closure와 무관하게 중복 제출을 막는다.
   const submittingRef = useRef(false)
 
@@ -154,10 +169,10 @@ export default function QuizRunPage() {
   }, [status])
 
   useEffect(() => {
-    if (status === 'idle') {
+    if (hydrated && status === 'idle') {
       navigate('/quiz', { replace: true })
     }
-  }, [status, navigate])
+  }, [hydrated, status, navigate])
 
   // 현재 문제의 북마크 상태(B 단축키용) — quiz/session 응답엔 bookmarked가 없어 문서 상세로 조회.
   const currentDocId = status === 'active' ? (questions[currentIndex]?.document_id ?? null) : null
@@ -258,7 +273,7 @@ export default function QuizRunPage() {
   const currentQ = status === 'active' ? questions[currentIndex] : undefined
   const verdictRef = useRevealOnAnswer(currentQ && answers[currentQ.document_id] ? currentIndex : null)
 
-  if (status === 'idle') return null
+  if (!hydrated || status === 'idle') return null
 
   if (status === 'finished') {
     return (
@@ -315,6 +330,9 @@ export default function QuizRunPage() {
         </Button>
         <span className="text-sm text-muted">{elapsed}</span>
       </div>
+
+      {/* stage-72 §2 G — 저장소에서 복원된 세션이면 1줄 안내(첫 동작 — 답 선택·다음 — 에 사라진다). */}
+      {restored && <p className="mb-3 text-xs text-muted">풀던 퀴즈를 이어서 엽니다</p>}
 
       <div className="mb-4">
         <ProgressBar

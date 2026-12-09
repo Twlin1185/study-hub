@@ -154,7 +154,7 @@
 
 ### 묶음 B — 백엔드: 변경 0 (B-0 = 착수 실측 · 메인 세션 또는 `browser-debugger`)
 
-- [ ] **B-0 착수 실측·판정**(코드 0 · 결과를 §7.1에 · 전제와 다르면 **구현 전 보고**). 서버 규칙: 격리 워크트리 + **사본 또는 빈 DB**(실제 `study.db`를 보는 두 번째 프로세스 금지 — 기동 복구가 사용자 잡을 건드린다 · stage-70 §2) · 임시 포트(8000 금지) · 종료 + 리스너 부재 확인 · 프로세스 일괄 종료(`taskkill /IM` 류) 금지.
+- [x] **B-0 착수 실측·판정**(코드 0 · 결과를 §7.1에 · 전제와 다르면 **구현 전 보고**). 서버 규칙: 격리 워크트리 + **사본 또는 빈 DB**(실제 `study.db`를 보는 두 번째 프로세스 금지 — 기동 복구가 사용자 잡을 건드린다 · stage-70 §2) · 임시 포트(8000 금지) · 종료 + 리스너 부재 확인 · 프로세스 일괄 종료(`taskkill /IM` 류) 금지.
   - ① `node_modules/zustand/package.json` 설치 버전 · `persist` + `createJSONStorage(() => sessionStorage)`의 동기 복원 여부 · `setItem` 예외가 호출자로 전파되는지(§2 B 래퍼 필요 범위 확정).
   - ② 현행 재현(PC 폭 + 390px): 퀴즈 진행 중 새로고침 → 어디로 가는가 · 모의고사 진행 중 새로고침 · 플래시카드(큐·범위) 새로고침 · **복습 새로고침 → 남은 항목부터인가**(§2 L) · 각 화면의 종료 목적지 · 학습 챕터의 [틀린 문제 다시 풀기] → 결과 → 챕터 복귀까지의 탭 수(`v3.plan`의 "3탭").
   - ③ 저장 크기: 문항 수가 가장 많은 시험 구성 1개의 `JSON.stringify` 길이(진행 중 · 제출 뒤 `report` 포함) — **2MB 초과면 보고**(`report` 저장 제외로 축소 판정).
@@ -167,12 +167,12 @@
 ### 묶음 F — 프론트(frontend-dev · 수정은 Edit 도구로)
 
 **PR-A 퀴즈·모의고사 복원**
-- [ ] F-1 `stores/sessionPersist.ts` 신설 — 저장 타입 3 · 버전 상수 · 키 3 · 저장 변환 3(필드 명시 — 전개 금지) · 복원 검증 3(§2 B — 실패 시 `null`) · `sanitizeReturnTo` · `returnLabel` · 마감 판정·`elapsed` 상한 순수 함수 · 안전 저장소 래퍼(읽기·쓰기 예외 흡수 + `console.warn` 1회) · 컴파일 타임 단언(§2 M). React·DOM 최상위 import 0.
-- [ ] F-2 `scripts/s72-session-persist.mjs` 신설(§2 M ⓐ~ⓙ) + `scripts/verify.mjs` `SCRIPTS`에 추가.
-- [ ] F-3 `stores/quizSession.ts` — `persist` 적용(키·버전·`partialize`·복원 = F-1 함수) · `returnTo` 필드와 `start` 4번째 인자(값 사용은 PR-C — 필드·저장만 먼저) · `restored` 런타임 필드 · 복원 시 `cardShownAt = Date.now()`(active일 때) · 머리 주석 갱신.
-- [ ] F-4 `stores/examSession.ts` — `persist` 적용 · `restored` · `:81~82` 주석("persist 없음…") 갱신.
-- [ ] F-5 `pages/QuizRun.tsx` — idle 가드 2곳을 hydration 뒤 판정으로 · 복원 안내 1줄(§2 G) · 복원 진입 시 현재 문항 자동 다음 억제(§2 F).
-- [ ] F-6 `pages/ExamRun.tsx` — idle 가드 hydration 뒤 판정 · 더미 히스토리 중복 금지(`history.state?.examGuard`) · **마감 뒤 복원 확인 창**(§2 E — 그 동안 자동 제출 효과 `:200~207` 미발동 · [제출하고 결과 보기] = 기존 `doSubmit` · [기록 없이 끝내기] = `allowLeaveRef` 경로로 `reset()` → `/exam` · Esc·바깥 닫기 불가) · `doSubmit`의 `elapsedSeconds` 상한(§2 E) · 복원 안내 1줄. 화면이 살아 있는 채 0초 도달 = 자동 제출 무변.
+- [x] F-1 `stores/sessionPersist.ts` 신설 — 저장 타입 3 · 버전 상수 · 키 3 · 저장 변환 3(필드 명시 — 전개 금지) · 복원 검증 3(§2 B — 실패 시 `null`) · `sanitizeReturnTo` · `returnLabel` · 마감 판정·`elapsed` 상한 순수 함수 · 안전 저장소 래퍼(읽기·쓰기 예외 흡수 + `console.warn` 1회) · 컴파일 타임 단언(§2 M). React·DOM 최상위 import 0.
+- [x] F-2 `scripts/s72-session-persist.mjs` 신설(§2 M ⓐ~ⓙ) + `scripts/verify.mjs` `SCRIPTS`에 추가.
+- [x] F-3 `stores/quizSession.ts` — `persist` 적용(키·버전·`partialize`·복원 = F-1 함수) · `returnTo` 필드와 `start` 4번째 인자(값 사용은 PR-C — 필드·저장만 먼저) · `restored` 런타임 필드 · 복원 시 `cardShownAt = Date.now()`(active일 때) · 머리 주석 갱신.
+- [x] F-4 `stores/examSession.ts` — `persist` 적용 · `restored` · `:81~82` 주석("persist 없음…") 갱신.
+- [x] F-5 `pages/QuizRun.tsx` — idle 가드 2곳을 hydration 뒤 판정으로 · 복원 안내 1줄(§2 G) · 복원 진입 시 현재 문항 자동 다음 억제(§2 F).
+- [x] F-6 `pages/ExamRun.tsx` — idle 가드 hydration 뒤 판정 · 더미 히스토리 중복 금지(`history.state?.examGuard`) · **마감 뒤 복원 확인 창**(§2 E — 그 동안 자동 제출 효과 `:200~207` 미발동 · [제출하고 결과 보기] = 기존 `doSubmit` · [기록 없이 끝내기] = `allowLeaveRef` 경로로 `reset()` → `/exam` · Esc·바깥 닫기 불가) · `doSubmit`의 `elapsedSeconds` 상한(§2 E) · 복원 안내 1줄. 화면이 살아 있는 채 0초 도달 = 자동 제출 무변.
 
 **PR-B 플래시카드 복원**
 - [ ] F-7 `stores/flashcardSession.ts` — `scope` 필드 · `start(cards, scope)` · `persist` 적용 · `restored` · 판정·뒤집기 액션에서 `restored` 해제.
@@ -262,4 +262,21 @@
 
 ## 7. 완료 기록
 
-(착수 후 추기 — §7.1 B-0 착수 실측부터.)
+### 7.1 B-0 착수 실측·판정 (2026-12-09 — 임시 서버 `127.0.0.1:8765` · 워크트리 사본 DB · PC 폭 1323px + 390px iframe) — **전제 일치 · 구현 진행**
+
+| 항목 | 결과 |
+|---|---|
+| ① zustand | 설치본 **5.0.14**. `persist` + 동기 저장소 = 스토어 생성 시점 **동기 복원**(`toThenable` 동기 실행). **`setItem` 예외는 `set()`을 부른 액션까지 전파**되고, `createJSONStorage`의 `getItem` 파싱 예외는 hydrate를 catch로 빠뜨려 `hasHydrated()`가 거짓으로 남는다 → **자체 `PersistStorage` 래퍼 필수**(읽기·파싱·버전·형태 검증을 `getItem` 안에서 — 예외 0 · `setItem` 예외 흡수) |
+| ② 퀴즈 새로고침 | 2/15(순차)에서 새로고침 → `/quiz` 설정 화면(진행 소멸 · `/quiz/run`을 replace) · 390px 동일. 브라우저 "사이트를 나가시겠습니까?" 창이 뜬다(beforeunload) |
+| ② 모의고사 새로고침 | 214문항 · 답 3 + 7번 이동 → `/exam` 설정 화면(진행 소멸) · 390px(34문항) 동일 |
+| ② 플래시카드(범위) | 4장 중 3장 판정 뒤 새로고침 → "0/4" 첫 카드부터(beforeunload 없음). **큐 모드 = 미실측**(사본 DB의 `srs/today` 0건 — 코드상 마운트 시 `start` · 언마운트 시 `reset`) |
+| ② 복습 새로고침(§2 L) | **B-0 미실측**(큐 0건) → 사본 DB의 `srs_cards.due_date`를 오늘로 고쳐 V-3 ⓚ에서 확인 |
+| ② 종료 목적지 | 퀴즈 중도 종료·결과 [퀴즈 설정으로] = `/quiz`(**학습 챕터 재도전으로 시작해도 `/quiz`**) · 모의고사 결과 [모의고사 설정으로] = `/exam` · 플래시카드 중도 [종료]·완료 [홈으로] = `/` |
+| ② 챕터 재도전 복귀 | `/study/3` [틀린 문제 다시 풀기] → `/quiz/run` → 결과 화면에는 [퀴즈 설정으로]뿐(→ `/quiz`) · 챕터로 가는 버튼 0. **UI로 챕터까지 = 최소 4클릭**([퀴즈 설정으로] → 커리큘럼 → 카드 → 챕터 · `v3.plan`의 "3탭"보다 많다) 또는 브라우저 뒤로가기 2회. 재진입 첫 화면 = 그 챕터의 첫 단계(진행 미복원) |
+| ③ 저장 크기 | 214문항(문항 수 최대 구성): `exam/session` 응답 69,268자 · 제출 응답(report) 64,077자 → 진행 중 ≈ 70KB · 제출 뒤 ≈ 135KB — **2MB 기준 한참 아래**(`report` 저장 유지) |
+| ④ 히스토리 | `/exam/run` 진입 직후 `history.state = {"examGuard":true}` · `pushState({examGuard:true})` 뒤 `location.reload()` → `history.length` 불변 · state = `{examGuard:true, idx:0}`(**`examGuard` 유지** — react-router가 `idx`만 추가) → §2 F "이미 참이면 쌓지 않는다" 전제 성립 |
+| ⑤ 호출부 | 퀴즈 `start(` 7 · 모의고사 2 · 플래시카드 1 — §1과 일치 · 커리큘럼 라우트 = `/curriculum` · `/curriculum/:id` |
+| ⑥ jiti | `sessionPersist.ts`(타입 import만) 로드 가능 — `s72` 스크립트가 그 형태 |
+| ⑦ 탭 폐기 | `sessionStorage`는 새로고침 뒤 유지 확인 · `chrome://discards`는 자동화 도구가 내부 URL을 거부 → **미실측**(§5 사용자 확인 10이 담당) |
+
+부수 관찰(범위 밖 — 기록만): 퀴즈 랜덤 모드·일부 챕터에 보기 없는 주관식 문항이 섞이면 답할 UI가 없어 진행이 막힌다(사본 DB 실측).
