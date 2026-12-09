@@ -126,7 +126,8 @@ ok('ⓓ 문자열에 비 flashcard 뒷면 표식 없음', (() => {
 })())
 const dirtyF = JSON.parse(JSON.stringify(pf2))
 dirtyF.cards[1].answer = LEAK
-ok('ⓓ 오염 저장본 복원 시 비 flashcard 뒷면 제거', !JSON.stringify(sp.restoreFlashcard(dirtyF)).includes(LEAK))
+const restoredDirtyF = sp.restoreFlashcard(dirtyF)
+ok('ⓓ 오염 저장본 복원 시 비 flashcard 뒷면 제거', restoredDirtyF !== null && !JSON.stringify(restoredDirtyF).includes(LEAK))
 
 // ⓔ 런타임 필드 미저장
 const all = JSON.stringify([pq, pe, pf])
