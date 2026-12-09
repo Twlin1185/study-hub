@@ -22,6 +22,7 @@
 | `docs/01-plan/editor-v2.plan.md` | 에디터 v2(완료) 별지 — 결정 D1~D11(§10) · R33~R41(§9) · **피드백 로그 FB-n(§13 — 등재 정본)** · §14 프로젝션 손실(정본) · **GPL 의존 금지(D10 — 저장소 public)** |
 | `docs/01-plan/v3.plan.md` | **V3 계획서**(2026-11-10 감사 기반) — 영역별 판정 · 게이트 G1~G5 · 단계 V3-01~19(범위·순서·DoD) · 결정 대기 D-V1~6 · 리팩토링 stage는 여기서 골라 편성 |
 | `docs/01-plan/capture.plan.md` | 캡처 파이프라인 별지(F62/M39 — stage-54 전용 · R44~R47) |
+| `docs/01-plan/exam-mode.plan.md` | 시험 집중 모드·필기 별지(구상 초안 — 시험 프로필·응시 기록·답안 입구·필기 · 단계 후보 X1~X9 · 결정 D-X) |
 | `docs/01-plan/backlog.md` | **잔여 등록부** — 미종결 M/F/D/R/FB 1표(상태·편성 조건) · 다음 stage는 여기서 고른다 · 정합 = `scripts/backlog-scan.ps1` |
 | `docs/01-plan/stage-index.md` | **stage 전수 인덱스**(상태·산출 버전·경로 1표) — stage 문서는 여기서 찾는다 |
 | `docs/01-plan/stage-{n}-*.plan.md` | 단계 지시서(DoD·제외 범위) — **미완료·발행 대기분만 여기** · 완료 경위·잔여 정본 = 머리말 "상태" 줄 + "완료 기록" · 발행 완료분은 `docs/04-archive/stages/`(release PR에서 `git mv`) |
