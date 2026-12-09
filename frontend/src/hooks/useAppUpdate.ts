@@ -36,9 +36,14 @@ export function useAppUpdate(): { updateAvailable: boolean } {
   const [updateAvailable, setUpdateAvailable] = useState(false)
   const { pathname } = useLocation()
   const pathRef = useRef(pathname)
-  pathRef.current = pathname
   // 보호 라우트에서 감지해 보류 중인 서버 자산명 — 보호 라우트를 벗어나면 1회 새로고침.
   const pendingAssetRef = useRef<string | null>(null)
+
+  // [S73] FB-40 ⓕ — 렌더 중 ref 대입 대신 커밋 뒤 동기화(이 훅의 첫 효과 — 선언 순서 = 실행 순서).
+  // 읽는 곳은 비동기 check() 1곳뿐이라 렌더~커밋 틈은 무해. 초깃값 useRef(pathname)은 첫 check() 전 값 보장.
+  useEffect(() => {
+    pathRef.current = pathname
+  }, [pathname])
 
   useEffect(() => {
     if (!pendingAssetRef.current || isReloadDeferredPath(pathname)) return
