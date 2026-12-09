@@ -61,7 +61,9 @@ interface FlashcardSessionState {
   grade: (q: number) => void
   // 직전 판정을 되돌린다(미전송이므로 서버 롤백 불필요) — 해당 카드로 복귀, 결과·pending 제거.
   undo: () => void
-  clearPending: () => void
+  // [S73] §2 A — 미전송 판정을 읽고 비운다(동기 1회). 어느 경로가 먼저 돌든 판정 1건은 1번만 전송된다.
+  // results·index·status는 건드리지 않는다(persist가 set 때 저장 → 저장소 pending도 즉시 null).
+  takePending: () => PendingJudgment | null
   reset: () => void
 }
 
@@ -115,7 +117,11 @@ export const useFlashcardSessionStore = create<FlashcardSessionState>()(
     set({ index: judgedIndex, results: nextResults, flipped: false, status: 'active', pending: null, restored: false })
   },
 
-  clearPending: () => set({ pending: null }),
+  takePending: () => {
+    const p = get().pending
+    if (p) set({ pending: null })
+    return p
+  },
 
   reset: () => set({ ...initialState }),
     }),
@@ -142,3 +148,32 @@ export const useFlashcardSessionStore = create<FlashcardSessionState>()(
     },
   ),
 )
+
+// [S73] §2 B — 세션 종료 헬퍼: 꺼내기 → 전송 → reset 순서 고정. 세션을 끝내는 모든 경로(페이지 언마운트·
+// 범위 불일치·완료 화면 leaveTo·진행 화면 [종료])가 이것을 쓴다. 전송은 주입(React·api import 0 — Node 검증용).
+export function endFlashcardSession(send: (p: PendingJudgment) => void): void {
+  const store = useFlashcardSessionStore.getState()
+  const p = store.takePending()
+  if (p) send(p)
+  store.reset()
+}
+
+// [S73] §2 C — 페이지 언마운트 정리는 한 틱 지연 + 재마운트 시 취소. StrictMode(dev) 합성 언마운트는 같은
+// 커밋 안에서 setup이 다시 돌아 예약이 곧바로 취소되고(세션·미전송 판정 보존), 실제 언마운트만 다음 틱에 실행된다.
+// 모듈 변수 타이머 1개 — 새 페이지 인스턴스의 마운트도 이전 인스턴스의 예약을 취소할 수 있게.
+let leaveTimer: number | null = null
+
+export function scheduleFlashcardLeave(run: () => void): void {
+  cancelFlashcardLeave()
+  leaveTimer = window.setTimeout(() => {
+    leaveTimer = null
+    run()
+  }, 0)
+}
+
+export function cancelFlashcardLeave(): void {
+  if (leaveTimer != null) {
+    window.clearTimeout(leaveTimer)
+    leaveTimer = null
+  }
+}

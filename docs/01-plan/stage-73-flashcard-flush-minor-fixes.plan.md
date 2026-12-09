@@ -1,6 +1,6 @@
 # Stage 73 — 플래시카드 이탈 시 미전송 판정 확정(FB-60 ⓐⓑⓒ) + 렌더 중 ref 대입 정리(FB-40 ⓕ) + 낡은 위치 포인터 3곳(FB-58 ⓑ) (v2.0.x · 사소)
 
-> 상태: **착수 전** — 편성 2026-12-10 · 번호 73 · 기준 = main `436c99e`(v2.09.1) · 선행 = stage-72(V3-08 · v2.09.1 발행) **충족** · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 무접촉) · **사용자 확정 대기 0** — §2는 위임 판정 = 권고안 확정이고 그중 **사후 확인 2건**(§2 C StrictMode 방어 방식 · §2 D 이탈 전송 주인 일원화 — 이견 시 해당 규약만 교체) · 사용자 확인 항목 = §5 실사용 1건(비차단 — 발행 뒤 확인 가능).
+> 상태: **완료(2026-12-10) · v2.09.2 발행 대기** — 구현 커밋 `b288902`(브랜치 `stage-73-flashcard-flush` · 기준 main `b322d20`) · Opus 검토 조건부 통과(치명 0 · 중요 0 · 경미 1 — 이 문서 V-5·DoD 8 테스트 경로 오기 정정) · 사후 확인 2건(§2 C·D) = 사용자 미확인 · DoD 9 실사용 = 미실시(발행 뒤 확인) · 경위 = §7. (편성 당시 머리말:) 편성 2026-12-10 · 번호 73 · 기준 = main `436c99e`(v2.09.1) · 선행 = stage-72(V3-08 · v2.09.1 발행) **충족** · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 무접촉) · **사용자 확정 대기 0** — §2는 위임 판정 = 권고안 확정이고 그중 **사후 확인 2건**(§2 C StrictMode 방어 방식 · §2 D 이탈 전송 주인 일원화 — 이견 시 해당 규약만 교체) · 사용자 확인 항목 = §5 실사용 1건(비차단 — 발행 뒤 확인 가능).
 > **버전 영향: 사소**(CHANGELOG 머리 규약 ③ — "버그픽스·다듬기·문서·운영 정비"): 플래시카드 판정 누락 버그픽스 + 프론트 정비 1 + 주석 3. 새 기능 표면 0 · DDL 0 · API 0 · 응답 스키마 0 · settings 키 0 · 세션 저장 스키마(`[S72]`) 0 · 백엔드 동작 0(docstring 1곳) · 신규 의존 0 · 화면 배치 변경 0. → 산출 버전 = 규약 ② PP+1 = **v2.09.2 예정**(완료 순서로 확정). 마스터 §14 M 행 · §5 F 행 **추가 없음**(사소) · R 신설 0.
 > 생성 경위: `backlog.md` §2 **FB-60**(별지 §13 — stage-72 검토·스모크 등재 · 분해 권고 "ⓐⓑⓒ = 한 수정 — 다음 프론트 사소 stage 동승") + 동승 **FB-40 ⓕ**(별지 §13 — 마지막 잔여 · `v3.plan.md` §6 매핑은 V3-09였으나 1곳 정비라 사소 선행) + **FB-58 ⓑ**(별지 §13 — 권고 "프론트·스키마·저장소 설정을 건드리는 stage 동승 · 주석·포인터만"). 잔여로 남기는 것: FB-60 ⓓⓔⓕ · FB-58 ⓐⓒⓓⓔ(§4).
 > 정본 포인터: 플래시카드 계약 = 설계 `.screens.md` §5.7(F36-⑧ 전송 지연 · `[S72]` 세션 연속성 · **`[S73]` 이탈 전송 — 이 편성에서 추기**) · 상태 = `.screens.md` §7(`[S72]` 저장 스키마 무변 · `[S73]` 1줄 추기) · `srs/answer` = `.api.md` §4.12(무변) · StrictMode 방어 선례 = `frontend/src/editor2/pages/NoteEditPage.tsx:237-242`·`:447-454`(+ 같은 선례 `editor2/documents/DocBlockEditor.tsx:173`·`:246`·`:492`) · 불변 규칙 5·9·10 · D10/R40(신규 의존 0).
@@ -98,36 +98,36 @@
 
 ### 묶음 F — 프론트(frontend-dev)
 
-- [ ] F-1 `stores/flashcardSession.ts`: 인터페이스·구현에 `takePending` 가산(§2 A) · export 함수 `endFlashcardSession(send)`(§2 B) · `scheduleFlashcardLeave(run)`·`cancelFlashcardLeave()`(모듈 변수 타이머 1개 · §2 C) — 주석에 `[S73]`·근거 1줄씩
-- [ ] F-2 `pages/Flashcards.tsx` `FlashcardsPage`: `useSrsAnswer()` 추가 · `:101-106` 언마운트 효과를 §2 C 모양으로 교체(setup = 취소 · cleanup = 예약) · 위 주석 2줄을 새 규칙으로 갱신(새로고침·탭 폐기는 종전 그대로라는 문장 유지)
-- [ ] F-3 같은 파일 `:88-91` 범위 불일치 효과 → `endFlashcardSession(send)`(§2 E)
-- [ ] F-4 `FlashcardSession`: 언마운트 flush 효과(`:227-234`) 제거(§2 D) · `leaveTo`(`:220-225`) = `endFlashcardSession(flush 대체)` → `navigate(to)` · [종료](`:355-360`) = 같은 방식 → `navigate('/')` · `handleGrade` 무변
-- [ ] F-5 `clearPending` 호출처 0 확인 → 스토어 인터페이스·구현에서 제거(§2 B) · `Flashcards.tsx`에서 쓰이지 않게 된 셀렉터(`:72`·`:179` `reset` · `:178` `clearPending`) 제거
-- [ ] F-6 `hooks/useAppUpdate.ts`: `:39` 렌더 중 대입 삭제 → 첫 효과로 동기화(§2 F)
-- [ ] F-7 `components/CategoryPathField.tsx:11` 주석 교체(§2 G)
-- [ ] F-8 `frontend/scripts/s73-flashcard-leave.mjs` 신설(부분 1 필수 · 부분 2 권고 — §2 H) + `scripts/verify.mjs` 편입·머리 주석 갱신
-- [ ] F-9 `npm run build` → `frontend/dist` + 소스 해시 파일 갱신분 커밋(CI "dist 신선도" 검사 — 저장소 관례)
+- [x] F-1 `stores/flashcardSession.ts`: 인터페이스·구현에 `takePending` 가산(§2 A) · export 함수 `endFlashcardSession(send)`(§2 B) · `scheduleFlashcardLeave(run)`·`cancelFlashcardLeave()`(모듈 변수 타이머 1개 · §2 C) — 주석에 `[S73]`·근거 1줄씩
+- [x] F-2 `pages/Flashcards.tsx` `FlashcardsPage`: `useSrsAnswer()` 추가 · `:101-106` 언마운트 효과를 §2 C 모양으로 교체(setup = 취소 · cleanup = 예약) · 위 주석 2줄을 새 규칙으로 갱신(새로고침·탭 폐기는 종전 그대로라는 문장 유지)
+- [x] F-3 같은 파일 `:88-91` 범위 불일치 효과 → `endFlashcardSession(send)`(§2 E)
+- [x] F-4 `FlashcardSession`: 언마운트 flush 효과(`:227-234`) 제거(§2 D) · `leaveTo`(`:220-225`) = `endFlashcardSession(flush 대체)` → `navigate(to)` · [종료](`:355-360`) = 같은 방식 → `navigate('/')` · `handleGrade` 무변
+- [x] F-5 `clearPending` 호출처 0 확인 → 스토어 인터페이스·구현에서 제거(§2 B) · `Flashcards.tsx`에서 쓰이지 않게 된 셀렉터(`:72`·`:179` `reset` · `:178` `clearPending`) 제거
+- [x] F-6 `hooks/useAppUpdate.ts`: `:39` 렌더 중 대입 삭제 → 첫 효과로 동기화(§2 F)
+- [x] F-7 `components/CategoryPathField.tsx:11` 주석 교체(§2 G)
+- [x] F-8 `frontend/scripts/s73-flashcard-leave.mjs` 신설(부분 1 필수 · 부분 2 권고 — §2 H) + `scripts/verify.mjs` 편입·머리 주석 갱신
+- [x] F-9 `npm run build` → `frontend/dist` + 소스 해시 파일 갱신분 커밋(CI "dist 신선도" 검사 — 저장소 관례)
 
 ### 묶음 B — 주석만(frontend-dev가 함께 처리해도 됨 · 백엔드 동작 0)
 
-- [ ] B-1 `backend/schemas/note.py:4-5` docstring 교체(§2 G)
-- [ ] B-2 `.gitignore:9` 주석 교체(§2 G)
+- [x] B-1 `backend/schemas/note.py:4-5` docstring 교체(§2 G)
+- [x] B-2 `.gitignore:9` 주석 교체(§2 G)
 
 ### 묶음 V — 검증
 
-- [ ] V-1 `npm run typecheck` 성공 · `npm run lint:ci` 성공(경고 예산 21 — 이 stage가 경고를 늘리지 않음 · 전후 경고 수를 §7에)
-- [ ] V-2 `npm run verify` 13/13 통과(s72 포함 — `[S72]` 회귀 0)
-- [ ] V-3 `npm run build` 성공 → `node scripts/source-hash.mjs --check` 통과
-- [ ] V-4 (선택 — §2 I 조건이면 필수) 사본 DB·임시 포트 브라우저 실측, 네트워크 필터 `srs/answer`: ① 범위 플래시카드 3장 판정 → 하단 탭(또는 사이드바)으로 이동 → `srs/answer` 3건·중복 0 ② 같은 시나리오를 뒤로가기로 ③ 판정 1건 뒤 범위가 다른 `/flashcards?category_id=` 주소 열기 → 미전송 1건 전송 후 새 세션 ④ 판정 뒤 새로고침 → 복원·되돌리기 대상 유지(`[S72]` 회귀 0) ⑤ 완료 화면 [홈으로]·[이어하기로 계속]·진행 화면 [종료] → 각 1건 · 중복 0
-- [ ] V-5 `powershell -ExecutionPolicy Bypass -File scripts/run-tests.ps1 -Path backend/tests/test_note_service_characterization.py` 통과(docstring 변경 import 확인) · `scripts/invariant-scan.ps1` PASS
-- [ ] V-6 (선택) 개발 서버 StrictMode 복원 — 임시 포트 vite로 판정 1건 뒤 새로고침 → 복원 확인 → 종료 + 리스너 부재 확인. 부분 2 ⓐ의 ⓒ 단언이 통과했으면 생략 가능
-- [ ] V-7 `stage-reviewer`(Opus) 검토 — 특히 §2 C 타이머가 실제 언마운트에서 1회 실행·StrictMode에서 0회인지, 세션 종료 경로 4곳이 전부 헬퍼 경유인지
+- [x] V-1 `npm run typecheck` 성공 · `npm run lint:ci` 성공(경고 예산 21 — 이 stage가 경고를 늘리지 않음 · 전후 경고 수를 §7에)
+- [x] V-2 `npm run verify` 13/13 통과(s72 포함 — `[S72]` 회귀 0)
+- [x] V-3 `npm run build` 성공 → `node scripts/source-hash.mjs --check` 통과
+- [x] V-4 (선택 — §2 I 조건이면 필수) 사본 DB·임시 포트 브라우저 실측, 네트워크 필터 `srs/answer`: ① 범위 플래시카드 3장 판정 → 하단 탭(또는 사이드바)으로 이동 → `srs/answer` 3건·중복 0 ② 같은 시나리오를 뒤로가기로 ③ 판정 1건 뒤 범위가 다른 `/flashcards?category_id=` 주소 열기 → 미전송 1건 전송 후 새 세션 ④ 판정 뒤 새로고침 → 복원·되돌리기 대상 유지(`[S72]` 회귀 0) ⑤ 완료 화면 [홈으로]·[이어하기로 계속]·진행 화면 [종료] → 각 1건 · 중복 0 — **생략**(§2 H·I 조건: 부분 2 통과 → 필수 승격 아님 · 사용자 DB 판정 금지 · 자동 실측으로 갈음 — §7)
+- [x] V-5 `powershell -ExecutionPolicy Bypass -File scripts/run-tests.ps1 -Path tests/test_note_service_characterization.py` 통과(래퍼가 `backend/`로 Push-Location — 경로는 `backend/` 기준 · 편성 시 `backend/tests/…` 오기를 완료 시 정정 — §7)(docstring 변경 import 확인) · `scripts/invariant-scan.ps1` PASS
+- [x] V-6 (선택) 개발 서버 StrictMode 복원 — 임시 포트 vite로 판정 1건 뒤 새로고침 → 복원 확인 → 종료 + 리스너 부재 확인. 부분 2 ⓐ의 ⓒ 단언이 통과했으면 생략 가능 — **생략**(부분 2 ⓐ의 ⓒ 단언 통과 — §7)
+- [x] V-7 `stage-reviewer`(Opus) 검토 — 특히 §2 C 타이머가 실제 언마운트에서 1회 실행·StrictMode에서 0회인지, 세션 종료 경로 4곳이 전부 헬퍼 경유인지
 
 ### 묶음 D — 문서
 
-- [ ] D-1 설계 `.screens.md` §5.7 `[S73]` 블록 "착수 전" → "구현 실측 확정(날짜)" + 같은 절 `[S72]` 블록의 "알려진 한계(FB-60)" 앞 3건에 "→ `[S73]` 해소" 표시 · §7 `[S73]` 줄 같은 갱신 · 색인 `study-app.design.md` 머리말 판번 +1(머리말 회전 의무 — 넘치는 가장 오래된 줄은 `docs/04-archive/design-changelog.md` 맨 위로 원문 이동)
-- [ ] D-2 매뉴얼 `docs/manual/user-manual.html:1690` "다른 화면으로 갔다가 돌아오거나 … 새로 시작합니다" 문장에 "(떠날 때 마지막 판정은 먼저 확정됩니다)" 1구 가산
-- [ ] D-3 §7 완료 기록 · 체크박스 `[x]` 갱신(불변 규칙 10)
+- [x] D-1 설계 `.screens.md` §5.7 `[S73]` 블록 "착수 전" → "구현 실측 확정(날짜)" + 같은 절 `[S72]` 블록의 "알려진 한계(FB-60)" 앞 3건에 "→ `[S73]` 해소" 표시 · §7 `[S73]` 줄 같은 갱신 · 색인 `study-app.design.md` 머리말 판번 +1(머리말 회전 의무 — 넘치는 가장 오래된 줄은 `docs/04-archive/design-changelog.md` 맨 위로 원문 이동)
+- [x] D-2 매뉴얼 `docs/manual/user-manual.html:1690` "다른 화면으로 갔다가 돌아오거나 … 새로 시작합니다" 문장에 "(떠날 때 마지막 판정은 먼저 확정됩니다)" 1구 가산
+- [x] D-3 §7 완료 기록 · 체크박스 `[x]` 갱신(불변 규칙 10)
 
 ## 4. 이 단계에서 하지 않는 것 (불변 규칙 9 — 이 절이 우선)
 
@@ -153,7 +153,7 @@
 5. **`[S72]` 회귀 0**: `npm run verify` 13/13(s72 포함) · `stores/sessionPersist.ts` diff 0 · `PersistedFlashcard` 필드 무변.
 6. **FB-40 ⓕ**: `useAppUpdate.ts`의 컴포넌트 렌더 본문에 `.current =` 대입 0(효과·비동기 함수 안 대입만).
 7. **FB-58 ⓑ**: `.gitignore` · `frontend/src/**` · `backend/schemas/**`에서 `convert_service|routers/notes\.py` Grep 0건 · 세 파일의 diff가 주석·docstring 줄뿐.
-8. `npm run typecheck`·`lint:ci`·`verify`·`build`·`source-hash --check` 통과 · `run-tests.ps1 -Path backend/tests/test_note_service_characterization.py` 통과 · `invariant-scan.ps1` PASS · CI 2잡 통과 · DDL·API·`backend/**` 동작 코드 diff 0.
+8. `npm run typecheck`·`lint:ci`·`verify`·`build`·`source-hash --check` 통과 · `run-tests.ps1 -Path tests/test_note_service_characterization.py` 통과(완료 시 경로 정정 — §7) · `invariant-scan.ps1` PASS · CI 2잡 통과 · DDL·API·`backend/**` 동작 코드 diff 0.
 
 **사용자 확인**(비차단 — 발행 뒤 확인 가능)
 
@@ -172,4 +172,43 @@
 
 ## 7. 완료 기록
 
-(착수 후 추기)
+### 7.1 구현·검토 (2026-12-10)
+
+- 구현 커밋 `b288902`(브랜치 `stage-73-flashcard-flush` · 기준 main `b322d20`) — `frontend-dev`(opus 승격) 구현 · F-1~F-9 · B-1·B-2 전부 이행(B 묶음 = 주석·docstring만).
+- 검토 = `stage-reviewer`(Opus) **조건부 통과 — 치명 0 · 중요 0 · 경미 1**(조건 = 완료 문서 처리 · 아래 7.3). V-7 중점 2건 확인: §2 C 타이머 = 실제 언마운트에서 1회 · StrictMode 합성 언마운트에서 0회 · 세션 종료 4경로(언마운트 · 범위 불일치 · `leaveTo` · [종료]) 전부 `endFlashcardSession` 경유.
+- 리뷰어 판독(§2 B 전제 확인): TanStack Query 5.101.4 — 언마운트 뒤 `mutate`도 mutation 수준 `onSuccess`(invalidate 4종)를 실행 · `mutate`는 `useCallback([observer])`로 고정이라 마운트 효과가 첫 렌더의 `send`를 잡아도 낡은 클로저 문제 없음.
+- 편차 0 — §2 A~G 규약 그대로(설계 screens §5.7·§7 `[S73]` = 구현 실측 확정 · Design v1.95 · 계약 무변).
+
+### 7.2 검증 결과
+
+| 항목 | 결과 |
+|---|---|
+| V-1 `typecheck` · `lint:ci` | PASS · 경고 **21 → 21**(예산 21 — 증가 0 · 예산 무변) |
+| V-2 `verify` | **13/13**(s72 포함 — `[S72]` 회귀 0) |
+| `s73-flashcard-leave.mjs` | **36 PASS / 0 FAIL** — 부분 1(순수 ①~⑥) + 부분 2(jsdom 29.1.1 · React 19.2.8 `<StrictMode>` 실측): ⓟ 종전 배선 = 부모 → 자식 정리 순서 재현(자식이 `null`) · ⓟ' 종전 배선 = StrictMode 세션 소실 재현 · **ⓒ** StrictMode 마운트 직후 `active`·`pending` 보존·`send` 0회 · **ⓐ** 언마운트 + 타이머 뒤 `send` 1회·`idle` · ⓐ' 같은 틱 재마운트 = 예약 취소(세션 계속) · **ⓑ** 범위 불일치 `send` 1회·`idle` |
+| V-3 `build` · `source-hash --check` | 성공 · `ec4fc3facd52` up to date |
+| V-5 노트 특성 테스트 · invariant | **40 passed**(`-Path tests/test_note_service_characterization.py`) · invariant-scan PASS |
+| V-4 브라우저 실측 | **생략** — §2 H: 부분 2 통과로 필수 승격 아님 · §2 I: 사용자 DB 판정 금지 · 자동 실측으로 갈음 |
+| V-6 개발 서버 StrictMode | **생략** — 부분 2 ⓐ의 ⓒ 단언 통과(§3 V-6 생략 조건) |
+| 계약 | DDL 0 · API 0 · 백엔드 diff = docstring 1줄(`schemas/note.py`) · `stores/sessionPersist.ts` diff 0 · 신규 의존 0 |
+| CI 2잡 | PR CI 확인 |
+
+DoD 대조: 1~7 충족(1·2·3 = 부분 2 · 4 = 부분 1 + 코드 판독 · 5 = verify 13/13 · 6·7 = 검토 판독) · 8 = CI 2잡 외 충족(CI = PR에서 확인) · **9(사용자 실사용) = 미실시**(비차단 — 발행 뒤 확인).
+
+### 7.3 문서 정정 (검토 경미 1)
+
+- 이 문서 §3 V-5와 §5 DoD 8의 테스트 경로가 `-Path backend/tests/test_note_service_characterization.py`로 적혀 있었다 — `scripts/run-tests.ps1`이 `backend/`로 Push-Location하므로 이 경로는 실패한다. 올바른 경로 `-Path tests/test_note_service_characterization.py`로 두 줄을 정정했다(실행 결과 40 passed). 코드 변경 0.
+
+### 7.4 사용자 확인 대기 (비차단)
+
+- **사후 확인 2건** — §2 C(StrictMode 방어 = 세션 종료 한 틱 지연 + 재마운트 시 취소) · §2 D(이탈 전송 주인 = 페이지 1곳 · 자식 언마운트 전송 제거): 사용자 **미확인** 그대로 — 이견 시 해당 규약만 교체.
+- **DoD 9 실사용**(플래시카드 판정 뒤 하단 탭·뒤로가기로 떠남 → 마지막 카드 판정 반영): **미실시** — 발행 뒤 확인 · 이상 시 FB 등재.
+
+### 7.5 범위 밖 발견
+
+- 없음(테스트 경로 오기는 7.3에서 이 문서 정정으로 처리).
+
+### 7.6 완료 절차 이행
+
+- CHANGELOG `v2.09.2(발행 대기)` 1항목 · `stage-index.md` 73행 완료 · `backlog.md` FB-40 → §4 종결 · FB-60·FB-58 = `미편성` 복귀(잔여 ⓓⓔⓕ · ⓐⓒⓓⓔ) · 별지 §13 FB-40·FB-58·FB-60 `← 완료(2026-12-10)` 추기 · `v3.plan.md` §6 FB-40ⓕ `← 완료` · 설계 Design v1.95(D-1) · 매뉴얼 10장 1구(D-2).
+- 발행(§6 ② — `VERSION` 2.09.2 · tag · `CLAUDE.md` 버전 줄 · 이 문서 archive 이동)은 release PR에서.

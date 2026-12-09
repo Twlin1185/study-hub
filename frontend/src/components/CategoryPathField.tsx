@@ -8,7 +8,7 @@ import { findCategoryPath } from '../utils/tree'
 // 텍스트로 덧붙인다. **완성 경로 미리보기 문자열**을 항상 보여줘 오타를 시작 전에 드러낸다.
 //
 // 이 값은 어디까지나 **제안 고정**이다 — 반입 확정은 미리보기 단계의 사용자 승인(R7).
-// 검증 규칙은 서버(convert_service.normalize_category_path)와 같은 값을 미러링한다.
+// 검증 규칙은 서버(services/category_path.normalize_category_path)와 같은 값을 미러링한다.
 export const CATEGORY_PATH_MAX_DEPTH = 5
 export const CATEGORY_PATH_MAX_SEGMENT = 60
 

@@ -13,6 +13,9 @@ import { ApiError } from '../api/client'
 import {
   FLASHCARD_Q_DONT_KNOW,
   FLASHCARD_Q_KNOW,
+  cancelFlashcardLeave,
+  endFlashcardSession,
+  scheduleFlashcardLeave,
   useFlashcardSessionStore,
 } from '../stores/flashcardSession'
 import type { FlashcardCard, PendingJudgment } from '../stores/flashcardSession'
@@ -69,7 +72,9 @@ export default function FlashcardsPage() {
   const status = useFlashcardSessionStore((s) => s.status)
   const sessionScope = useFlashcardSessionStore((s) => s.scope)
   const start = useFlashcardSessionStore((s) => s.start)
-  const reset = useFlashcardSessionStore((s) => s.reset)
+  // [S73] §2 B — 세션 종료 시 미전송 판정 전송(설계 §4.12 — invalidate 4종은 훅 그대로).
+  const srsAnswer = useSrsAnswer()
+  const send = (p: PendingJudgment) => srsAnswer.mutate({ document_id: p.document_id, q: p.q })
 
   // stage-72 §2 F — hydration 뒤에만 세션 유무를 판정한다(복원 전 idle로 새로 시작해 덮어쓰지 않게).
   const [hydrated, setHydrated] = useState(() => useFlashcardSessionStore.persist.hasHydrated())
@@ -85,8 +90,9 @@ export default function FlashcardsPage() {
   // 범위가 다른 세션(같은 탭에서 다른 범위 주소를 연 경우)은 버리고 종전 흐름으로 새로 시작한다.
   const sessionMismatch = hydrated && status !== 'idle' && sessionScope !== categoryId
 
+  // [S73] §2 E — 버리기 전에 미전송 판정을 먼저 보낸다(FB-60 ⓑ). StrictMode 이중 실행 시 두 번째는 꺼낼 것 0.
   useEffect(() => {
-    if (sessionMismatch) reset()
+    if (sessionMismatch) endFlashcardSession(send)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionMismatch])
 
@@ -98,10 +104,12 @@ export default function FlashcardsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, status, isLoading, cards.length])
 
-  // 언마운트 시 리셋 — 화면을 떠나면 세션 종료(종전 그대로). 새로고침·탭 폐기는 언마운트가 아니라
-  // 페이지 소멸이라 이 정리가 돌지 않고, 저장된 세션이 복원된다.
+  // [S73] §2 C·D — 화면을 떠나면 미전송 판정을 보내고 세션 종료(이탈 전송 주인 = 이 페이지 1곳). 정리는 한 틱
+  // 지연 예약이고 setup이 예약을 취소한다 — StrictMode(dev) 합성 언마운트는 곧바로 취소돼 세션이 보존된다(FB-60 ⓒ).
+  // 새로고침·탭 폐기는 언마운트가 아니라 페이지 소멸이라 이 정리가 돌지 않고, 저장된 세션이 복원된다.
   useEffect(() => {
-    return () => reset()
+    cancelFlashcardLeave()
+    return () => scheduleFlashcardLeave(() => endFlashcardSession(send))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -175,8 +183,6 @@ function FlashcardSession() {
   const undo = useFlashcardSessionStore((s) => s.undo)
   const pending = useFlashcardSessionStore((s) => s.pending)
   const restored = useFlashcardSessionStore((s) => s.restored)
-  const clearPending = useFlashcardSessionStore((s) => s.clearPending)
-  const reset = useFlashcardSessionStore((s) => s.reset)
 
   const srsAnswer = useSrsAnswer()
   const continueQuery = useContinueList()
@@ -217,21 +223,14 @@ function FlashcardSession() {
   }
 
   // 완료 화면 이탈 시 미확정 판정을 확정 전송한다 (검토 지시 2 — 완료 화면 진입 즉시 flush하지 않음).
+  // [S73] §2 B ③ — 꺼내기 → 전송 → reset은 헬퍼가 고정 순서로 수행한 뒤 이동한다.
   function leaveTo(to: string) {
-    flush(useFlashcardSessionStore.getState().pending)
-    clearPending()
-    reset()
+    endFlashcardSession(flush)
     navigate(to)
   }
 
-  // 세션 이탈(라우팅 등 unmount) 시 미확정 판정을 빠짐없이 확정 전송 — 마지막 카드 누락 방지.
-  useEffect(() => {
-    return () => {
-      const p = useFlashcardSessionStore.getState().pending
-      if (p) srsAnswer.mutate({ document_id: p.document_id, q: p.q })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  // [S73] §2 D — 라우팅 등 이탈 시 미확정 판정 전송은 페이지(FlashcardsPage)의 언마운트 정리 1곳이 맡는다.
+  // (종전 이 자리의 언마운트 flush는 React 정리 순서 부모 → 자식 때문에 reset 뒤의 null을 읽었다 — FB-60 ⓐ)
 
   // 키보드: 스페이스=뒤집기, ←=모른다(q1), →=안다(q4) (설계 §5.7)
   useEffect(() => {
@@ -353,9 +352,8 @@ function FlashcardSession() {
           size="sm"
           iconLeft="close"
           onClick={() => {
-            // 이탈 전 미전송 판정 확정(실제 판정한 카드는 세션 종료로 확정, §5.7).
-            flush(pending)
-            reset()
+            // 이탈 전 미전송 판정 확정(실제 판정한 카드는 세션 종료로 확정, §5.7 · [S73] §2 B ④ 헬퍼 경유).
+            endFlashcardSession(flush)
             navigate('/')
           }}
         >
