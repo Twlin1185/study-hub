@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Icon } from '../components/ui'
+import { Button, Icon } from '../components/ui'
+import { useOverlay } from '../hooks/useOverlay'
+import { examElapsedSeconds, isPastDeadline } from '../stores/sessionPersist'
 import { useNavigate, Link } from 'react-router-dom'
 import MarkdownView from '../components/MarkdownView'
 import ExplanationBlock from '../components/ExplanationBlock'
@@ -43,6 +45,55 @@ function formatElapsedSeconds(totalSec: number): string {
   return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
 }
 
+// stage-72 §2 E — 마감 뒤 복원 확인 창. Esc·바깥 클릭·닫기 버튼 없이 둘 중 하나만 고른다
+// (공용 Modal/ConfirmDialog는 닫기를 항상 제공해 쓰지 않고, 동작 훅 useOverlay(closeOnEsc:false)만 재사용).
+function ExpiredExamDialog({
+  answeredCount,
+  total,
+  submitting,
+  error,
+  onSubmit,
+  onDiscard,
+}: {
+  answeredCount: number
+  total: number
+  submitting: boolean
+  error: string | null
+  onSubmit: () => void
+  onDiscard: () => void
+}) {
+  const panelRef = useRef<HTMLDivElement>(null)
+  useOverlay({ onClose: () => {}, containerRef: panelRef, closeOnEsc: false })
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4" role="presentation">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-lg border border-border bg-surface-overlay p-5 shadow-overlay outline-none"
+        role="dialog"
+        aria-modal="true"
+        aria-label="시험 시간이 끝났습니다"
+      >
+        <h2 className="mb-4 text-lg font-semibold text-primary">시험 시간이 끝났습니다</h2>
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-primary">
+            자리를 비운 사이 제한 시간이 지났습니다. 지금까지 고른 답({answeredCount}/{total}문항)을 제출할까요?
+          </p>
+          {error && <p className="text-sm text-wrong">{error}</p>}
+          <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="secondary" disabled={submitting} onClick={onDiscard}>
+              기록 없이 끝내기
+            </Button>
+            <Button variant="primary" disabled={submitting} onClick={onSubmit} data-autofocus="">
+              제출하고 결과 보기
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // 설계 §5.12 — 모의고사 런 화면(`/exam/run`). QuizCard 문항 렌더 재사용 + 채점 상호작용 제거,
 // 카운트다운 타이머(프론트 주도) + 문항 네비게이터. 제출 후엔 같은 페이지가 결과 리포트로 전환된다
 // (pages/QuizRun.tsx의 active↔finished 전환 패턴과 동일).
@@ -58,6 +109,7 @@ export default function ExamRunPage() {
   const deadlineAt = useExamSessionStore((s) => s.deadlineAt)
   const report = useExamSessionStore((s) => s.report)
   const applied = useExamSessionStore((s) => s.applied)
+  const restored = useExamSessionStore((s) => s.restored)
   const setAnswerStore = useExamSessionStore((s) => s.setAnswer)
   const goTo = useExamSessionStore((s) => s.goTo)
   const submitted = useExamSessionStore((s) => s.submitted)
@@ -79,6 +131,21 @@ export default function ExamRunPage() {
   // doSubmit 재진입 차단(FB-38ⓒ) — onError에서만 해제(성공 = 화면 전환). 자동 제출도 doSubmit 경유.
   const submittingRef = useRef(false)
   const allowLeaveRef = useRef(false)
+  // stage-72 §2 F — hydration 뒤에만 idle 가드를 판정한다(복원 전 idle로 /exam에 튕기지 않게).
+  const [hydrated, setHydrated] = useState(() => useExamSessionStore.persist.hasHydrated())
+  useEffect(() => {
+    if (hydrated) return
+    const unsub = useExamSessionStore.persist.onFinishHydration(() => setHydrated(true))
+    if (useExamSessionStore.persist.hasHydrated()) setHydrated(true)
+    return unsub
+  }, [hydrated])
+  // stage-72 §2 E — "복원 시점에 이미 마감 지남" 판정은 마운트 시점 1회로 고정한다. 참이면 자동 제출을
+  // 발동하지 않고 확인 창을 띄운다(사용자 동작 없이 미응답 전체가 오답 제출되는 것을 막는다).
+  // 복원 뒤 남은 시간이 있다가 0초가 되는 경우는 판정에 걸리지 않아 기존 자동 제출 그대로.
+  const [expiredOnRestore] = useState(() => {
+    const s = useExamSessionStore.getState()
+    return s.restored && s.status === 'active' && isPastDeadline(s.deadlineAt, Date.now())
+  })
 
   // 검토 지적(확인 요청) — allowLeaveRef가 true인 동안(명시적 "나가기" 확정 처리 중)에는 이 효과가
   // 절대 발동하지 않도록 구조적으로 가드한다. reset()이 status를 'idle'로 바꾸는 순간과
@@ -86,8 +153,8 @@ export default function ExamRunPage() {
   // 이 가드로 "idle 전환 시 재이동"과 "명시적 나가기 이동"이 같은 틱에 동시에 일어날 구조 자체를
   // 없앤다(하나는 항상 스킵).
   useEffect(() => {
-    if (status === 'idle' && !allowLeaveRef.current) navigate('/exam', { replace: true })
-  }, [status, navigate])
+    if (hydrated && status === 'idle' && !allowLeaveRef.current) navigate('/exam', { replace: true })
+  }, [hydrated, status, navigate])
 
   // 상단 카운트다운 tick — 1초마다
   useEffect(() => {
@@ -129,7 +196,11 @@ export default function ExamRunPage() {
   // popstate가 오면 즉시 되쌓아 실제 이탈을 막은 뒤 확인 모달을 띄운다(확정 시 go(-2)로 실제 이탈).
   useEffect(() => {
     if (status !== 'active') return
-    window.history.pushState({ examGuard: true }, '', window.location.href)
+    // stage-72 §2 F — 새로고침은 현재 히스토리 항목(= 더미)을 다시 연다. 이미 더미 위라면 또 쌓지 않는다
+    // (쌓으면 뒤로가기 확정의 go(-2)가 /exam/run 항목에 떨어져 빈 화면이 된다).
+    if (!(window.history.state as { examGuard?: boolean } | null)?.examGuard) {
+      window.history.pushState({ examGuard: true }, '', window.location.href)
+    }
     function onPopState() {
       if (allowLeaveRef.current) return
       window.history.pushState({ examGuard: true }, '', window.location.href)
@@ -182,7 +253,8 @@ export default function ExamRunPage() {
     if (submittingRef.current) return
     submittingRef.current = true
     setSubmitError(null)
-    const elapsedSeconds = startedAt ? Math.max(0, Math.round((Date.now() - startedAt) / 1000)) : 0
+    // stage-72 §2 E — 상한 = 제한 시간(마감 뒤 복원 확인 창에서 제출해도 time_spent 집계가 오염되지 않게).
+    const elapsedSeconds = examElapsedSeconds(startedAt, deadlineAt, Date.now())
     const body = buildSubmitBody(elapsedSeconds)
     // S19(§4.21) — applied 세션은 채점 코어를 공유하는 applied-exam/submit으로 분기(mode
     // 'applied_exam' 기록 + results[].basis 추가, 요청 형태는 exam/submit과 동일).
@@ -199,12 +271,13 @@ export default function ExamRunPage() {
   // 타이머 0초 — 확인 없이 미응답 포함 자동 일괄 제출 (설계 §5.12)
   useEffect(() => {
     if (status !== 'active' || deadlineAt == null) return
+    if (expiredOnRestore) return // 마감 뒤 복원 — 자동 제출 대신 확인 창(아래)
     if (now >= deadlineAt && !autoSubmittedRef.current) {
       autoSubmittedRef.current = true
       doSubmit()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [now, status, deadlineAt])
+  }, [now, status, deadlineAt, expiredOnRestore])
 
   function handleSubmitClick() {
     const unanswered = items.filter((it) => answers[it.document_id] == null).length
@@ -215,7 +288,7 @@ export default function ExamRunPage() {
     }
   }
 
-  if (status === 'idle') return null
+  if (!hydrated || status === 'idle') return null
 
   if (status === 'finished' && report) {
     return (
@@ -268,6 +341,11 @@ export default function ExamRunPage() {
           </button>
         </div>
       </div>
+
+      {/* stage-72 §2 G — 저장소에서 복원된 세션이면 1줄 안내(첫 동작에 사라진다). */}
+      {restored && (
+        <p className="mb-3 text-xs text-muted">응시 중이던 시험을 이어서 엽니다 — 남은 시간은 계속 흘렀습니다</p>
+      )}
 
       <div className="mb-4">
         <ProgressBar
@@ -359,6 +437,22 @@ export default function ExamRunPage() {
           onConfirm={() => {
             setSubmitConfirmOpen(false)
             doSubmit()
+          }}
+        />
+      )}
+
+      {expiredOnRestore && (
+        <ExpiredExamDialog
+          answeredCount={items.length - unansweredCount}
+          total={items.length}
+          submitting={submitPending}
+          error={submitError}
+          onSubmit={doSubmit}
+          onDiscard={() => {
+            // 기록 없이 끝내기 — 나가기 확정과 같은 경로(allowLeaveRef로 idle 가드·더미 정리 건너뜀).
+            allowLeaveRef.current = true
+            reset()
+            navigate('/exam')
           }}
         />
       )}
