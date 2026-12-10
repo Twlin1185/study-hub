@@ -1,6 +1,6 @@
 # Stage 74 — 잡·백업 계열 백엔드 정비: 호출 시점 참조 전환 · 픽스처 대기 조건 · fetch 임시 경로 중복 · 낡은 주석·포인터 (v2.0.x · 사소)
 
-> 상태: **착수 전** — 편성 2026-12-11 · 번호 74 · 기준 = main `cf52932`(v2.09.2) · 선행 0 · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 이 편성은 그 지시서의 낡은 포인터만 정정했다 · §3 D-1) · **사용자 확정 대기 0** — §2는 위임 판정을 근거와 함께 확정(이견 시 해당 규약만 교체) · 사용자 확인 항목 0(사용자 체감 0).
+> 상태: **완료(2026-12-11 · 검토 통과 · v2.09.3 발행 대기 — 발행은 같은 사이클 release PR)** — 구현 `c2ecb39` · 전체 테스트 1697 passed · 실패 0 · Opus 검토 통과(치명 0 · 중요 0 · 경미 1 정정) · 범위 밖 발견 → FB-61 · 경위 = §7. (편성 당시:) 착수 전 — 편성 2026-12-11 · 번호 74 · 기준 = main `cf52932`(v2.09.2) · 선행 0 · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 이 편성은 그 지시서의 낡은 포인터만 정정했다 · §3 D-1) · **사용자 확정 대기 0** — §2는 위임 판정을 근거와 함께 확정(이견 시 해당 규약만 교체) · 사용자 확인 항목 0(사용자 체감 0).
 > **버전 영향: 사소**(CHANGELOG 머리 규약 ③ — "버그픽스·다듬기·문서·운영 정비"): 백엔드 모듈 참조 방식 2곳(호출 시점 조회 — 운영 동작 무변) · fetch 정리 목록 중복 1곳(드문 경고 로그 2회 → 1회) · 주석 3곳 · 테스트 7파일 정비 · 계획 문서 포인터 정정. 새 기능 표면 0 · DDL 0 · API 0 · 응답 스키마 0 · settings 키 0 · 프론트 0 · 신규 의존 0 · 퇴역 0. → 산출 버전 = 규약 ② PP+1 = **v2.09.3 예정**(완료 순서로 확정). 마스터 §14 M 행 · §5 F 행 **추가 없음**(사소) · R 신설 0.
 > 생성 경위: `backlog.md` §2 **FB-57**(별지 `editor-v2.plan.md` §13 — stage-71 편성 등재 · 권고 "ⓑⓒ = 다음 잡·백업 계열 stage 동승(테스트 로직 수정 동반)") ⓑⓒ + **FB-58**(별지 §13 — stage-71 검토 등재 · 권고 "ⓐ stage-54 착수 전 정정 · ⓒⓓ 다음 잡 계열 백엔드 stage 동승(ⓓ는 새 동작 테스트 1건) · ⓔ FB-57과 묶어 재론") 잔여 ⓐⓒⓓⓔ 전건(ⓑ = stage-73 완료). 사용자 위임("알잘딱" — 결정 불요 항목만). 잔여로 남기는 것: FB-57 ⓐⓓ(§4).
 > 정본 포인터: 잡 러너·2레인 = 설계 api §4.37(`[S70]` ⑤ 2레인 · ⑦ 백업·복원 · ⑧ 임시 파일 · 끝 "구현 앵커(실측)" `[S71]` 현행 위치 표) · 백업 복원 = §4.10(무변) · 이미지 업로드 = §4.27(무변 — `storage_paths.SOURCES_IMAGES_DIR` 재사용 명기 그대로) · 호출 시점 조회 선례 = `backend/services/trash_service.py:9-13`(docstring 사유)·`:51-52`(`_images_dir`) · `backend/services/job_recovery.py:47-50`(`_jobs_table_exists` — `database.engine` 호출 시점 조회) · 두 레인 유휴 대기 선례 = `backend/tests/test_job_lanes.py:121-127`(`lab` 픽스처) · fetch 정리 목록 = FB-56 ⓐ(stage-71 §2 G — 판별 전 등재) · 불변 규칙 4(`sources/` 불변 — 무접촉)·7(sm2 무접촉)·9·10 · 서버 구동 0(테스트만).
@@ -84,34 +84,34 @@
 
 ### 묶음 B — 백엔드(backend-dev)
 
-- [ ] B-1 `services/backup_service.py`: `engine` 이름 복사 제거 · `import database` · `:168-169` 호출 시점 조회 + 주석 1줄(§2 A) · `BASE_DIR`·`DB_PATH` 무접촉
-- [ ] B-2 `services/jobs/fetch.py`: `:107-114` 잠금 안 `_extra_tmp_paths`에서 `tmp_path` 제거 1줄 + `:99` 주석 1구(§2 D)
-- [ ] B-3 `services/upload_service.py`: `storage_paths` 모듈 import · `_store_image` 첫머리 1회 조회 + 주석 1줄(§2 E)
-- [ ] B-4 `services/job_runner.py:33` · `services/jobs/_base.py:64` 주석 교체(§2 F) · `services/trash_service.py:13` docstring 1구(§2 E)
+- [x] B-1 `services/backup_service.py`: `engine` 이름 복사 제거 · `import database` · `:168-169` 호출 시점 조회 + 주석 1줄(§2 A) · `BASE_DIR`·`DB_PATH` 무접촉
+- [x] B-2 `services/jobs/fetch.py`: `:107-114` 잠금 안 `_extra_tmp_paths`에서 `tmp_path` 제거 1줄 + `:99` 주석 1구(§2 D)
+- [x] B-3 `services/upload_service.py`: `storage_paths` 모듈 import · `_store_image` 첫머리 1회 조회 + 주석 1줄(§2 E)
+- [x] B-4 `services/job_runner.py:33` · `services/jobs/_base.py:64` 주석 교체(§2 F — `_base.py` 절 머리는 실제 함수 순서대로 2줄 · §7.2) · `services/trash_service.py:13` docstring 1구(§2 E)
 
 ### 묶음 T — 테스트(backend-dev)
 
-- [ ] T-1 패치 대상 4곳 `database`로(§2 B 표) — `test_job_recovery.py:552` 삭제 · `:583` 교체 · `test_integrity_guards.py:177`·`test_security_guards.py:66` 교체 + 각 `import database`
-- [ ] T-2 `test_job_recovery.py:195` `jr` 대기 조건 4항(§2 C)
-- [ ] T-3 `test_convert_split.py:122` 단언 뒤집기 + 새 동작 테스트 1건 `test_fetch_file_mode_success_cleanup_callback_gets_each_path_once`(§2 D)
-- [ ] T-4 `conftest.py:198` 삭제 · `:187-188` 주석 · 머리 docstring `:9-10`(§2 E) · `test_uploads.py:31` 패치 대상 `storage_paths`(§2 E)
-- [ ] T-5 `test_job_lanes.py:141` 항진식·주석 정리(§2 F)
+- [x] T-1 패치 대상 4곳 `database`로(§2 B 표) — `test_job_recovery.py:552` 삭제 · `:583` 교체 · `test_integrity_guards.py:177`·`test_security_guards.py:66` 교체 + 각 `import database`
+- [x] T-2 `test_job_recovery.py:195` `jr` 대기 조건 4항(§2 C)
+- [x] T-3 `test_convert_split.py:122` 단언 뒤집기 + 새 동작 테스트 1건 `test_fetch_file_mode_success_cleanup_callback_gets_each_path_once`(§2 D)
+- [x] T-4 `conftest.py:198` 삭제 · `:187-188` 주석 · 머리 docstring `:9-10`(§2 E) · `test_uploads.py:31` 패치 대상 `storage_paths`(§2 E)
+- [x] T-5 `test_job_lanes.py:141` 항진식·주석 정리(§2 F)
 
 ### 묶음 V — 검증
 
-- [ ] V-1 변경 전 기준선: `powershell -ExecutionPolicy Bypass -File scripts/run-tests.ps1 -Full` 1회(통과·실패 수 기록 — §2 H 환경 의존 실패 식별용)
-- [ ] V-2 부분 실행 통과: `-Path tests/test_job_recovery.py` · `tests/test_integrity_guards.py` · `tests/test_security_guards.py` · `tests/test_uploads.py` · `tests/test_trash.py` · `tests/test_convert_split.py` · `tests/test_job_lanes.py` · `tests/test_job_persistence_characterization.py` · `tests/test_job_store.py`
-- [ ] V-3 `scripts/run-tests.ps1 -Full` 전체 통과(V-1 기준선 대비 새 실패 0 · 테스트 수 = 기준선 + 1)
-- [ ] V-4 `powershell -ExecutionPolicy Bypass -File scripts/invariant-scan.ps1` **PASS**(`fs-mutate` 파일별 개수 무변 — `upload_service.py` 1 · `jobs/_base.py` 1 · `backup_service.py` 1)
-- [ ] V-5 Grep 0건 확인: `backend/services`에서 `from database import[^\n]*\bengine\b` · `backend/tests`에서 `setattr\(backup_service, "engine"` · `backend/services`에서 `from services.storage_paths import SOURCES_IMAGES_DIR` · `backend/tests`에서 `upload_service, "SOURCES_IMAGES_DIR"` · `backend`에서 `cs\._QUEUE` · `services/jobs/_base.py`에서 `PR-B 임시`
-- [ ] V-6 (권고) 전체 테스트 전후 워크트리 실 디렉터리 `sources/images/`·`convert_tmp/` 생성·증가 0(FB-52 기준 유지 — §7에 전후 값)
-- [ ] V-7 `stage-reviewer`(Opus) 검토 — 특히 §2 D 이동이 한 잠금 안인지(어느 목록에도 없는 순간 0) · §2 B 스텁 2곳의 `after_restore` 가지가 종전과 같은지 · 운영 경로에서 `database.engine`·`storage_paths.SOURCES_IMAGES_DIR` 재대입 0
+- [x] V-1 변경 전 기준선: `powershell -ExecutionPolicy Bypass -File scripts/run-tests.ps1 -Full` 1회(통과·실패 수 기록 — §2 H 환경 의존 실패 식별용)
+- [x] V-2 부분 실행 통과: `-Path tests/test_job_recovery.py` · `tests/test_integrity_guards.py` · `tests/test_security_guards.py` · `tests/test_uploads.py` · `tests/test_trash.py` · `tests/test_convert_split.py` · `tests/test_job_lanes.py` · `tests/test_job_persistence_characterization.py` · `tests/test_job_store.py` — **V-3 전체 실행으로 갈음**(대상 9파일 전부 포함 · 실패 0 · 부분 실행 별도 생략 — §7.1)
+- [x] V-3 `scripts/run-tests.ps1 -Full` 전체 통과(V-1 기준선 대비 새 실패 0 · 테스트 수 = 기준선 + 1)
+- [x] V-4 `powershell -ExecutionPolicy Bypass -File scripts/invariant-scan.ps1` **PASS**(`fs-mutate` 파일별 개수 무변 — `upload_service.py` 1 · `jobs/_base.py` 1 · `backup_service.py` 1)
+- [x] V-5 Grep 0건 확인: `backend/services`에서 `from database import[^\n]*\bengine\b` · `backend/tests`에서 `setattr\(backup_service, "engine"` · `backend/services`에서 `from services.storage_paths import SOURCES_IMAGES_DIR` · `backend/tests`에서 `upload_service, "SOURCES_IMAGES_DIR"` · `backend`에서 `cs\._QUEUE` · `services/jobs/_base.py`에서 `PR-B 임시`
+- [x] V-6 (권고) 전체 테스트 전후 워크트리 실 디렉터리 `sources/images/`·`convert_tmp/` 생성·증가 0(FB-52 기준 유지 — §7에 전후 값)
+- [x] V-7 `stage-reviewer`(Opus) 검토 — 특히 §2 D 이동이 한 잠금 안인지(어느 목록에도 없는 순간 0) · §2 B 스텁 2곳의 `after_restore` 가지가 종전과 같은지 · 운영 경로에서 `database.engine`·`storage_paths.SOURCES_IMAGES_DIR` 재대입 0
 
 ### 묶음 D — 문서
 
 - [x] D-1 FB-58 ⓐ 포인터 정정 — `capture.plan.md` §2 표 4칸 + §7 ④ · `stage-54-capture-slice-1.plan.md` §1 표 2칸 + B-4(§2 G · **편성 시 완료 2026-12-11** — 각 현행 대상 Grep 실재 확인 = §1 FB-58 ⓐ 행)
-- [ ] D-2 §7 완료 기록 · 체크박스 `[x]` 갱신(불변 규칙 10)
-- [ ] D-3 설계 문서 변경 0 확인(§6 6 — 판정 근거 그대로면 무접촉)
+- [x] D-2 §7 완료 기록 · 체크박스 `[x]` 갱신(불변 규칙 10)
+- [x] D-3 설계 문서 변경 0 확인(§6 6 — 판정 근거 그대로면 무접촉)
 
 ## 4. 이 단계에서 하지 않는 것 (불변 규칙 9 — 이 절이 우선)
 
@@ -154,4 +154,37 @@
 
 ## 7. 완료 기록
 
-(착수 후 추기)
+### 7.1 구현·검증 (2026-12-11)
+
+- 브랜치 `stage-74-job-backup-hygiene` · 편성 `8730911` · 구현 `c2ecb39` · PR = 이 브랜치. 변경 = `services/` 6파일(`backup_service`·`job_runner`·`jobs/_base`·`jobs/fetch`·`trash_service`·`upload_service`) + `tests/` 7파일 — §1 끝 목록과 일치. DDL·API·프론트·설계 diff 0.
+- V-1 기준선(변경 전 `-Full`) = **1696 passed · 실패 0**(§2 H의 `applied_exam` 환경 의존 2건도 이번 환경에서는 통과).
+- V-2 = V-3 전체 실행으로 갈음(대상 9파일 전부 포함 · 부분 실행 별도 생략).
+- V-3 `-Full` = **1697 passed · 실패 0**(기준선 +1 = 새 테스트 `test_fetch_file_mode_success_cleanup_callback_gets_each_path_once`).
+- V-4 `invariant-scan.ps1` **PASS** — `fs-mutate` 15 hit / 9 files, 기준선 그대로(파일별 개수 무변).
+- V-5 Grep 6패턴 → `backend` 0건.
+- V-6 워크트리 실 디렉터리 `sources/images/`·`convert_tmp/` — 전체 테스트 전후 모두 부재(생성·증가 0).
+
+### 7.2 §2 대비 편차
+
+- §2 F `_base.py` 절 머리: 지시서의 위임대로 실제 함수 목록과 대조해 **2줄**로 확정(`_base.py:64-65`). `_classify_job_failure`는 절 머리 위(`:35`)라 목록에서 뺐다.
+- §2 D 새 테스트: `job_runner._CLEANUP`이 모듈 전역에서 조회됨을 확인한 뒤, 이를 기록용 래퍼로 패치했다(원래 콜백에 위임). 단언 = 전체 호출을 통틀어 tmp 경로가 **정확히 1회** · 호출별 중복 0 · 정리 뒤 `_tmp_dir_files() == []`.
+- 그 밖은 §2 그대로.
+
+### 7.3 검토 (V-7 — Opus `stage-reviewer`)
+
+- 판정 **통과** — 치명 0 · 중요 0 · 경미 1.
+- 실행 검증: 사본에서 `fetch.py:111` 필터 1줄을 지우면 `test_convert_split.py`가 2 failed(뒤집은 `:122` 단언 + 새 테스트 `assert 2 == 1`) → 새 테스트가 종전 결함을 실제로 잡는다.
+- V-7 세 가지 확인: ① §2 D 이동이 한 `JOBS_LOCK` 안이라 어느 목록에도 없는 순간 0 ② §2 B 스텁 2곳의 `after_restore` 가지 = 종전과 같은 `clear_store` · 함수 범위 `monkeypatch`라 누수 0 ③ 운영 경로에서 `database.engine`·`storage_paths.SOURCES_IMAGES_DIR` 재대입 0.
+- 경미 처분: `stage-54-capture-slice-1.plan.md:12`의 `backup_service.py:25`(`SOURCES_DIR`)가 import 2줄 분리로 현재 `:26` → 완료 문서 작업에서 `:26`으로 정정(그 칸만 · `[S74]` "종전 표기" 무변).
+- CI 2잡 = PR에서 확인(이 기록 시점 미검증).
+
+### 7.4 범위 밖 발견 → FB-61 등재(별지 §13 · `backlog.md` §2 · 미편성 · 사소 · 코드 0)
+
+- ⓐ `job_runner.active_tmp_paths()`(`:358-365`)가 잡 목록만 잠금 안에서 뜨고 `_job_tmp_paths(job)`은 잠금 밖에서 읽음 — §2 D 이동과 교차하면 경로를 놓칠 수 있다. 유일 호출처 `job_recovery.recover_on_startup`(`:217` · lifespan 1회 · 핸들러 실행 전)이라 현행 도달 불가(검토 확인).
+- ⓑ §4의 `database.SessionLocal` 이름 복사 6곳 관찰을 등재(§6 8의 "메인 판단" → 등재로 처분).
+- ⓒ 캡처 문서의 `upload_service`·`import_service` 기존 줄 번호 어긋남(FB-58 ⓐ 범위 밖) — stage-54 착수 문서화 때 재실측.
+
+### 7.5 완료 절차 이행 (§6)
+
+- CHANGELOG `v2.09.3(발행 대기)` 절 1항목 · stage-index 74행(완료 · 2026-12-11 · v2.09.3 발행 대기) · `backlog.md` FB-58 → §4 종결 · FB-57 = `미편성`(ⓐⓓ 잔여) · FB-61 §2 추가 · 별지 §13 FB-57·FB-58 `← 완료` 추기 + FB-61 행 · `v3.plan.md` §8 V-R4 `← 완료` 1구.
+- 설계·마스터·매뉴얼 무접촉(§6 6·7). 발행(`VERSION` 2.09.3 · tag · `CLAUDE.md` 버전 줄 · 이 문서 archive `git mv`) = release PR 몫.
