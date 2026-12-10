@@ -39,10 +39,10 @@ _ALLOWED_CONTENT_TYPES = {
 }
 
 
-def _assert_public_host(host: str) -> None:
+def _assert_public_host(host: str) -> List[str]:
     """SSRF 검증 — 공용 `net_safety.assert_public_host`를 이 모듈의 ValidationAppError로 감싼다."""
     try:
-        net_safety.assert_public_host(host)
+        return net_safety.assert_public_host(host)
     except net_safety.HostResolveError as exc:
         raise ValidationAppError(f"URL 호스트를 확인할 수 없습니다: {host}") from exc
     except net_safety.UnsafeHostError as exc:
@@ -75,7 +75,6 @@ def _download_source_url(url: str, *, on_activity=None) -> Tuple[str, bytes, str
     """안전장치: http/https만 허용, 매 리다이렉트 hop마다 호스트 DNS 재검증, 사설/루프백/
     링크로컬 IP 차단, content-type 화이트리스트(pdf/html/이미지/md), 크기 상한(50MB), 타임아웃."""
     current_url = url
-    opener = urllib.request.build_opener(net_safety.NoRedirectHandler(), net_safety.https_handler())
 
     for _hop in range(MAX_REDIRECTS + 1):
         parsed = urllib.parse.urlparse(current_url)
@@ -84,7 +83,8 @@ def _download_source_url(url: str, *, on_activity=None) -> Tuple[str, bytes, str
         host = parsed.hostname
         if not host:
             raise ValidationAppError("URL에 호스트가 없습니다", detail={"url": current_url})
-        _assert_public_host(host)
+        addrs = _assert_public_host(host)
+        opener = net_safety.pinned_opener(addrs)
 
         req = urllib.request.Request(current_url, headers={"User-Agent": "StudyHub-Import/1.0"})
         try:
