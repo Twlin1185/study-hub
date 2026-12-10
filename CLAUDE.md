@@ -82,6 +82,11 @@
   검증만 임시 포트(8000 금지) 짧게 — **종료 + 리스너 부재 확인**(서브에이전트에도 명시).
 - **stage 완료 절차**: CHANGELOG 1항목 + (발행 시) `VERSION` 갱신 + `stage-index.md` 1행 + `backlog.md`
   편성 행 종결 이동(+출처 FB/D 행 `← 완료` 추기). CLAUDE.md는 **머리의 버전 줄 1곳만** — 경위는 stage 문서에만.
+- **PR 머지 상시 위임(2026-12-10 사용자 지시 — 자동 모드)**: 아래 검토를 마친 PR은 사용자에게 다시 묻지 않고
+  Claude가 머지한다. 조건 = ① CI(`backend`·`frontend`) 현 head에서 green ② 충돌 없음(`mergeable_state` clean)
+  ③ 미해결 리뷰 지적 0 ④ 구현 PR은 `stage-reviewer`(Opus) 치명·중요 0(반영 완료) · 문서만 PR(편성 등)은 변경
+  파일 대조 1회. 방식 = merge commit(저장소 관례 · draft면 ready 전환 뒤 · `sha` 고정) — rebase·force-push·
+  squash 금지. 머지 뒤 구독 해제·뒷정리. 하나라도 미충족이면 머지하지 않고 막힌 이유를 보고한다.
 - 잔여·현황: `powershell -ExecutionPolicy Bypass -File scripts/backlog-scan.ps1`(stage 집계 + 미종결 M/F/D/R/FB
   ↔ `backlog.md` 대조 + `[HYGIENE]` 문서 위생(머리말 = 현재 판 + 직전 2건 · 넘치면 archive로 원문 이동 · backlog에
   경과 서사 금지) → PASS/DRIFT · `-Detail`로 닫힌 행까지). 문서 5곳을 직접 grep하지 않는다.
