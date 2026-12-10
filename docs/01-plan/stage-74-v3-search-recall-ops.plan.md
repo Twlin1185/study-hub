@@ -1,6 +1,6 @@
 # Stage 74 — 검색 recall 전건(V3-16) + 운영 정비 일부(V3-17 ②③④⑤) (v2.0.x · 사소)
 
-> 상태: **착수 전**(편성 2026-12-10 · 번호 74 · 기준 = 작업 브랜치 HEAD `cf52932`(v2.09.2 발행 뒤) · 선행 stage 없음 · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 무접촉) · **사용자 확정 대기 0** — §2는 전건 위임 판정(근거 포함 · 이견 시 해당 규약만 교체) · 사용자 확인 항목 = §5 실사용 2건(비차단 — 발행 뒤 확인 가능)).
+> 상태: **완료(2026-12-10) · v2.09.3 발행 대기** — 구현 커밋 `f96606c`(고정 연결)·`983250a`(검색·노트·답안·본문·의존)·`3ce0a78`(매뉴얼) · 브랜치 `claude/wonderful-gates-ydhgyz` · 기준 main `6a90637` · PR #196 · Opus 검토 **조건부 통과(치명 0 · 중요 0 · 경미 2 → FB-61 ⓐⓑ 등재 · 처분 = 사용자)** · 편차 4 = 검토 수용(§7.1) · DoD 1~8 충족 · 9·10 사용자 실사용 = 미실시(발행 뒤 확인) · 경위 = §7. (편성 당시 머리말:) **착수 전**(편성 2026-12-10 · 번호 74 · 기준 = 작업 브랜치 HEAD `cf52932`(v2.09.2 발행 뒤) · 선행 stage 없음 · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 무접촉) · **사용자 확정 대기 0** — §2는 전건 위임 판정(근거 포함 · 이견 시 해당 규약만 교체) · 사용자 확인 항목 = §5 실사용 2건(비차단 — 발행 뒤 확인 가능)).
 > **버전 영향: 사소**(CHANGELOG 머리 규약 ③ — "버그픽스·다듬기·문서·운영 정비"): 검색 recall 결함 수정(2자 토큰을 조용히 버림 · 해설 미검색 · 노트 `%`·`_` 오일치) + 삭제 문서 답안 기록 결함 차단 + SSRF 검증–연결 사이 DNS 재조회 틈 봉합 + 의존 정비 + 본문 해석 오류의 §3 코드 정합(400 → 422)·urlencoded 본문 상한. **새 기능 표면 0 · DDL 0 · 신규 엔드포인트 0 · 응답 스키마 0 · settings 키 0 · 프론트 0 · 신규 의존 0**(의존은 제거 2 · dev 분리 1). 기존 API의 결함 경로 거부(삭제 문서 → 404 — `srs/answer` 선례와 같은 모양)·비규약 상태 코드 정정은 계약 추가가 아니라 설계 §3 정합 버그픽스. → 산출 버전 = 규약 ② PP+1 = **v2.09.3 예정**(완료 순서로 확정). 마스터 §14 M 행 · §5 F 행 **추가 없음**(사소) · R 신설 0.
 > 생성 경위: `backlog.md` §1 **V3-P5**(`v3.plan.md` §4 P5) 중 결정 대기가 없는 결함·보안 성격 항목 — **V3-16 전건**(마스터 §14 후보 주석 ① 흡수 · `backlog.md` "후보① FTS-recall" 행) + **V3-17 일부 ②③④⑤**(삭제 문서 답안 제출 · 링크 프리뷰 DNS 재조회 · `requirements.txt` dev 분리·미사용 의존 · stage-58 Opus 검토 "기록만" 경미 4·5). 등록부 TODO 중 결함류인 FB-59(착수 전 결정 ②③ 미확정 + 브라우저 실측 필요)·FB-39(D-V1 → V3-10)·V3-09(D-V3)는 결정 대기라 비선정. 잔여로 남기는 V3-17 항목 = 후보② 복원 후 재시작 UX · katex 메이저 갱신 검토(§4) · `preview_store` `fullmatch`(FB-40ⓒ)는 **stage-71에서 이미 완료**(`backend/services/preview_store.py:62` — 이 stage 대상 아님).
 > 정본 포인터: 검색 = 설계 `.api.md` §4.9(`[S62]` 스니펫 규약 · **`[S74]` recall 규칙 — 이 편성에서 추기**)·§4.12 M6 이월 ①(trigram 제약 — `[S74]` 개정 포인터) · 노트 목록 = §4.28 ④ · 답안 제출 = §4.5 · 웹 임베드 SSRF = §4.30 ② · 업로드 상한 = §4.3 `[S58]` · 에러 포맷 = 색인 `.design.md` §3 · 리스크 = 마스터 §15 R49(신뢰 경계 — "새 업로드 지점은 상한 동반") · 별지 §9 R39(웹 임베드) · R12(내부망 프로브 금지) · 불변 규칙 1·2·3·7·8·9·10 · D10/R40(신규 의존 0).
@@ -104,15 +104,15 @@
 
 ### 묶음 B — 백엔드 (backend-dev · Sonnet)
 
-- [ ] B-0 착수 실측: §1 줄 번호 재확인 · `dotenv|pydantic_settings|BaseSettings|load_dotenv` 0건 재확인(전 저장소 `*.py·*.ps1·*.bat·*.yml·*.toml·*.cfg`) · starlette `FormParser(headers, stream).parse()` 시그니처와 FastAPI 본문 해석 실패의 400 발생을 설치본에서 확인(버전 `requirements.txt` 고정값) — 어긋나면 §7에 기록 후 같은 의미로 적응
-- [ ] B-1 `services/search_service.py`: `_escape_like` → `escape_like`(공개 · 본문 무변) · 토큰화 헬퍼(긴/짧은 토큰 분리) · 경로 1의 2자 토큰 후필터(COUNT·행 쿼리 둘 다) · 경로 2 토큰별 AND + `explanation` · `_plain_snippet` 원천 필드 규칙 · 토큰 0개 = 빈 결과(§2 A) · 모듈 docstring의 "전 토큰이 2자 이하면 title/content LIKE로 폴백" 문장을 `[S74]` 규칙으로 갱신
-- [ ] B-2 `services/note_service.py:139-144`: `escape_like` import · `.like(…, escape="\\")` 2곳(§2 B)
-- [ ] B-3 `services/attempt_service.py:34-40`: 비활성 문서도 404(§2 C) · 함수 docstring 1줄(`[S74]` — `srs/answer` 선례)
-- [ ] B-4 `services/net_safety.py`: `assert_public_host` 반환값(검증 주소 목록) · 고정 연결 클래스 2 + 핸들러 2 + `pinned_opener(addrs)`(§2 D) · 모듈 docstring에 "검증한 주소로만 연결(`[S74]`)" 1줄
-- [ ] B-5 `services/web_embed_service.py`·`services/fetch_source.py`: 래퍼가 목록 반환 · hop마다 `pinned_opener(addrs)` · 루프 밖 opener 생성 제거 · 그 외 diff 0(§2 D)
-- [ ] B-6 `exceptions.py` `BAD_BODY_MESSAGE` · `main.py` `http_exception_handler` 400 → 422 `bad_body`(§2 F ⓐ) · `services/upload_service.py` `parse_form_limited` — `MultiPartException` 문구·reason 교체(ⓑ) + urlencoded 분기 64KB 상한(⑤-5) · 이미지 경로 diff 0
-- [ ] B-7 의존: `backend/requirements.txt` 3줄 삭제 · `backend/requirements-dev.txt` 신설 · `.github/workflows/ci.yml` 설치·캐시 키 · `scripts/run-tests.ps1` pytest 부재 안내(ASCII) · `README.md:40` 1줄(§2 E)
-- [ ] B-8 테스트 가산(§2 G) — 최소 단언:
+- [x] B-0 착수 실측: §1 줄 번호 재확인 · `dotenv|pydantic_settings|BaseSettings|load_dotenv` 0건 재확인(전 저장소 `*.py·*.ps1·*.bat·*.yml·*.toml·*.cfg`) · starlette `FormParser(headers, stream).parse()` 시그니처와 FastAPI 본문 해석 실패의 400 발생을 설치본에서 확인(버전 `requirements.txt` 고정값) — 어긋나면 §7에 기록 후 같은 의미로 적응
+- [x] B-1 `services/search_service.py`: `_escape_like` → `escape_like`(공개 · 본문 무변) · 토큰화 헬퍼(긴/짧은 토큰 분리) · 경로 1의 2자 토큰 후필터(COUNT·행 쿼리 둘 다) · 경로 2 토큰별 AND + `explanation` · `_plain_snippet` 원천 필드 규칙 · 토큰 0개 = 빈 결과(§2 A) · 모듈 docstring의 "전 토큰이 2자 이하면 title/content LIKE로 폴백" 문장을 `[S74]` 규칙으로 갱신
+- [x] B-2 `services/note_service.py:139-144`: `escape_like` import · `.like(…, escape="\\")` 2곳(§2 B)
+- [x] B-3 `services/attempt_service.py:34-40`: 비활성 문서도 404(§2 C) · 함수 docstring 1줄(`[S74]` — `srs/answer` 선례)
+- [x] B-4 `services/net_safety.py`: `assert_public_host` 반환값(검증 주소 목록) · 고정 연결 클래스 2 + 핸들러 2 + `pinned_opener(addrs)`(§2 D) · 모듈 docstring에 "검증한 주소로만 연결(`[S74]`)" 1줄
+- [x] B-5 `services/web_embed_service.py`·`services/fetch_source.py`: 래퍼가 목록 반환 · hop마다 `pinned_opener(addrs)` · 루프 밖 opener 생성 제거 · 그 외 diff 0(§2 D)
+- [x] B-6 `exceptions.py` `BAD_BODY_MESSAGE` · `main.py` `http_exception_handler` 400 → 422 `bad_body`(§2 F ⓐ) · `services/upload_service.py` `parse_form_limited` — `MultiPartException` 문구·reason 교체(ⓑ) + urlencoded 분기 64KB 상한(⑤-5) · 이미지 경로 diff 0
+- [x] B-7 의존: `backend/requirements.txt` 3줄 삭제 · `backend/requirements-dev.txt` 신설 · `.github/workflows/ci.yml` 설치·캐시 키 · `scripts/run-tests.ps1` pytest 부재 안내(ASCII) · `README.md:40` 1줄(§2 E)
+- [x] B-8 테스트 가산(§2 G) — 최소 단언:
   - 검색(`test_search_recall.py`): ① "DB 정규화" — 본문에 "정규화"만 있는 문서 제외 · 둘 다 있는 문서 포함 · `total` = `len(items)` ② 2자 토큰이 **해설에만** 있어도 매칭 ③ 2자 이하만("DB 키") — 떨어져 있어도 매칭 · 한쪽만 있으면 제외 ④ LIKE 폴백이 해설에서 매칭 + 스니펫이 해설 발췌 ⑤ `%`·`_` 토큰이 와일드카드로 동작하지 않음 ⑥ `answer`에만 있는 2자 토큰은 매칭 0(불변 규칙 1) ⑦ 비활성 문서 제외 무변 ⑧ 공백 질의 = 빈 결과
   - 노트(`test_note_service_characterization.py` 가산): `q="50%"`가 "500"을 매칭하지 않음 · `q="a_b"`가 "axb"를 매칭하지 않음 · 글자 그대로 포함 문서는 매칭
   - 답안: 비활성 문서 `POST /api/attempts` = 404 `NOT_FOUND` + `attempts`·`review_notes`·`srs_cards` 행 수 전후 동일 · 활성 문서 경로 무변
@@ -125,19 +125,19 @@
 
 ### 묶음 V — 검증
 
-- [ ] V-1 `powershell -ExecutionPolicy Bypass -File scripts/run-tests.ps1` 전체 통과 — 전후 passed 수 §7 기록 · 기존 테스트 무수정(diff 0 — 가산 함수·신규 파일만)
-- [ ] V-2 `scripts/invariant-scan.ps1` PASS(기준선 갱신 0 목표 — 갱신이 필요하면 사유 §7)
-- [ ] V-3 의존 분리 확인: 깨끗한 가상환경(임시 디렉터리 · 저장소 밖)에 `requirements.txt`만 설치 → `python -c "import main"`(backend/ 에서 — 앱 import 성공) · `pip check` 충돌 0 · `requirements-dev.txt` 설치 → `python -m pytest -q` 실행 가능 · 끝나면 가상환경 삭제. 불가 환경이면 CI 결과로 갈음하고 §7에 명기
-- [ ] V-4 `run-tests.ps1` pytest 부재 분기: 코드 판독 + (가능하면) `pytest`가 없는 파이썬 경로로 분기 문자열 확인 — 임베디드 파이썬에서 실제 제거 실험 금지(사용자 환경 변경)
-- [ ] V-5 (선택 · 네트워크 필요) 고정 연결 실호출 1회: 프로세스 안에서 `web_embed_service.fetch_preview("https://example.com/")` → 제목 추출 성공(실 TLS + SNI 경로) — 불가하면 생략하고 §5 사용자 확인으로 넘김
-- [ ] V-6 CI 2잡 통과(PR) — `backend` 잡이 `requirements-dev.txt`로 설치해 pytest 실행
-- [ ] V-7 `stage-reviewer`(Opus) 검토 — 특히 ① 검색 후필터가 COUNT·행 쿼리 양쪽에 같은 절인지 · `answer` 미검사 ② 고정 연결의 SNI·인증서 검증이 호스트명 기준인지 · 해석이 hop당 1회인지 ③ 400 매핑이 다른 상태 코드를 건드리지 않는지 ④ urlencoded 상한이 스트리밍 중 차단인지(전체 버퍼 후 측정 아님)
+- [x] V-1 `powershell -ExecutionPolicy Bypass -File scripts/run-tests.ps1` 전체 통과 — 전후 passed 수 §7 기록 · 기존 테스트 무수정(diff 0 — 가산 함수·신규 파일만)
+- [x] V-2 `scripts/invariant-scan.ps1` PASS(기준선 갱신 0 목표 — 갱신이 필요하면 사유 §7)
+- [x] V-3 의존 분리 확인: 깨끗한 가상환경(임시 디렉터리 · 저장소 밖)에 `requirements.txt`만 설치 → `python -c "import main"`(backend/ 에서 — 앱 import 성공) · `pip check` 충돌 0 · `requirements-dev.txt` 설치 → `python -m pytest -q` 실행 가능 · 끝나면 가상환경 삭제. 불가 환경이면 CI 결과로 갈음하고 §7에 명기
+- [x] V-4 `run-tests.ps1` pytest 부재 분기: 코드 판독 + (가능하면) `pytest`가 없는 파이썬 경로로 분기 문자열 확인 — 임베디드 파이썬에서 실제 제거 실험 금지(사용자 환경 변경)
+- [ ] V-5 **생략**(샌드박스 DNS 불가 — §5 사용자 확인 10번으로 이관 · 검토자가 로컬 자체 서명 TLS로 SNI·인증서·호스트명 검증 대체 실측 — §7.2) (선택 · 네트워크 필요) 고정 연결 실호출 1회: 프로세스 안에서 `web_embed_service.fetch_preview("https://example.com/")` → 제목 추출 성공(실 TLS + SNI 경로) — 불가하면 생략하고 §5 사용자 확인으로 넘김
+- [x] V-6 CI 2잡 통과(PR) — `backend` 잡이 `requirements-dev.txt`로 설치해 pytest 실행
+- [x] V-7 `stage-reviewer`(Opus) 검토 — 특히 ① 검색 후필터가 COUNT·행 쿼리 양쪽에 같은 절인지 · `answer` 미검사 ② 고정 연결의 SNI·인증서 검증이 호스트명 기준인지 · 해석이 hop당 1회인지 ③ 400 매핑이 다른 상태 코드를 건드리지 않는지 ④ urlencoded 상한이 스트리밍 중 차단인지(전체 버퍼 후 측정 아님)
 
 ### 묶음 D — 문서
 
-- [ ] D-1 설계: `.api.md` `[S74]` 블록 6곳(§4.3 · §4.5 · §4.9 · §4.12 포인터 · §4.28 ④ · §4.30 ②)과 색인 `.design.md` §3 `[S74]` 1줄의 "편성 — 착수 전" → "구현 실측 확정(날짜)" + 편차 기록 · 색인 머리말 판번 +1(머리말 회전 의무 — 넘치는 가장 오래된 줄은 `docs/04-archive/design-changelog.md` 맨 위로 원문 이동)
-- [ ] D-2 매뉴얼 `docs/manual/user-manual.html:1833` "짧은 검색어(2자 이하)도 결과가 나옵니다" 뒤에 1구: "여러 낱말을 띄어 쓰면(예: "DB 정규화") 모든 낱말이 들어 있는 문서만 나옵니다 — 짧은 낱말도 빠지지 않습니다(해설 속 글자도 찾습니다)." · 그 외 매뉴얼 무변(오류 문구·의존은 사용자 표면 아님)
-- [ ] D-3 §7 완료 기록 · 체크박스 `[x]` 갱신(불변 규칙 10)
+- [x] D-1 설계: `.api.md` `[S74]` 블록 6곳(§4.3 · §4.5 · §4.9 · §4.12 포인터 · §4.28 ④ · §4.30 ②)과 색인 `.design.md` §3 `[S74]` 1줄의 "편성 — 착수 전" → "구현 실측 확정(날짜)" + 편차 기록 · 색인 머리말 판번 +1(머리말 회전 의무 — 넘치는 가장 오래된 줄은 `docs/04-archive/design-changelog.md` 맨 위로 원문 이동)
+- [x] D-2 매뉴얼 `docs/manual/user-manual.html:1833` "짧은 검색어(2자 이하)도 결과가 나옵니다" 뒤에 1구: "여러 낱말을 띄어 쓰면(예: "DB 정규화") 모든 낱말이 들어 있는 문서만 나옵니다 — 짧은 낱말도 빠지지 않습니다(해설 속 글자도 찾습니다)." · 그 외 매뉴얼 무변(오류 문구·의존은 사용자 표면 아님)
+- [x] D-3 §7 완료 기록 · 체크박스 `[x]` 갱신(불변 규칙 10)
 
 ## 4. 이 단계에서 하지 않는 것 (불변 규칙 9 — 이 절이 우선)
 
@@ -183,4 +183,33 @@
 7. 다음 = `backlog.md`에서 고른다(V3-P3 잔여 09~11은 결정 D-V1·D-V3 선행 — `/stage-status` 뒤 `/stage-plan`).
 
 ## 7. 완료 기록
+
+### 7.1 구현·검토 (2026-12-10)
+
+- 구현 = `backend-dev`(Sonnet) 2개 병렬 — 묶음 A(B-0·B-1·B-2·B-3·B-6·B-7·B-8 해당분 · 커밋 `983250a`) · 묶음 D(B-4·B-5·B-8 고정 연결 · 커밋 `f96606c`). 문서 D-1·D-2·D-3 = 메인. 파일 겹침 0.
+- 검토 = `stage-reviewer`(Opus) **조건부 통과 — 치명 0 · 중요 0 · 경미 2**(→ §7.3 FB-61 ⓐⓑ · 처분은 사용자). V-7 중점 4건 확인: ① `like_where`가 COUNT·행 쿼리에 같은 문자열 + 같은 `params` · 검사 열 3개(`answer`·`explanation_extra` 0) · 바인드 이름 `s{i}` 충돌 0 ② SNI·인증서 = 호스트명(로컬 자체 서명 TLS 실측 — 미신뢰 `CERTIFICATE_VERIFY_FAILED` · 이름 불일치 `Hostname mismatch` · 서버 수신 SNI = 호스트명 3/3) · `ssl_context()` = `check_hostname=True`·`CERT_REQUIRED` · 해석 hop당 1회(302 리다이렉트 실측 `['first.test','second.test']`) · 소켓 누수 0 ③ `main.py`는 400 분기 앞 삽입뿐(404·405 실호출 무변) ④ urlencoded 상한 = 스트리밍 중 차단(30KB 청크 10개 중 4개 소비 뒤 중단).
+- **편차 4(검토 수용)**: ① `parse_form_limited`가 `MultiPartException` 외에 python-multipart `FormParserError`(구문 오류 — starlette가 감싸지 않음 · 미처리 시 `/api/convert`·`/api/import/split` 500)도 `bad_body` 422로 — 의미 동일 · 의존 기존 ② `_escape_like = escape_like` 별칭 잔존(참조 0 — 경미 2) ③ 고정 핸들러 `list(addrs or [])` — 빈 목록이면 `OSError`(이름 해석 복귀 경로 0) ④ HTTPS `do_open(context=ssl_context())` — 무해(오버라이드 `connect()`가 같은 캐시 객체로 감쌈).
+- B-0 실측: `dotenv|pydantic_settings|BaseSettings|load_dotenv` 0건 · starlette 1.3.1 `FormParser(headers, stream, *, max_fields, max_part_size).parse()` 일치 · `Request.form()`이 파서 예외를 `HTTPException(400)`으로 올림 확인 · `_escape_like` 외부 참조 0.
+
+### 7.2 검증 결과
+
+| 항목 | 결과 |
+|---|---|
+| V-1 전체 테스트 | 로컬(Linux venv — PowerShell 부재로 `run-tests.ps1` 대신 같은 인자의 `python -m pytest -q --tb=line -p no:warnings`): **1691 passed / 5 failed → 1717 passed / 5 failed**(신규 26 수집 — 신규 파일 2 = 16(`test_search_recall.py` 10 · `test_net_pinning.py` 6) · 기존 파일 가산 함수 7 = 10(노트·답안·본문 — 파라미터 포함)) · 실패 5 = 전후 동일 환경 탓(Windows 경로·프로세스 3 · 샌드박스 `example.com` DNS 2 — 검토자가 가짜 DNS로 `test_web_embed_service.py` 19/19 확인) · CI(Windows) `backend` 잡 PASS · 기존 테스트 삭제 줄 0 |
+| V-2 invariant-scan | CI `backend` 잡의 `invariant-scan.ps1` PASS(로컬은 PowerShell 부재 — 수동 대조: `attempt_service` `.commit()` 1회 · services/routers 추가 줄의 삭제·이동 호출 0) · 기준선 갱신 0 |
+| V-3 의존 분리 | 깨끗한 venv(scratchpad · 저장소 밖)에 `requirements.txt`만 → `import main` 성공 · `pip check` 충돌 0 · `import pytest` 실패(의도) → `requirements-dev.txt` 설치 뒤 pytest 실행 · venv 삭제 |
+| V-4 pytest 부재 분기 | 코드 판독(ASCII 전용 · `exit 2` · `$ErrorActionPreference='Continue'` 아래 `2>$null`) — 실제 제거 실험 0 |
+| V-5 실 TLS | **생략**(샌드박스 DNS 불가) → §5 10번 사용자 확인 필수 · 대체 = 검토자 로컬 자체 서명 TLS 실측(7.1 ②) |
+| V-6 CI 2잡 | PASS(PR #196 · head `78371f4` — `backend` = `requirements-dev.txt` 설치 · `frontend`) |
+| 계약 | OpenAPI 경로 수 123 → 123 · `frontend/**`·`alembic/**`·`models.py`·`schemas/**` diff 0 · 신규 의존 0(제거 2 · dev 분리 1) |
+
+DoD 대조: 1~8 충족(8의 `run-tests.ps1`·`invariant-scan.ps1` = CI Windows 잡으로 확인) · **9·10(사용자 실사용) = 미실시**(비차단 — 발행 뒤 확인 · 10번은 V-5 생략으로 필수).
+
+### 7.3 범위 밖 발견 → FB-61 등재 (2026-12-10 · 코드 0)
+
+- ⓐ (검토 경미 1 · 이 stage 회귀) 짧은 토큰 수백 개 질의 → 500(SQLite 식 깊이 1000) ⓑ (검토 경미 2) 죽은 별칭 `_escape_like` ⓒ 이미지 업로드 깨진 multipart → 500(`_read_single_file_field` — §4 이미지 경로 무변으로 미수정) ⓓ 변환·분할 JSON 분기 깨진 JSON → 500(§4 관찰 실측 확인) ⓔ `study_service._get_document_or_404` 비활성 문서 수용(§4 관찰) ⓕ `FormParserError` 시 starlette 스풀 정리 경로 미경유(관찰). 정본 = 별지 `editor-v2.plan.md` §13 FB-61 · 등록부 `backlog.md` §2.
+
+### 7.4 사용자 확인 대기 (비차단 — 발행 뒤)
+
+- §5 9번(실 DB "DB 정규화" 검색) · 10번(웹 임베드 [메타 새로고침] — 실 TLS 경로 · V-5 생략분) · 경미 2건(FB-61 ⓐⓑ) 처분.
 
