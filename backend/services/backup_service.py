@@ -15,7 +15,8 @@ from typing import Dict, List
 
 from sqlalchemy import text
 
-from database import BASE_DIR, DB_PATH, engine
+import database
+from database import BASE_DIR, DB_PATH
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import job_recovery, job_runner, jobs  # noqa: F401  (`jobs` import = 10 kind 등록)
 
@@ -165,8 +166,9 @@ def restore_backup(backup_id: str, confirm: str) -> Dict:
     # Windows에서 앱이 study.db를 계속 열어 둔 채로도(WAL 체크포인트 이후) 안전하게
     # dispose 가능 — 실제 파일 핸들은 각 커넥션이 쥐고 있고, 이미 위에서 파일 교체는
     # 끝난 뒤이므로 dispose는 다음 요청부터 새 파일을 읽게 만드는 역할만 한다.
-    engine.dispose()
-    with engine.connect() as verify_conn:
+    # `engine`은 호출 시점에 `database.engine`으로 읽는다(테스트 격리 — conftest가 `database.engine`을 패치 · `job_recovery._jobs_table_exists`와 같은 방식).
+    database.engine.dispose()
+    with database.engine.connect() as verify_conn:
         verify_conn.execute(text("SELECT COUNT(*) FROM categories"))
 
     # stage-70(설계 §4.37 ⑦) — 복원본의 미종료 잡 행은 `interrupted`로 닫고(재투입 0) 메모리 레지스트리·반입 건을 맞춘다.

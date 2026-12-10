@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
 
+import database
 import models
 from database import Base
 from exceptions import ConflictError, ValidationAppError
@@ -174,7 +175,7 @@ def restore_env(tmp_path, monkeypatch):
     monkeypatch.setattr(backup_service, "DB_PATH", db_path)
     monkeypatch.setattr(backup_service, "BACKUPS_DIR", tmp_path / "backups")
     monkeypatch.setattr(backup_service, "SOURCES_DIR", tmp_path / "sources")
-    monkeypatch.setattr(backup_service, "engine", _EngineStub())
+    monkeypatch.setattr(database, "engine", _EngineStub())
     monkeypatch.setattr(job_runner, "JOBS", {})
     return db_path
 

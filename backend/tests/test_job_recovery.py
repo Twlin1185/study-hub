@@ -192,7 +192,11 @@ def jr(persistent_jobs, simulate_process_death, monkeypatch):
     yield env
     fake.gate.set()
     if fake.entered.is_set():  # 핸들러 안에서 대기시킨 테스트 — 놓여난 워커가 유휴가 될 때까지 잠깐 기다린다
-        _wait_until(lambda: job_runner.CURRENT_JOB_ID is None and job_runner.QUEUE.empty(), timeout=5)
+        _wait_until(
+            lambda: job_runner.CURRENT_JOB_ID is None and job_runner.ICURRENT_JOB_ID is None
+            and job_runner.QUEUE.empty() and job_runner.IQUEUE.empty(),
+            timeout=5,
+        )
     simulate_process_death()
     job_runner.resume()
 
@@ -549,7 +553,6 @@ def test_restore_backup_calls_after_restore_end_to_end(jr, monkeypatch, tmp_path
     monkeypatch.setattr(backup_service, "BACKUPS_DIR", backups)
     monkeypatch.setattr(backup_service, "SOURCES_DIR", tmp_path / "no_sources")
     monkeypatch.setattr(backup_service, "DB_PATH", live)
-    monkeypatch.setattr(backup_service, "engine", live_engine)
     monkeypatch.setattr(database, "engine", live_engine)
     monkeypatch.setattr(database, "SessionLocal", live_factory)
     monkeypatch.setattr(import_run_service, "_session_factory", live_factory)
@@ -580,7 +583,7 @@ def test_restore_response_is_still_success_when_after_restore_fails(jr, monkeypa
     monkeypatch.setattr(backup_service, "BACKUPS_DIR", backups)
     monkeypatch.setattr(backup_service, "SOURCES_DIR", tmp_path / "no_sources")
     monkeypatch.setattr(backup_service, "DB_PATH", live)
-    monkeypatch.setattr(backup_service, "engine", live_engine)
+    monkeypatch.setattr(database, "engine", live_engine)
     monkeypatch.setattr(backup_service, "create_backup", lambda label="manual": {"id": "pre_fake"})
 
     def boom():

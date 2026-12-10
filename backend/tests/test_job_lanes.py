@@ -138,7 +138,7 @@ def test_lane_table_matches_design_and_queue_reexport_is_the_bulk_queue():
         assert job_runner.kind_lane(kind) == "bulk"
     for kind in INTERACTIVE:
         assert job_runner.kind_lane(kind) == "interactive"
-    assert job_runner.QUEUE is job_runner.QUEUE and job_runner.QUEUE is not job_runner.IQUEUE  # `_QUEUE` = bulk 큐
+    assert job_runner.QUEUE is not job_runner.IQUEUE  # bulk 큐 = job_runner.QUEUE뿐(재수출 제거 — stage-71)
 
 
 def test_submit_and_requeue_route_jobs_to_their_lane_queue(lab, monkeypatch):

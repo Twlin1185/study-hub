@@ -15,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import main
-from services import upload_service
+from services import storage_paths, upload_service
 
 client = TestClient(main.app)
 
@@ -28,7 +28,7 @@ _WEBP = b"RIFF" + b"\x00\x00\x00\x00" + b"WEBP" + b"rest-of-webp-body"
 @pytest.fixture()
 def isolated_images_dir(tmp_path, monkeypatch):
     images_dir = tmp_path / "images"
-    monkeypatch.setattr(upload_service, "SOURCES_IMAGES_DIR", images_dir)
+    monkeypatch.setattr(storage_paths, "SOURCES_IMAGES_DIR", images_dir)
     return images_dir
 
 

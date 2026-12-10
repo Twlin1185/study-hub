@@ -61,7 +61,8 @@ def _classify_job_failure(exc: Exception, job: dict, job_id: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# job_runner 배선 — 실패 분류 주입 · 핸들러 등록(늦은 결합) · 훅 콜백(PR-B 임시)
+# 임시 파일·잡 레코드 공용 — 정리 콜백(`job_runner.configure(cleanup=…)` 주입 대상)·원본 읽기·`jobs` 행 재구성·기동 청소·
+# cp949 재인코딩 tmp · 엔진·모델 해석 · 레코드 기본 모양 · 텍스트 프롬프트 1회 호출 (주입 2종·핸들러 등록 배선 = `services/jobs/__init__.py`)
 # ---------------------------------------------------------------------------
 def _cleanup_job_tmp(paths: List[str]) -> List[str]:
     """`job_runner.configure(cleanup=…)`로 주입되는 임시 파일 삭제 — **이 모듈의 유일한 삭제 지점**.
