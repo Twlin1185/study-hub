@@ -30,7 +30,7 @@ JOBS: Dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
 
 # stage-70 PR-D(§2 I) — 2레인: 레인마다 큐 1 · 워커 스레드 1 · 레인당 동시 1(전체 최대 2). 분배는 `submit`·`requeue_existing`에서
-# `kind_lane(kind)`로만 한다 — 워커는 자기 큐에 든 잡을 kind와 무관하게 처리한다(`cs._QUEUE` = bulk 큐 재수출 호환).
+# `kind_lane(kind)`로만 한다 — 워커는 자기 큐에 든 잡을 kind와 무관하게 처리한다.
 # 레인별 표지: bulk = `QUEUE`·`CURRENT_JOB_ID`·`_CURRENT_RECORD`·`_WORKER_THREAD`(종전 이름 그대로) ·
 # interactive = `IQUEUE`·`ICURRENT_JOB_ID`·`_ICURRENT_RECORD`·`_IWORKER_THREAD`.
 QUEUE: "queue.Queue[str]" = queue.Queue()  # bulk 레인 큐

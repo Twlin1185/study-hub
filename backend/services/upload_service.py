@@ -14,8 +14,7 @@ from python_multipart.exceptions import FormParserError
 from starlette.formparsers import FormParser, MultiPartException, MultiPartParser
 
 from exceptions import BAD_BODY_MESSAGE, ValidationAppError
-from services import format_detect
-from services.storage_paths import SOURCES_IMAGES_DIR
+from services import format_detect, storage_paths
 
 # §4.27 ⑤ — 파일당 10MB(10 × 1024 × 1024 바이트) 상한. 재인코딩 없음(Pillow 등 신규 의존 0).
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -194,10 +193,11 @@ def _store_image(data: bytes, ext: str) -> str:
     원자적 교체)로 저장한다(§4.27 ④)."""
     digest = hashlib.sha256(data).hexdigest()[:16]
     filename = f"{digest}.{ext}"
-    SOURCES_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
-    target = SOURCES_IMAGES_DIR / filename
+    images_dir = storage_paths.SOURCES_IMAGES_DIR  # 호출 시점에 읽는다(테스트 격리 — `trash_service._images_dir`와 같은 이유)
+    images_dir.mkdir(parents=True, exist_ok=True)
+    target = images_dir / filename
     if not target.exists():
-        tmp_path = SOURCES_IMAGES_DIR / f".{filename}.{uuid.uuid4().hex}.tmp"
+        tmp_path = images_dir / f".{filename}.{uuid.uuid4().hex}.tmp"
         try:
             tmp_path.write_bytes(data)
             tmp_path.replace(target)

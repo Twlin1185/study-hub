@@ -12,6 +12,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import database
 import main
 from database import Base, get_db
 from exceptions import NotFoundError
@@ -63,7 +64,7 @@ def sandbox(tmp_path, monkeypatch):
     conn.close()
     monkeypatch.setattr(backup_service, "DB_PATH", sandbox_db)
     monkeypatch.setattr(backup_service, "SOURCES_DIR", tmp_path / "sources")
-    monkeypatch.setattr(backup_service, "engine", _EngineStub())
+    monkeypatch.setattr(database, "engine", _EngineStub())
     split_dir = tmp_path / "split"
     split_dir.mkdir()
     monkeypatch.setattr(split_service, "SPLIT_DIR", split_dir)

@@ -96,7 +96,7 @@ def _do_fetch(job_id: str, job: dict) -> dict:
     if isinstance(fetched, FetchedFile):
         job_runner.set_phase(job_id, "preparing")
         tmp_path = jobs_base._write_tmp_file(job_id, fetched.filename, fetched.data)
-        with job_runner.JOBS_LOCK:  # FB-56 ⓐ — 판별이 예외를 내도 이 파일이 잡 종료 때 정리되도록 정리 목록에 먼저 올린다(`_tmp_path` 기록 시점은 그대로)
+        with job_runner.JOBS_LOCK:  # FB-56 ⓐ — 판별이 예외를 내도 이 파일이 잡 종료 때 정리되도록 정리 목록에 먼저 올린다(`_tmp_path` 기록 시점은 그대로 · 판별 성공 시 같은 잠금 안에서 `_tmp_path`로 옮긴다(`[S75]` FB-58 ⓓ — 중복 0))
             job["_extra_tmp_paths"] = list(job.get("_extra_tmp_paths") or []) + [str(tmp_path)]
         # S16(F42 §4.18 ②-4 v1.19): file_mode 대표 파일도 convert와 같은 단일 판별 게이트를
         # 통과한다 — qnet은 현재 항상 PDF만 넘기므로(어댑터 자체 `_magic_ok` 선행 검사)
@@ -108,6 +108,7 @@ def _do_fetch(job_id: str, job: dict) -> dict:
             # S14: 대표 파일 외 원본 확보 소표기(예: 도면 묶음 ZIP) — 성공 응답의 notes.
             job["_notes"] = list(getattr(fetched, "extra_notes", []) or []) + list(detected.notes)
             job["_tmp_path"] = str(tmp_path)
+            job["_extra_tmp_paths"] = [p for p in (job.get("_extra_tmp_paths") or []) if p != str(tmp_path)]
             job["_source_filename"] = fetched.filename
             # S16 검토 8: 추출 텍스트가 있으면(text/docx/xlsx) 그 길이를, 없으면(pdf/image —
             # qnet 실사용 경로) 원본 바이트 길이를 ETA 표본 기준으로 쓴다.

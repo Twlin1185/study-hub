@@ -119,9 +119,35 @@ def test_fetch_file_mode_success_path_also_leaves_no_tmp_file(monkeypatch, fetch
     job = _run_fetch(monkeypatch, fetched, "ftc_h_ok")
     assert job["status"] == "done" and job["result"] == {"result_preview_id": "imp_fake_h"}
     assert job["_tmp_path"]  # 성공 경로는 종전처럼 판별 뒤 기록
-    assert job["_tmp_path"] in job["_extra_tmp_paths"]  # 같은 경로가 두 목록에 실려도 삭제는 무해
+    assert job["_tmp_path"] not in job["_extra_tmp_paths"]  # [S75] FB-58 ⓓ — 판별 성공 시 정리 목록이 `_tmp_path`로 옮겨진다(중복 0)
     assert _tmp_dir_files() == []
     assert job_runner._PENDING_TMP == []  # 중복 삭제가 재시도 목록에 쌓이지 않는다
+
+
+def test_fetch_file_mode_success_cleanup_callback_gets_each_path_once(monkeypatch, fetch_env):
+    monkeypatch.setattr(llm_runner, "_run_llm_with_fallback", lambda job_id, job, build_prompt, **kw: '{"format_version": 1, "documents": []}')
+    monkeypatch.setattr(import_service, "create_preview", lambda *a, **k: _FakePreview())
+    original_cleanup = job_runner._CLEANUP
+    received: list = []
+
+    def recording_cleanup(paths):
+        received.append(list(paths))
+        return original_cleanup(paths)
+
+    monkeypatch.setattr(job_runner, "_CLEANUP", recording_cleanup)
+    fetched = FetchedFile(
+        filename="a.txt", data="간단한 텍스트 원본".encode("utf-8"), content_type="text/plain",
+        cert_name="테스트자격증", exam_key="2024-1", exam_label="2024년 1회", level_hint="필기",
+    )
+    job = _run_fetch(monkeypatch, fetched, "ftc_h_once")
+    assert job["status"] == "done"
+    tmp = job["_tmp_path"]
+    assert tmp
+    all_paths = [p for call in received for p in call]
+    assert all_paths.count(tmp) == 1  # 임시 파일 경로가 정확히 1회
+    for call in received:
+        assert len(call) == len(set(call))
+    assert _tmp_dir_files() == []
 
 
 def test_cleanup_with_duplicate_paths_is_harmless(tmp_path):
