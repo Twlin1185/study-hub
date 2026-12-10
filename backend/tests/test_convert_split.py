@@ -119,7 +119,7 @@ def test_fetch_file_mode_success_path_also_leaves_no_tmp_file(monkeypatch, fetch
     job = _run_fetch(monkeypatch, fetched, "ftc_h_ok")
     assert job["status"] == "done" and job["result"] == {"result_preview_id": "imp_fake_h"}
     assert job["_tmp_path"]  # 성공 경로는 종전처럼 판별 뒤 기록
-    assert job["_tmp_path"] not in job["_extra_tmp_paths"]  # [S74] FB-58 ⓓ — 판별 성공 시 정리 목록이 `_tmp_path`로 옮겨진다(중복 0)
+    assert job["_tmp_path"] not in job["_extra_tmp_paths"]  # [S75] FB-58 ⓓ — 판별 성공 시 정리 목록이 `_tmp_path`로 옮겨진다(중복 0)
     assert _tmp_dir_files() == []
     assert job_runner._PENDING_TMP == []  # 중복 삭제가 재시도 목록에 쌓이지 않는다
 

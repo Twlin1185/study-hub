@@ -80,13 +80,13 @@ def _invalid_url(message: str) -> ValidationAppError:
     return ValidationAppError(message, detail={"reason": "invalid_url"})
 
 
-def _assert_public_host(host: str) -> None:
+def _assert_public_host(host: str) -> List[str]:
     """호스트 재검증 — `net_safety`의 예외를 §4.30 계약 422 코드(`blocked_address`/
     `fetch_failed`)로 감싼다. DNS 해석 자체가 안 되는 경우는 "요청 형식은 유효하나 접속에
     실패"로 보아 `fetch_failed`로 분류한다(스킴은 이미 유효했으므로 invalid_url이 아니고,
     차단 대역으로 확정된 것도 아니므로 blocked_address도 아니다)."""
     try:
-        net_safety.assert_public_host(host)
+        return net_safety.assert_public_host(host)
     except net_safety.HostResolveError as exc:
         raise _fetch_failed(f"호스트를 확인할 수 없습니다: {host}") from exc
     except net_safety.UnsafeHostError as exc:
@@ -132,7 +132,6 @@ def fetch_preview(url: str) -> dict:
     """§4.30 ① 계약 — 성공 시 부분 성공(필드별 null) 허용, 가드 위반·조회 실패는 422로
     던진다(라우터가 그대로 전파 → main.py AppError 핸들러가 §3 포맷으로 변환)."""
     current_url = url
-    opener = urllib.request.build_opener(net_safety.NoRedirectHandler(), net_safety.https_handler())
 
     for _hop in range(MAX_REDIRECTS + 1):  # 최초 1회 + 리다이렉트 최대 5회
         parsed = urllib.parse.urlparse(current_url)
@@ -141,7 +140,8 @@ def fetch_preview(url: str) -> dict:
         host = parsed.hostname
         if not host:
             raise _invalid_url("URL에 호스트가 없습니다")
-        _assert_public_host(host)
+        addrs = _assert_public_host(host)
+        opener = net_safety.pinned_opener(addrs)
 
         req = urllib.request.Request(current_url, headers={"User-Agent": _USER_AGENT})
         try:

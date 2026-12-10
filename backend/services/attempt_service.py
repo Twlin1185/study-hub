@@ -32,8 +32,9 @@ def _normalize(value: str | None) -> str:
 
 
 def _get_document_or_404(db: Session, document_id: int) -> models.Document:
+    """[S74] 비활성(삭제) 문서도 404 — `srs/answer`와 같은 규약(쓰기 0으로 거부)."""
     document = db.get(models.Document, document_id)
-    if document is None:
+    if document is None or not document.is_active:
         raise NotFoundError(
             "문서를 찾을 수 없습니다", detail={"document_id": document_id}
         )

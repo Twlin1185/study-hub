@@ -10,7 +10,7 @@
 `storage_paths`·`preview_store` 모듈 속성을 **호출 시점에** 읽는다(테스트가
 `monkeypatch.setattr(storage_paths, "SOURCES_IMAGES_DIR", tmp_path)`로 격리할 수
 있도록 — `from ... import SOURCES_IMAGES_DIR`로 이름만 복사하면 monkeypatch가
-먹지 않는다. `upload_service.py`도 같은 이유로 호출 시점에 읽는다 — stage-74).
+먹지 않는다. `upload_service.py`도 같은 이유로 호출 시점에 읽는다 — stage-75).
 
 서빙 정규식(`main.py` `GET /images/{filename:path}`)과 **공용 1곳** — `main.py`는
 `IMAGE_FILENAME_RE`를 여기서 import해서 쓴다(중복 정의 금지).

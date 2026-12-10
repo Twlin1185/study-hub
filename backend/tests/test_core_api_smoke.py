@@ -216,3 +216,31 @@ def test_migrated_db_fixture_has_head_schema_and_pragmas(migrated_db):
         }
         assert triggers == {"documents_fts_ai", "documents_fts_ad", "documents_fts_au"}
         assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+
+
+def test_s74_attempt_on_inactive_document_is_404_without_writes(client, db_session):
+    ids = _seed(db_session)
+    doc = db_session.get(models.Document, ids["q1_id"])
+    doc.is_active = False
+    db_session.commit()
+
+    def _counts():
+        return tuple(
+            db_session.query(m).count()
+            for m in (models.Attempt, models.ReviewNote, models.SrsCard)
+        )
+
+    before = _counts()
+    r = client.post(
+        "/api/attempts",
+        json={"document_id": ids["q1_id"], "category_id": ids["category_id"], "my_answer": "1", "mode": "quiz"},
+    )
+    assert r.status_code == 404
+    assert r.json()["error"]["code"] == "NOT_FOUND"
+    assert _counts() == before
+
+    r = client.post(
+        "/api/attempts",
+        json={"document_id": ids["q2_id"], "category_id": ids["category_id"], "my_answer": "1", "mode": "quiz"},
+    )
+    assert r.status_code == 200

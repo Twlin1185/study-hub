@@ -1,7 +1,7 @@
-# Stage 74 — 잡·백업 계열 백엔드 정비: 호출 시점 참조 전환 · 픽스처 대기 조건 · fetch 임시 경로 중복 · 낡은 주석·포인터 (v2.0.x · 사소)
+# Stage 75 — 잡·백업 계열 백엔드 정비: 호출 시점 참조 전환 · 픽스처 대기 조건 · fetch 임시 경로 중복 · 낡은 주석·포인터 (v2.0.x · 사소)
 
-> 상태: **완료(2026-12-11 · 검토 통과 · v2.09.3 발행 대기 — 발행은 같은 사이클 release PR)** — 구현 `c2ecb39` · 전체 테스트 1697 passed · 실패 0 · Opus 검토 통과(치명 0 · 중요 0 · 경미 1 정정) · 범위 밖 발견 → FB-61 · 경위 = §7. (편성 당시:) 착수 전 — 편성 2026-12-11 · 번호 74 · 기준 = main `cf52932`(v2.09.2) · 선행 0 · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 이 편성은 그 지시서의 낡은 포인터만 정정했다 · §3 D-1) · **사용자 확정 대기 0** — §2는 위임 판정을 근거와 함께 확정(이견 시 해당 규약만 교체) · 사용자 확인 항목 0(사용자 체감 0).
-> **버전 영향: 사소**(CHANGELOG 머리 규약 ③ — "버그픽스·다듬기·문서·운영 정비"): 백엔드 모듈 참조 방식 2곳(호출 시점 조회 — 운영 동작 무변) · fetch 정리 목록 중복 1곳(드문 경고 로그 2회 → 1회) · 주석 3곳 · 테스트 7파일 정비 · 계획 문서 포인터 정정. 새 기능 표면 0 · DDL 0 · API 0 · 응답 스키마 0 · settings 키 0 · 프론트 0 · 신규 의존 0 · 퇴역 0. → 산출 버전 = 규약 ② PP+1 = **v2.09.3 예정**(완료 순서로 확정). 마스터 §14 M 행 · §5 F 행 **추가 없음**(사소) · R 신설 0.
+> 상태: **완료(2026-12-11 · 번호 재부여 = stage-74 → stage-75 · §7.6 · 검토 통과 · v2.09.4 발행 대기 — 발행은 같은 사이클 release PR)** — 구현 `c2ecb39` · 전체 테스트 1697 passed · 실패 0(main 병합 뒤 1723 passed · 실패 0) · Opus 검토 통과(치명 0 · 중요 0 · 경미 1 정정) · 범위 밖 발견 → FB-62 · 경위 = §7. (편성 당시:) 착수 전 — 편성 2026-12-11 · 번호 74 · 기준 = main `cf52932`(v2.09.2) · 선행 0 · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 이 편성은 그 지시서의 낡은 포인터만 정정했다 · §3 D-1) · **사용자 확정 대기 0** — §2는 위임 판정을 근거와 함께 확정(이견 시 해당 규약만 교체) · 사용자 확인 항목 0(사용자 체감 0).
+> **버전 영향: 사소**(CHANGELOG 머리 규약 ③ — "버그픽스·다듬기·문서·운영 정비"): 백엔드 모듈 참조 방식 2곳(호출 시점 조회 — 운영 동작 무변) · fetch 정리 목록 중복 1곳(드문 경고 로그 2회 → 1회) · 주석 3곳 · 테스트 7파일 정비 · 계획 문서 포인터 정정. 새 기능 표면 0 · DDL 0 · API 0 · 응답 스키마 0 · settings 키 0 · 프론트 0 · 신규 의존 0 · 퇴역 0. → 산출 버전 = 규약 ② PP+1 = **v2.09.4 예정**(완료 순서로 확정). 마스터 §14 M 행 · §5 F 행 **추가 없음**(사소) · R 신설 0.
 > 생성 경위: `backlog.md` §2 **FB-57**(별지 `editor-v2.plan.md` §13 — stage-71 편성 등재 · 권고 "ⓑⓒ = 다음 잡·백업 계열 stage 동승(테스트 로직 수정 동반)") ⓑⓒ + **FB-58**(별지 §13 — stage-71 검토 등재 · 권고 "ⓐ stage-54 착수 전 정정 · ⓒⓓ 다음 잡 계열 백엔드 stage 동승(ⓓ는 새 동작 테스트 1건) · ⓔ FB-57과 묶어 재론") 잔여 ⓐⓒⓓⓔ 전건(ⓑ = stage-73 완료). 사용자 위임("알잘딱" — 결정 불요 항목만). 잔여로 남기는 것: FB-57 ⓐⓓ(§4).
 > 정본 포인터: 잡 러너·2레인 = 설계 api §4.37(`[S70]` ⑤ 2레인 · ⑦ 백업·복원 · ⑧ 임시 파일 · 끝 "구현 앵커(실측)" `[S71]` 현행 위치 표) · 백업 복원 = §4.10(무변) · 이미지 업로드 = §4.27(무변 — `storage_paths.SOURCES_IMAGES_DIR` 재사용 명기 그대로) · 호출 시점 조회 선례 = `backend/services/trash_service.py:9-13`(docstring 사유)·`:51-52`(`_images_dir`) · `backend/services/job_recovery.py:47-50`(`_jobs_table_exists` — `database.engine` 호출 시점 조회) · 두 레인 유휴 대기 선례 = `backend/tests/test_job_lanes.py:121-127`(`lab` 픽스처) · fetch 정리 목록 = FB-56 ⓐ(stage-71 §2 G — 판별 전 등재) · 불변 규칙 4(`sources/` 불변 — 무접촉)·7(sm2 무접촉)·9·10 · 서버 구동 0(테스트만).
 
@@ -47,17 +47,17 @@
 
 ### D. FB-58 ⓓ — 정리 목록 중복은 **만드는 곳(fetch)에서 없앤다**
 
-- **채택 ①(출처 제거)**: `jobs/fetch.py:107-114` 잠금 블록 안, `:110` `job["_tmp_path"] = str(tmp_path)`와 같은 블록에서 `job["_extra_tmp_paths"] = [p for p in (job.get("_extra_tmp_paths") or []) if p != str(tmp_path)]` 1줄 가산. `:99` 주석에 "판별 성공 시 같은 잠금 안에서 `_tmp_path`로 옮긴다(`[S74]` FB-58 ⓓ — 중복 0)" 1구 가산.
+- **채택 ①(출처 제거)**: `jobs/fetch.py:107-114` 잠금 블록 안, `:110` `job["_tmp_path"] = str(tmp_path)`와 같은 블록에서 `job["_extra_tmp_paths"] = [p for p in (job.get("_extra_tmp_paths") or []) if p != str(tmp_path)]` 1줄 가산. `:99` 주석에 "판별 성공 시 같은 잠금 안에서 `_tmp_path`로 옮긴다(`[S75]` FB-58 ⓓ — 중복 0)" 1구 가산.
 - **불채택 ②(소비처 중복 제거 — `job_runner._job_tmp_paths`에서 순서 보존 dedupe)**. 근거 1줄: 중복을 만드는 곳은 fetch 1곳뿐인데 ②는 10 kind 공용 경로(`release_tmp`·`active_tmp_paths`)와 특성 테스트가 고정한 공용 코어를 건드리고, 잡 레코드에는 중복이 그대로 남는다 — ①은 원인 지점 1줄로 끝나고 "임시 파일은 언제나 정확히 한 목록에" 불변식을 세운다.
 - **FB-56 ⓐ 보장 유지**: 판별 전 = `_extra_tmp_paths`에만 · 판별 성공 기록 후 = `_tmp_path`에만 · 이동은 한 번의 `JOBS_LOCK` 안이라 어느 목록에도 없는 순간 0 → 판별 예외·취소 어느 시점에도 정리 대상에서 빠지지 않는다. cp949 재인코딩 tmp(`utf8_` 접두 · 다른 경로)는 필터에 걸리지 않는다. `_extra_tmp_paths`는 `job_store.RUNTIME_KEYS`(영속 제외 — `services/job_store.py:36-41`)라 저장 형식 영향 0.
-- **테스트**: ① `test_convert_split.py:122`의 종전 동작 고정 단언을 `assert job["_tmp_path"] not in job["_extra_tmp_paths"]`로 뒤집고 주석을 "`[S74]` FB-58 ⓓ — 판별 성공 시 정리 목록이 `_tmp_path`로 옮겨진다(중복 0)"로 ② **새 동작 테스트 1건** `test_fetch_file_mode_success_cleanup_callback_gets_each_path_once` — `:112` 테스트와 같은 성공 경로 준비 + `monkeypatch.setattr(job_runner, "_CLEANUP", 기록용 래퍼)`(래퍼는 패치 전 원래 콜백에 위임하고 받은 경로 목록을 기록) → 이 잡의 정리 호출에서 받은 경로 목록에 임시 파일 경로가 **정확히 1회** · `len(paths) == len(set(paths))` · 정리 뒤 `_tmp_dir_files() == []`. ③ `:105-109`(판별 실패 시 `_extra_tmp_paths` 1건)·`:127`(`test_cleanup_with_duplicate_paths_is_harmless` — 삭제 콜백의 중복 내성은 별개 보장) **무변**.
+- **테스트**: ① `test_convert_split.py:122`의 종전 동작 고정 단언을 `assert job["_tmp_path"] not in job["_extra_tmp_paths"]`로 뒤집고 주석을 "`[S75]` FB-58 ⓓ — 판별 성공 시 정리 목록이 `_tmp_path`로 옮겨진다(중복 0)"로 ② **새 동작 테스트 1건** `test_fetch_file_mode_success_cleanup_callback_gets_each_path_once` — `:112` 테스트와 같은 성공 경로 준비 + `monkeypatch.setattr(job_runner, "_CLEANUP", 기록용 래퍼)`(래퍼는 패치 전 원래 콜백에 위임하고 받은 경로 목록을 기록) → 이 잡의 정리 호출에서 받은 경로 목록에 임시 파일 경로가 **정확히 1회** · `len(paths) == len(set(paths))` · 정리 뒤 `_tmp_dir_files() == []`. ③ `:105-109`(판별 실패 시 `_extra_tmp_paths` 1건)·`:127`(`test_cleanup_with_duplicate_paths_is_harmless` — 삭제 콜백의 중복 내성은 별개 보장) **무변**.
 
 ### E. FB-58 ⓔ — `upload_service`는 `storage_paths.SOURCES_IMAGES_DIR`를 호출 시점에 읽는다
 
 - `upload_service.py:16-17`을 `from services import format_detect, storage_paths`로 합치고, `_store_image`(`:154`) 첫머리에서 `images_dir = storage_paths.SOURCES_IMAGES_DIR`를 1회 읽어 `:161-164`의 3곳에 쓴다(한 호출 안에서는 같은 디렉터리). 주석 1줄: "호출 시점에 읽는다(테스트 격리 — `trash_service._images_dir`와 같은 이유)".
 - 테스트: `conftest.py:198`(`(upload_service, "SOURCES_IMAGES_DIR")`) **행 삭제** → `dirs` 8 → 7 · `:187-188` 주석을 "`sources/images/` — `upload_service`·`trash_service`·`jobs/fetch`는 모두 `storage_paths.SOURCES_IMAGES_DIR`를 호출 시점에 읽는다(1행으로 충분 — FB-52 · FB-58 ⓔ)"로 · 머리 docstring `:9-10` "모듈 전역 디렉터리 상수 8개" → "7개" · "storage_paths/upload_service.SOURCES_IMAGES_DIR" → "storage_paths.SOURCES_IMAGES_DIR"(괄호 안 FB 번호는 유지) · `fixture import`의 `upload_service`가 쓰이지 않게 되면 제거.
 - `test_uploads.py:31` → `monkeypatch.setattr(storage_paths, "SOURCES_IMAGES_DIR", images_dir)` + import에 `storage_paths` 추가(`upload_service`가 그 파일의 다른 곳에서 쓰이지 않으면 import 정리).
-- `trash_service.py:13` docstring "`upload_service.py`가 겪은 함정과 동일" → "`upload_service.py`도 같은 이유로 호출 시점에 읽는다 — stage-74" (사실 갱신 1구 · 코드 무변).
+- `trash_service.py:13` docstring "`upload_service.py`가 겪은 함정과 동일" → "`upload_service.py`도 같은 이유로 호출 시점에 읽는다 — stage-75" (사실 갱신 1구 · 코드 무변).
 - 운영 동작 무변 근거: `storage_paths.SOURCES_IMAGES_DIR`를 재대입하는 비테스트 코드 0(Grep).
 
 ### F. FB-58 ⓒ — 주석 문안(동작 무변)
@@ -70,7 +70,7 @@
 
 ### G. FB-58 ⓐ — 편성에서 정정 완료(문서만)
 
-- 방식: 종전 표기를 지우지 않고 현행 위치로 바꾼 뒤 `← [S74] 포인터 정정(2026-12-11): 종전 표기 …` 표식으로 보존(설계 문서의 `[S71]` 정정 관례와 같음). 줄 번호는 함수·상수 이름 위주로(줄 번호는 착수 문서화 때 재실측).
+- 방식: 종전 표기를 지우지 않고 현행 위치로 바꾼 뒤 `← [S75] 포인터 정정(2026-12-11): 종전 표기 …` 표식으로 보존(설계 문서의 `[S71]` 정정 관례와 같음). 줄 번호는 함수·상수 이름 위주로(줄 번호는 착수 문서화 때 재실측).
 - 정정분: `capture.plan.md` §2 표 4칸(`:20`·`:21`·`:22`·`:23`) + §7 ④(`_process_job` → kind 핸들러 `_do_*`) · `stage-54-capture-slice-1.plan.md` §1 표 2칸(`:12`·`:13`) + B-4(`:41`).
 - stage-54 B-4에는 **결정 아님 · 표시만**: 등록 인자 `lane=`·`requeue=`(stage-70 2레인)는 stage-54 착수 문서화 때 정한다 · capture §2·§3·§7 ③의 "동시 1개"는 2026-09-27 사실. 캡처 문서의 그 밖 서술(D-C1~D-C5 · DDL 후보 · 화면)은 무접촉.
 
@@ -135,19 +135,19 @@
 3. **FB-58 ⓓ**: 새 동작 테스트 통과(정리 콜백이 받은 경로 목록에 임시 파일 1회 · 중복 0) · 뒤집은 `:122` 단언 통과 · 판별 실패 경로 테스트(`:105-109`) 무변 통과.
 4. **FB-58 ⓔ**: `upload_service`의 이름 복사 0 · 테스트의 `upload_service.SOURCES_IMAGES_DIR` 패치 0(V-5) · `test_uploads.py`·`test_trash.py` 통과.
 5. **FB-58 ⓒ**: V-5 Grep(`cs._QUEUE` · `PR-B 임시`) 0 · 주석 diff만(동작 무변 — 검토 판독).
-6. **FB-58 ⓐ**: `capture.plan.md`·`stage-54-capture-slice-1.plan.md`의 `convert_service` 표기가 전부 `[S74]` "종전 표기" 표식 안에만 있다(Grep 판독 — 편성 시 충족).
+6. **FB-58 ⓐ**: `capture.plan.md`·`stage-54-capture-slice-1.plan.md`의 `convert_service` 표기가 전부 `[S75]` "종전 표기" 표식 안에만 있다(Grep 판독 — 편성 시 충족).
 7. `run-tests.ps1 -Full` 통과(V-3 — 기준선 대비 새 실패 0 · 테스트 수 +1) · `invariant-scan.ps1` PASS · CI 2잡 통과 · DDL·API·프론트 diff 0 · `backend/services` diff = §1 끝 6파일뿐.
 
 **사용자 확인**: 없음(화면·동작 변화 0 — 발행 뒤 확인할 시나리오 없음).
 
 ## 6. 완료 시 절차
 
-1. `docs/03-release/CHANGELOG.md` 1항목 — **v2.09.3(발행 대기)**(완료 시점의 미발행 stage 상황으로 번호 확정 · 규약 ②) — 사용자 말로: "내부 정비 — 화면·동작 변화 없음" · 드문 경우 임시 파일 정리 경고가 두 번 남던 것을 한 번으로 · 테스트 격리 정비(백업 복원·이미지 업로드·잡 복구 테스트).
-2. 발행 시(release PR): `VERSION` = `2.09.3` · tag · `CLAUDE.md` 머리 버전 줄 1곳 · 이 문서를 `docs/04-archive/stages/`로 `git mv`(이동만).
-3. `docs/01-plan/stage-index.md` 74행 상태·완료일·산출 버전 갱신.
-4. `docs/01-plan/backlog.md` — **FB-58 행 종결 이동**(ⓐⓒⓓⓔ 완료로 전 소항목 종결 — ⓑ = stage-73 → §4 · 상태 `종결(stage-74 · 날짜)`) · **FB-57 행**: 종결하지 않고 상태를 `미편성`으로 되돌리며 비고에 "ⓑⓒ 완료(stage-74 · 날짜) · ⓐⓓ 잔여" · 경과 서사 추기 금지 · `scripts/backlog-scan.ps1` PASS 확인.
-5. 출처 추기 — 별지 `editor-v2.plan.md` §13 **FB-57·FB-58** 행 배정 셀 끝에 `← 완료(날짜): stage-74 — …`(완료 소항목·잔여 명시) · `v3.plan.md` §8 V-R4 행 끝 "미정리로 남긴 관찰 = `backup_service`의 `engine` 결합(FB-57ⓑ …)" 뒤에 `← 완료(날짜): stage-74` 1구.
-6. 설계 = **변경 0**(판정: API·화면·DDL 무변 · §4.37 ⑧과 §4.27의 서술(`_cleanup_job_tmp` 삭제 지점 1 · `storage_paths.SOURCES_IMAGES_DIR` 재사용)이 이 stage 뒤에도 그대로 참 · fetch 정리 목록 규약은 설계에 적혀 있지 않음(Grep `_extra_tmp_paths` — 설계 3분할 0건) → `[S74]` 추기 불요) · 마스터 계획 = 무접촉(사소 — §14 M 행 없음 · §15 R 없음).
+1. `docs/03-release/CHANGELOG.md` 1항목 — **v2.09.4(발행 대기)**(완료 시점의 미발행 stage 상황으로 번호 확정 · 규약 ②) — 사용자 말로: "내부 정비 — 화면·동작 변화 없음" · 드문 경우 임시 파일 정리 경고가 두 번 남던 것을 한 번으로 · 테스트 격리 정비(백업 복원·이미지 업로드·잡 복구 테스트).
+2. 발행 시(release PR): `VERSION` = `2.09.4` · tag · `CLAUDE.md` 머리 버전 줄 1곳 · 이 문서를 `docs/04-archive/stages/`로 `git mv`(이동만).
+3. `docs/01-plan/stage-index.md` 75행 상태·완료일·산출 버전 갱신.
+4. `docs/01-plan/backlog.md` — **FB-58 행 종결 이동**(ⓐⓒⓓⓔ 완료로 전 소항목 종결 — ⓑ = stage-73 → §4 · 상태 `종결(stage-75 · 날짜)`) · **FB-57 행**: 종결하지 않고 상태를 `미편성`으로 되돌리며 비고에 "ⓑⓒ 완료(stage-75 · 날짜) · ⓐⓓ 잔여" · 경과 서사 추기 금지 · `scripts/backlog-scan.ps1` PASS 확인.
+5. 출처 추기 — 별지 `editor-v2.plan.md` §13 **FB-57·FB-58** 행 배정 셀 끝에 `← 완료(날짜): stage-75 — …`(완료 소항목·잔여 명시) · `v3.plan.md` §8 V-R4 행 끝 "미정리로 남긴 관찰 = `backup_service`의 `engine` 결합(FB-57ⓑ …)" 뒤에 `← 완료(날짜): stage-75` 1구.
+6. 설계 = **변경 0**(판정: API·화면·DDL 무변 · §4.37 ⑧과 §4.27의 서술(`_cleanup_job_tmp` 삭제 지점 1 · `storage_paths.SOURCES_IMAGES_DIR` 재사용)이 이 stage 뒤에도 그대로 참 · fetch 정리 목록 규약은 설계에 적혀 있지 않음(Grep `_extra_tmp_paths` — 설계 3분할 0건) → `[S75]` 추기 불요) · 마스터 계획 = 무접촉(사소 — §14 M 행 없음 · §15 R 없음).
 7. 매뉴얼 = 무접촉(사용자 표면 0).
 8. 범위 밖 관찰(§4 `SessionLocal` 이름 복사)은 완료 보고에 1줄 — 등재 여부는 메인 판단.
 9. 다음 = `backlog.md`에서 고른다(`/stage-status` 뒤 `/stage-plan`).
@@ -156,7 +156,7 @@
 
 ### 7.1 구현·검증 (2026-12-11)
 
-- 브랜치 `stage-74-job-backup-hygiene` · 편성 `8730911` · 구현 `c2ecb39` · PR = 이 브랜치. 변경 = `services/` 6파일(`backup_service`·`job_runner`·`jobs/_base`·`jobs/fetch`·`trash_service`·`upload_service`) + `tests/` 7파일 — §1 끝 목록과 일치. DDL·API·프론트·설계 diff 0.
+- 브랜치 `stage-75-job-backup-hygiene` · 편성 `8730911` · 구현 `c2ecb39` · PR = 이 브랜치. 변경 = `services/` 6파일(`backup_service`·`job_runner`·`jobs/_base`·`jobs/fetch`·`trash_service`·`upload_service`) + `tests/` 7파일 — §1 끝 목록과 일치. DDL·API·프론트·설계 diff 0.
 - V-1 기준선(변경 전 `-Full`) = **1696 passed · 실패 0**(§2 H의 `applied_exam` 환경 의존 2건도 이번 환경에서는 통과).
 - V-2 = V-3 전체 실행으로 갈음(대상 9파일 전부 포함 · 부분 실행 별도 생략).
 - V-3 `-Full` = **1697 passed · 실패 0**(기준선 +1 = 새 테스트 `test_fetch_file_mode_success_cleanup_callback_gets_each_path_once`).
@@ -175,10 +175,10 @@
 - 판정 **통과** — 치명 0 · 중요 0 · 경미 1.
 - 실행 검증: 사본에서 `fetch.py:111` 필터 1줄을 지우면 `test_convert_split.py`가 2 failed(뒤집은 `:122` 단언 + 새 테스트 `assert 2 == 1`) → 새 테스트가 종전 결함을 실제로 잡는다.
 - V-7 세 가지 확인: ① §2 D 이동이 한 `JOBS_LOCK` 안이라 어느 목록에도 없는 순간 0 ② §2 B 스텁 2곳의 `after_restore` 가지 = 종전과 같은 `clear_store` · 함수 범위 `monkeypatch`라 누수 0 ③ 운영 경로에서 `database.engine`·`storage_paths.SOURCES_IMAGES_DIR` 재대입 0.
-- 경미 처분: `stage-54-capture-slice-1.plan.md:12`의 `backup_service.py:25`(`SOURCES_DIR`)가 import 2줄 분리로 현재 `:26` → 완료 문서 작업에서 `:26`으로 정정(그 칸만 · `[S74]` "종전 표기" 무변).
+- 경미 처분: `stage-54-capture-slice-1.plan.md:12`의 `backup_service.py:25`(`SOURCES_DIR`)가 import 2줄 분리로 현재 `:26` → 완료 문서 작업에서 `:26`으로 정정(그 칸만 · `[S75]` "종전 표기" 무변).
 - CI 2잡 = PR에서 확인(이 기록 시점 미검증).
 
-### 7.4 범위 밖 발견 → FB-61 등재(별지 §13 · `backlog.md` §2 · 미편성 · 사소 · 코드 0)
+### 7.4 범위 밖 발견 → FB-62 등재(별지 §13 · `backlog.md` §2 · 미편성 · 사소 · 코드 0)
 
 - ⓐ `job_runner.active_tmp_paths()`(`:358-365`)가 잡 목록만 잠금 안에서 뜨고 `_job_tmp_paths(job)`은 잠금 밖에서 읽음 — §2 D 이동과 교차하면 경로를 놓칠 수 있다. 유일 호출처 `job_recovery.recover_on_startup`(`:217` · lifespan 1회 · 핸들러 실행 전)이라 현행 도달 불가(검토 확인).
 - ⓑ §4의 `database.SessionLocal` 이름 복사 6곳 관찰을 등재(§6 8의 "메인 판단" → 등재로 처분).
@@ -186,5 +186,12 @@
 
 ### 7.5 완료 절차 이행 (§6)
 
-- CHANGELOG `v2.09.3(발행 대기)` 절 1항목 · stage-index 74행(완료 · 2026-12-11 · v2.09.3 발행 대기) · `backlog.md` FB-58 → §4 종결 · FB-57 = `미편성`(ⓐⓓ 잔여) · FB-61 §2 추가 · 별지 §13 FB-57·FB-58 `← 완료` 추기 + FB-61 행 · `v3.plan.md` §8 V-R4 `← 완료` 1구.
-- 설계·마스터·매뉴얼 무접촉(§6 6·7). 발행(`VERSION` 2.09.3 · tag · `CLAUDE.md` 버전 줄 · 이 문서 archive `git mv`) = release PR 몫.
+- CHANGELOG `v2.09.4(발행 대기)` 절 1항목 · stage-index 75행(완료 · 2026-12-11 · v2.09.4 발행 대기) · `backlog.md` FB-58 → §4 종결 · FB-57 = `미편성`(ⓐⓓ 잔여) · FB-62 §2 추가 · 별지 §13 FB-57·FB-58 `← 완료` 추기 + FB-62 행 · `v3.plan.md` §8 V-R4 `← 완료` 1구.
+- 설계·마스터·매뉴얼 무접촉(§6 6·7). 발행(`VERSION` 2.09.4 · tag · `CLAUDE.md` 버전 줄 · 이 문서 archive `git mv`) = release PR 몫.
+
+### 7.6 번호 재부여 (2026-12-11 — 병행 세션 충돌)
+
+- 편성(`8730911`)·구현(`c2ecb39`)은 main `cf52932` 기준 "stage-74"로 진행했다. 같은 때 병행 세션이 stage-74(V3-16 검색 recall + V3-17 운영 정비 일부)를 편성·구현해 **v2.09.3으로 먼저 발행**하고 FB-61을 등재했다(main `804c3ba` · PR #194~#197).
+- PR #198이 충돌(`DIRTY`)이라 CI가 기동하지 않아 발견. 처리 = main을 이 브랜치로 **병합**(rebase·force-push 없음 — CLAUDE.md PR 머지 위임 규칙) · 이 stage가 더한 줄만 `stage-74 → stage-75` · `FB-61 → FB-62` · `v2.09.3 → v2.09.4` · `[S74] → [S75]`로 옮김(main의 stage-74 서술 무접촉) · 지시서 파일명 = `stage-75-job-backup-hygiene.plan.md`. 위 §1~§7.5 본문의 "기준 = main `cf52932`" 줄 번호 실측은 병합 전 값 그대로 둔다.
+- 코드 충돌 1곳 = `backend/services/upload_service.py` import(main의 `BAD_BODY_MESSAGE` + 이 stage의 `storage_paths` 모듈 import 병존). 병합 뒤 전체 테스트 **1723 passed · 실패 0**(main 1722 + 새 테스트 1) · invariant PASS · backlog-scan PASS.
+- 브랜치 이름 `stage-74-job-backup-hygiene`은 PR #198 유지를 위해 그대로 둔다.

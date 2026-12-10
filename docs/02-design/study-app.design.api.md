@@ -60,6 +60,8 @@
 
 > **[S58](구현·검토 2026-11-10 · 실측 확정 · stage-58 §2 D)**: 파일 업로드 상한 **50MB** — `POST /api/import/preview`(JSON·`source_file`)·`POST /api/import/answer-key` 초과 = **422 `VALIDATION_ERROR`** · `detail.reason:"upload_too_large"`. 계약 그 외 무변 · DDL 0.
 
+> **[S74](편성 2026-12-10 · Design v1.96 → 구현 실측 확정 2026-12-10 · Design v1.97 — 편차 1: python-multipart 구문 오류 `FormParserError`도 같은 `bad_body` 422(변환·분할 · starlette 미포장) · 정본 = `stage-74-v3-search-recall-ops.plan.md` §2 F · stage-58 검토 경미 4·5)**: ① **깨진 본문 = 422 `VALIDATION_ERROR` · `detail.reason:"bad_body"`** · 문구 "요청 본문을 해석할 수 없습니다(전송 형식 오류) — 다시 시도해 주세요" — 이 절의 `POST /api/import/preview`·`POST /api/import/answer-key`(종전 프레임워크 400 영어 문구 → 색인 §3 `[S74]`) + §4.10 `POST /api/convert`·§4.25 `POST /api/import/split`(종전 422 + 이미지 업로드 문구). §4.27 이미지 업로드 문구는 무변. ② `POST /api/convert`·`POST /api/import/split`의 **`application/x-www-form-urlencoded` 본문 상한 64KB**(스트리밍 중 조기 차단 · 초과 = 422 · `detail.reason:"body_too_large"`) — multipart 파일 상한 50MB(`upload_too_large`)·JSON 본문(상한 없음 — stage-58 결정 유지)은 무변. 엔드포인트·응답 스키마 무변 · DDL 0.
+
 > **[S56] 포인터(편성 2026-11-08 · Design v1.72 → 구현 실측 확정 2026-11-08 · Design v1.73 — 시작 API 5곳 `run_id` 가산 실측 · run 선생성 후 잡 등록 · 답지 경로 표기 `/api/import/answer-key`로 정정 ⓚ · 편차 = §4.34 말미 ⓐ~ⓛ)**: 이 절의 시작 API(`POST /api/import/preview` — 사용자 JSON 업로드)와 §4.10 `POST /api/convert` · §4.13 `POST /api/fetch/import` · §4.25 `POST /api/import/split` · §4.20 `POST /api/import/answer-key`(구 표기 `/api/imports/` 정정) 응답에 **`run_id`(int)가 순수 가산**되고, `commit`·`preview/merge`·preview 복구는 **서버 내부 훅**이 반입 건(run) 상태를 전이시킨다(클라이언트 요청 계약 무변 · `commit`은 같은 트랜잭션). 반입 건 계약 전체 = **§4.34**. 이 절의 preview TTL·`import/auto/` 보존(R18)·복구 규칙은 무변.
 
 | 메서드/경로 | 설명 | 단계 |
@@ -148,6 +150,7 @@
 }
 ```
 - **[S59](편성 2026-12-04 · Design v1.77 → 구현 실측 확정 2026-12-04 · Design v1.78 — 계약 그대로 · 편차 0)**: 응답에 **`explanation_extra: string | null` 순수 가산**(추가 해설 — 제출 이후 응답이라 해설과 같은 경계 · `quiz/session` 문항에는 여전히 부재). 계약 정본 = §4.35 ②.
+- **[S74](편성 2026-12-10 · Design v1.96 → 구현 실측 확정 2026-12-10 · Design v1.97 · 정본 = `stage-74-v3-search-recall-ops.plan.md` §2 C)**: **삭제된 문서(`is_active=0`)로 제출 = 404 `NOT_FOUND`**("문서를 찾을 수 없습니다" · `detail.document_id` — 없는 문서와 같은 응답 · §4.7 `srs/answer` 선례와 같은 모양). 거부는 채점 전 — attempts·오답노트·SM-2 쓰기 0(불변 규칙 2의 한 트랜잭션은 성립한 제출에만). 배치 제출(§4.14·§4.21 — 비활성 = 422)은 무변 · 요청·응답 스키마 무변.
 
 ### 4.6 오답노트 Review Notes
 
@@ -211,6 +214,8 @@
   - 규칙 삭제 시 해당 `suggestions.tag_rule_id`·`category_documents.linked_rule_id`는 SET NULL(연결·이력은 유지).
 
 **검색 `snippet` 값 규약 [S62] — 편성 2026-12-05 · Design v1.83 → 구현 실측 확정(2026-12-05) · Design v1.84(FB-46 ⓔ · 규약 정본 = `stage-62-screens.plan.md` §2 E · 실측·검토 정본 = 같은 문서 §7 · 응답 스키마 무변 · DDL 0 · 신규 엔드포인트 0 · `test_search_snippet.py` 19건 · 실측: "교락법" `<mark>` 유지 · "실험" 37건 마크다운 기호 0 · **규칙 ⑤ 보강(Opus 검토 중요 1)**: 스니펫이 URL 한가운데서 잘려 시작하면 조각이 남던 것(`…ng) <mark>교락법</mark>…`) → **문자열 머리부터 첫 `)`까지 공백·`(` 없이 이어지고 URL 꼬리로 보이면 제거**(테스트: 재현 2 · 오탐 방지 2 · 끝 꼬리 1 · 보강분 화면 재실측 없음) · **잔여 위험**: `…ok) 설명`처럼 정상 영문 2~4자 조각도 지워진다(FB-46 잔여))**: `GET /api/search`의 `snippet`은 **마크다운 기호를 걷어낸 평문 + `<mark>` 하이라이트**다(FTS 경로·LIKE 폴백 공통 · 응답 직전 1개 함수). 처리 순서 — ① `<mark>` 보호 ② 백슬래시 이스케이프 해제 ③ 이미지 `![대체글](주소)` → 대체글(없으면 `[이미지]`) ④ 링크 `[글자](주소)` → 글자 ⑤ 스니펫 경계에서 끊긴 문법 조각(`![…` · `](주소` · `](주소)` · **머리에서 잘린 URL 꼬리 `…주소)`** — 머리부터 첫 `)`까지 공백·`(` 없음 + URL 꼬리 모양) 제거 ⑥ 줄머리 제목 `#`·인용 `>`·지시문 울타리 `:::` 기호 제거 ⑦ 강조 `**`·`__`·`~~`·백틱 제거(낱개 `*`·`_`·`$`는 무접촉) ⑧ 공백 정리 ⑨ `<mark>` 복원 — **여닫음 수·순서가 어긋나면 표식 전부 제거**(깨진 태그 미출력). 주소 안 하이라이트는 주소와 함께 사라진다 · 정리 결과가 비면 빈 문자열(프론트가 줄을 숨김). **무변**: FTS 색인·토크나이저·정렬·`SNIPPET_TOKENS` · 프론트 XSS 방어(`utils/snippet.ts` — 전체 이스케이프 후 `<mark>`만 복원) · 앱 고유 문법(참조·임베드·표현 — §4.19)은 원문 그대로. 소비처 2곳(검색 화면 · 편집기 문서 참조 선택 패널)이 같이 적용된다. 테스트 `backend/tests/test_search_snippet.py`(신설).
+
+**검색 recall 규칙 [S74] — 편성 2026-12-10 · Design v1.96 → 구현 실측 확정 2026-12-10 · Design v1.97(V3-16 · 마스터 §14 후보 주석 ① 흡수 · 규약 정본 = `stage-74-v3-search-recall-ops.plan.md` §2 A · 요청·응답 스키마 무변 · DDL 0 · 쿼리 수 무변(COUNT 1 + 행 1))**: `q`를 공백으로 나눈 **모든 토큰이 문서의 `title`·`content`·`explanation` 중 어딘가에 있어야 한다(토큰 간 AND)** — 검사 열은 FTS 색인 열과 같은 3개뿐(`answer`·`explanation_extra` 미검사 — 불변 규칙 1). ① 3자 이상 토큰이 있으면 그 토큰들로 FTS MATCH(종전) + **2자 이하 토큰마다 3열 `LIKE` 후필터**(같은 SQL의 WHERE — `total`과 `items`가 같은 집합 · 종전 = 조용히 버림: "DB 정규화"가 "정규화"만으로 매칭) · 정렬 `bm25`·스니펫 무변(하이라이트는 MATCH 토큰에만). ② 전 토큰 2자 이하면 LIKE 폴백 = **토큰별 AND · 3열**(종전 = 질의 전체 한 덩어리 · `title`/`content`만) · 최신순 무변 · 스니펫 원천 = 본문 → 해설 → 제목 중 토큰이 처음 나오는 필드의 단순 발췌. ③ LIKE 패턴의 `%`·`_`·`\`는 글자 그대로(이스케이프 — 종전 그대로). ④ 공백뿐인 `q` = 빈 결과(종전 = 전 문서). §4.12 M6 이월 ①의 "전 토큰이 2자 이하면 `title/content LIKE` 폴백" 문장은 이 규칙으로 대체된다.
 
 ### 4.10 설정·변환·백업
 
@@ -299,6 +304,7 @@
 **M6 이월 ① — 검색 한국어 recall (trigram)**
 - `GET /api/search` **요청·응답 계약 불변** — 내부 개선만. `documents_fts`를 `tokenize='trigram'`으로 재구축(Alembic: DROP → CREATE + 동기화 트리거 재생성 + 백필) → "제3정규형" 본문이 "정규형" 질의에 매칭(부분어 recall).
 - 제약: trigram은 3자 미만 토큰 매칭 불가 — 질의 토큰 중 **3자 이상만 MATCH에 사용**, 전 토큰이 2자 이하면 `title/content LIKE` 폴백(최신순 정렬, 스니펫은 단순 발췌). answer 미인덱싱 원칙(불변 규칙 1) 유지.
+- **→ [S74] 개정(편성 2026-12-10 → 구현 실측 확정 2026-12-10)**: 2자 이하 토큰은 버리지 않고 LIKE 후필터(토큰 간 AND) · LIKE 폴백 = 토큰별 AND + `explanation` 포함 — 정본 = §4.9 "검색 recall 규칙 [S74]".
 
 **M6 이월 ② — 백업 복원 후 재시작 UX**
 - API 계약 불변. `POST /api/backups/{id}/restore` 성공 직후 서버가 **SQLAlchemy `engine.dispose()`로 커넥션 풀 폐기**(이후 요청은 복원본으로 새 커넥션) + 복원본 대상 검증 쿼리 1회.
@@ -1417,7 +1423,7 @@ backend/services/fetchers/
 | 파라미터 | 계약 |
 |---|---|
 | `page`·`size` | §3 페이지네이션(`{items,total,page,size}`), 기본 `size=50` |
-| `q` | `title`·`content` **LIKE 부분 일치**(공백 트림·비면 무시). **FTS5를 쓰지 않는다** — notes는 FTS 색인 대상이 아니다(⑥) |
+| `q` | `title`·`content` **LIKE 부분 일치**(공백 트림·비면 무시). **FTS5를 쓰지 않는다** — notes는 FTS 색인 대상이 아니다(⑥) · **[S74](편성 2026-12-10 → 구현 실측 확정 2026-12-10 · 지시서 `stage-74-v3-search-recall-ops.plan.md` §2 B)**: `q`의 `%`·`_`·`\`는 **글자 그대로** 일치(LIKE 이스케이프 — 종전 와일드카드로 오일치) · 질의 전체 한 덩어리 일치는 무변(토큰화 안 함) · 휴지통 노트 목록(§4.32)도 같은 규칙 |
 | `include_inactive` | `1`이면 삭제분 포함(§3 소프트 삭제 규약). 기본은 `is_active=1`만 |
 | 정렬 | `updated_at DESC` 고정(정렬 옵션 없음 — YAGNI) |
 
@@ -1555,6 +1561,8 @@ backend/services/fetchers/
 | 응답 제한 | `Content-Type`이 HTML 계열일 때만 본문 파싱 · 본문 읽기 상한 **512KB**(스트리밍 중 조기 차단 — §4.27 ⑤ 관례) · 타임아웃 **5초** |
 | 산출 제한 | 추출 필드 각 **1,000자 절단** · HTML은 파싱 후 폐기(저장·전달 0 — 원시 HTML이 클라이언트로 가지 않는다) |
 | 실패 | 타임아웃·HTTP ≥400·비HTML·상한 초과 = 422 `fetch_failed`(§3 코드 4종 불증 — 전부 `VALIDATION_ERROR`·message는 한국어 사람 말). 서버 결함만 500 |
+
+- **[S74] 검증한 주소로만 연결(편성 2026-12-10 · Design v1.96 → 구현 실측 확정 2026-12-10 · Design v1.97 · V3-17 ③ · 정본 = `stage-74-v3-search-recall-ops.plan.md` §2 D)**: 위 "주소 차단"의 검증과 실제 연결 사이에 **이름을 다시 해석하지 않는다**(DNS 리바인딩 TOCTOU 봉합) — hop마다 `net_safety.assert_public_host`가 검증을 통과한 주소 목록을 돌려주고, 그 hop의 연결은 그 주소들로만 연다(`net_safety.pinned_opener`). HTTPS의 SNI·인증서 호스트명 검증과 `Host` 헤더는 원래 호스트명 그대로 · **프록시를 거치지 않는다**(직접 연결만 — 프록시가 재해석하면 고정이 무의미). 같은 규칙을 §4.11 URL 반입(F35-1 — `POST /api/convert` `{url}` · `fetch_source._download_source_url`)에도 적용 · §4.13 큐넷 어댑터(`fetchers/registry.py` — 코드 고정 호스트)는 무변. 가드 표의 계약(코드·reason·상한·리다이렉트 매 hop 재검증 최대 5회)은 무변 · 응답 무변 · DDL 0.
 
 **③ iframe 화이트리스트 (프론트 계약 — 서버 무관)**
 
