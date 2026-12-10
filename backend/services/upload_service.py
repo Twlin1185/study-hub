@@ -10,14 +10,16 @@ import hashlib
 import uuid
 
 from fastapi import Request
-from starlette.formparsers import MultiPartException, MultiPartParser
+from python_multipart.exceptions import FormParserError
+from starlette.formparsers import FormParser, MultiPartException, MultiPartParser
 
-from exceptions import ValidationAppError
+from exceptions import BAD_BODY_MESSAGE, ValidationAppError
 from services import format_detect
 from services.storage_paths import SOURCES_IMAGES_DIR
 
 # §4.27 ⑤ — 파일당 10MB(10 × 1024 × 1024 바이트) 상한. 재인코딩 없음(Pillow 등 신규 의존 0).
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_FORM_BODY_BYTES = 64 * 1024  # [S74] urlencoded 폼 본문 상한(파일 없는 폼 — url·engine 등)
 # Content-Length 1차 차단용 여유폭 — multipart 봉투(boundary·헤더) 오버헤드를 흡수한다.
 # 정본은 항상 실제 파일 파트 누적 바이트(§4.27 ⑤, 헤더는 신뢰하지 않음).
 _ENVELOPE_OVERHEAD_SLACK = 4096
@@ -87,6 +89,8 @@ async def parse_form_limited(request: Request, file_size_limit: int):
     `request.form()` 그대로."""
     content_type = request.headers.get("content-type", "")
     if not content_type.startswith("multipart/form-data"):
+        if content_type.startswith("application/x-www-form-urlencoded"):
+            return await _parse_urlencoded_limited(request)
         return await request.form()
 
     header = request.headers.get("content-length")
@@ -105,8 +109,40 @@ async def parse_form_limited(request: Request, file_size_limit: int):
         return await parser.parse()
     except _FilePartTooLarge as exc:
         raise upload_too_large_error() from exc
-    except MultiPartException as exc:
-        raise ValidationAppError(_BAD_FORMAT_MESSAGE, detail={"content_type": None}) from exc
+    except (MultiPartException, FormParserError) as exc:
+        # FormParserError = python-multipart 파서의 구문 오류(starlette가 MultiPartException으로 감싸지 않는 경로)
+        raise ValidationAppError(BAD_BODY_MESSAGE, detail={"reason": "bad_body"}) from exc
+
+
+def _body_too_large_error() -> ValidationAppError:
+    return ValidationAppError(
+        "요청 본문이 너무 큽니다(64KB 이하)", detail={"reason": "body_too_large"}
+    )
+
+
+async def _parse_urlencoded_limited(request: Request):
+    """urlencoded 본문 64KB 상한 — Content-Length 1차 차단 + 누적 바이트가 넘는 순간 스트리밍 중단."""
+    header = request.headers.get("content-length")
+    if header is not None:
+        try:
+            declared = int(header)
+        except ValueError:
+            declared = None
+        if declared is not None and declared > MAX_FORM_BODY_BYTES:
+            raise _body_too_large_error()
+
+    async def _limited_stream():
+        total = 0
+        async for chunk in request.stream():
+            total += len(chunk)
+            if total > MAX_FORM_BODY_BYTES:
+                raise _body_too_large_error()
+            yield chunk
+
+    try:
+        return await FormParser(request.headers, _limited_stream()).parse()
+    except (MultiPartException, FormParserError) as exc:
+        raise ValidationAppError(BAD_BODY_MESSAGE, detail={"reason": "bad_body"}) from exc
 
 
 async def read_upload_limited(upload, file_size_limit: int) -> bytes:

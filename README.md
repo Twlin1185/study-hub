@@ -38,6 +38,7 @@
 cd backend
 python -m venv .venv && .venv/Scripts/activate   # (macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
+pip install -r requirements-dev.txt   # 테스트(pytest)까지 — 런타임만이면 requirements.txt
 python -m alembic upgrade head                    # DB 생성/마이그레이션 (프로젝트 루트에 study.db)
 uvicorn main:app --host 0.0.0.0 --port 8000
 
