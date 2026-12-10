@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 import models
 from exceptions import NotFoundError, ValidationAppError
 from schemas.note import NoteCreate, NoteListItem, NoteOut, NoteUpdate
+from services.search_service import escape_like
 
 TITLE_MAX_LEN = 200
 CONTENT_MAX_LEN = 200_000
@@ -138,9 +139,12 @@ def _list_notes(
 
     q = (q or "").strip()
     if q:
-        like = f"%{q}%"
+        like = f"%{escape_like(q)}%"  # [S74] %·_·\\는 글자 그대로
         query = query.where(
-            or_(models.Note.title.like(like), models.Note.content.like(like))
+            or_(
+                models.Note.title.like(like, escape="\\"),
+                models.Note.content.like(like, escape="\\"),
+            )
         )
 
     total = db.execute(select(func.count()).select_from(query.subquery())).scalar_one()

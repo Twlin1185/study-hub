@@ -3,9 +3,11 @@
 URL 다운로드/크롤링을 하는 곳(F35-1 convert URL 반입, F35-2 사이트 어댑터)이 공유한다 —
 사설/루프백/링크로컬/메타데이터 IP 차단과 **리다이렉트 매 hop 재검증**을 위한 부품을 한 곳에
 둔다(중복 구현 금지). 호출부는 자신의 예외 타입으로 감싸 사용한다.
+검증한 주소로만 연결(`[S74]`) — `assert_public_host`가 돌려준 주소를 `pinned_opener`가 고정한다.
 """
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import logging
 import socket
@@ -88,15 +90,17 @@ def is_blocked_ip(ip_str: str) -> bool:
     )
 
 
-def assert_public_host(host: str) -> None:
+def assert_public_host(host: str) -> list[str]:
     """호스트가 해석하는 **모든** IP가 공개 대역인지 검증. 하나라도 차단 대역이면
-    `UnsafeHostError`, 해석 실패면 `HostResolveError`를 던진다."""
+    `UnsafeHostError`, 해석 실패면 `HostResolveError`를 던진다. 통과하면 검증한 주소 목록
+    (중복 제거 · getaddrinfo 순서)을 돌려준다 — 연결은 이 주소로만 한다(`pinned_opener`)."""
     try:
         infos = socket.getaddrinfo(host, None)
     except socket.gaierror as exc:
         raise HostResolveError(f"호스트를 확인할 수 없습니다: {host}", host=host) from exc
     if not infos:
         raise HostResolveError(f"호스트를 확인할 수 없습니다: {host}", host=host)
+    addrs: list[str] = []
     for info in infos:
         ip = info[4][0]
         if is_blocked_ip(ip):
@@ -105,3 +109,81 @@ def assert_public_host(host: str) -> None:
                 host=host,
                 ip=ip,
             )
+        if ip not in addrs:
+            addrs.append(ip)
+    return addrs
+
+
+def _connect_pinned(addrs, port, timeout, source_address):  # noqa: ANN001
+    """이름 해석 없이 검증된 주소를 순서대로 시도 — 첫 성공 사용, 전부 실패면 마지막 오류."""
+    last_exc: Optional[BaseException] = None
+    for addr in addrs:
+        try:
+            return socket.create_connection((addr, port), timeout, source_address)
+        except OSError as exc:
+            last_exc = exc
+    if last_exc is None:
+        last_exc = OSError("연결할 검증 주소가 없습니다")
+    raise last_exc
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, *args, addrs=(), **kwargs) -> None:  # noqa: ANN002, ANN003
+        super().__init__(*args, **kwargs)
+        self._addrs = list(addrs or [])
+
+    def connect(self) -> None:
+        self.sock = _connect_pinned(self._addrs, self.port, self.timeout, self.source_address)
+        try:
+            self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, addrs=(), **kwargs) -> None:  # noqa: ANN002, ANN003
+        super().__init__(*args, **kwargs)
+        self._addrs = list(addrs or [])
+
+    def connect(self) -> None:
+        sock = _connect_pinned(self._addrs, self.port, self.timeout, self.source_address)
+        try:
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
+        # SNI·인증서 호스트명 검증은 원래 호스트명 기준(IP로 바꾸지 않는다).
+        self.sock = ssl_context().wrap_socket(sock, server_hostname=self.host)
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def __init__(self, addrs) -> None:  # noqa: ANN001
+        super().__init__()
+        self._addrs = list(addrs or [])
+
+    def http_open(self, req):  # noqa: ANN001
+        return self.do_open(
+            lambda host, **kw: _PinnedHTTPConnection(host, addrs=self._addrs, **kw), req
+        )
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, addrs) -> None:  # noqa: ANN001
+        super().__init__(context=ssl_context())
+        self._addrs = list(addrs or [])
+
+    def https_open(self, req):  # noqa: ANN001
+        return self.do_open(
+            lambda host, **kw: _PinnedHTTPSConnection(host, addrs=self._addrs, **kw),
+            req,
+            context=ssl_context(),
+        )
+
+
+def pinned_opener(addrs) -> urllib.request.OpenerDirector:  # noqa: ANN001
+    """검증한 주소(`addrs`)로만 연결하는 opener — 프록시 없음 · 자동 리다이렉트 없음."""
+    return urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        NoRedirectHandler(),
+        _PinnedHTTPHandler(addrs),
+        _PinnedHTTPSHandler(addrs),
+    )

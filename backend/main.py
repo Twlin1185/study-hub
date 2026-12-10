@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from database import SessionLocal
-from exceptions import AppError
+from exceptions import BAD_BODY_MESSAGE, AppError
 from routers import (
     applied_exam,
     backups,
@@ -244,6 +244,13 @@ async def validation_error_handler(
 async def http_exception_handler(
     request: Request, exc: StarletteHTTPException
 ) -> JSONResponse:
+    if exc.status_code == 400:  # [S74] 본문 해석 실패(starlette가 400으로 올림) → 422 bad_body
+        return JSONResponse(
+            status_code=422,
+            content=_error_body(
+                "VALIDATION_ERROR", BAD_BODY_MESSAGE, {"reason": "bad_body"}
+            ),
+        )
     code = "NOT_FOUND" if exc.status_code == 404 else "VALIDATION_ERROR"
     return JSONResponse(
         status_code=exc.status_code,

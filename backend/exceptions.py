@@ -9,6 +9,10 @@ from __future__ import annotations
 from typing import Any
 
 
+# [S74] 본문 해석 실패(깨진 multipart·urlencoded 등) 공용 문구 — reason `bad_body`(422).
+BAD_BODY_MESSAGE = "요청 본문을 해석할 수 없습니다(전송 형식 오류) — 다시 시도해 주세요"
+
+
 class AppError(Exception):
     def __init__(
         self,

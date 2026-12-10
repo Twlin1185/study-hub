@@ -359,3 +359,73 @@ def test_stream_and_ping_args_share_tool_restriction_constant():
 
     assert _contains_run(claude_cli_adapter.stream_args("claude.exe", None))
     assert _contains_run(claude_cli_adapter.ping_args("claude.exe"))
+
+
+# ---------------------------------------------------------------------------
+# [S74] 본문 해석 실패 = 422 bad_body · urlencoded 64KB 상한
+# ---------------------------------------------------------------------------
+_BROKEN_MULTIPART = {"content-type": "multipart/form-data; boundary=XX"}
+
+
+@pytest.mark.parametrize(
+    "url", ["/api/import/preview", "/api/import/answer-key", "/api/convert", "/api/import/split"]
+)
+def test_s74_broken_multipart_is_422_bad_body(mem_db_override, url):
+    resp = client.post(url, content=b"this is not multipart at all", headers=_BROKEN_MULTIPART)
+    assert resp.status_code == 422, (url, resp.text)
+    err = resp.json()["error"]
+    assert err["code"] == "VALIDATION_ERROR"
+    assert err["detail"] == {"reason": "bad_body"}
+    assert "전송 형식 오류" in err["message"]
+
+
+def test_s74_image_upload_broken_multipart_keeps_old_message(mem_db_override):
+    # boundary 없는 multipart = starlette MultiPartException 경로(이미지 경로는 종전 문구 그대로)
+    resp = client.post(
+        "/api/uploads", content=b"x", headers={"content-type": "multipart/form-data"}
+    )
+    assert resp.status_code == 422, resp.text
+    err = resp.json()["error"]
+    assert err["message"] == "지원하지 않는 요청 형식입니다(multipart/form-data만 허용)"
+
+
+_URLENC = {"content-type": "application/x-www-form-urlencoded"}
+
+
+def test_s74_urlencoded_over_64kb_rejected_with_content_length(mem_db_override):
+    body = b"url=" + b"a" * (upload_service.MAX_FORM_BODY_BYTES + 1)
+    resp = client.post("/api/convert", content=body, headers=_URLENC)
+    assert resp.status_code == 422
+    assert resp.json()["error"]["detail"] == {"reason": "body_too_large"}
+
+
+def test_s74_urlencoded_over_64kb_rejected_when_chunked(mem_db_override):
+    def gen():
+        yield b"url="
+        for _ in range(3):
+            yield b"a" * (30 * 1024)
+
+    resp = client.post("/api/convert", content=gen(), headers=_URLENC)
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["error"]["detail"] == {"reason": "body_too_large"}
+
+
+def test_s74_urlencoded_under_limit_still_parses(mem_db_override):
+    # 파싱 통과 확인 — engine이 잘못된 값이라 잡 시작 전 422(engine 문구)로 끝난다(다운로드 0).
+    resp = client.post(
+        "/api/convert", content=b"url=https%3A%2F%2Fexample.com%2Fa&engine=bogus", headers=_URLENC
+    )
+    assert resp.status_code == 422
+    err = resp.json()["error"]
+    assert "engine" in err["message"]
+    assert (err["detail"] or {}).get("reason") != "body_too_large"
+
+    mini = FastAPI()
+
+    @mini.post("/form")
+    async def _form(request: Request):
+        form = await upload_service.parse_form_limited(request, 100)
+        return {"url": form.get("url")}
+
+    r = TestClient(mini).post("/form", content=b"url=" + b"a" * 60_000, headers=_URLENC)
+    assert r.status_code == 200 and len(r.json()["url"]) == 60_000

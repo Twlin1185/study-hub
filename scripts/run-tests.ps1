@@ -29,6 +29,12 @@ if (-not (Test-Path $python)) {
     exit 2
 }
 
+& $python -c "import pytest" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Output 'pytest is not installed. Run: python-embed\python.exe -m pip install -r backend\requirements-dev.txt'
+    exit 2
+}
+
 $pytestArgs = @("'-q'", "'--tb=line'", "'-p'", "'no:warnings'")
 if ($Path) { $pytestArgs += "'$Path'" }
 $argList = $pytestArgs -join ', '

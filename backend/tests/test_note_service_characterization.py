@@ -301,3 +301,12 @@ def test_delete_is_soft_idempotent_and_never_physical(client, db_session):
 def test_delete_missing_id_is_404(client):
     resp = client.delete("/api/notes/999999")
     assert resp.status_code == 404 and resp.json()["error"]["message"] == "노트를 찾을 수 없습니다"
+
+
+def test_s74_list_search_treats_like_wildcards_literally(client):
+    _create(client, title="가격", content="합계 500 원")
+    _create(client, title="변수", content="axb 와 같다")
+    _create(client, title="퍼센트", content="할인 50% 적용")
+    _create(client, title="밑줄", content="이름 a_b 형식")
+    assert [n["title"] for n in client.get("/api/notes", params={"q": "50%"}).json()["items"]] == ["퍼센트"]
+    assert [n["title"] for n in client.get("/api/notes", params={"q": "a_b"}).json()["items"]] == ["밑줄"]

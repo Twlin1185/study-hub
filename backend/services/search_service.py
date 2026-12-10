@@ -6,8 +6,12 @@
 S9(M6 이월 ①, 설계 §4.12): documents_fts는 `tokenize='trigram'`으로 재구축됐다(Alembic
 70c7e667765f) — "제3정규형" 본문이 "정규형" 질의에 매칭되는 부분어 recall을 위해서다.
 trigram은 3자 미만 토큰을 인덱싱하지 못하므로, 질의 토큰 중 **3자 이상만 MATCH에
-사용**하고 전 토큰이 2자 이하면(예: "DB") `title/content` LIKE로 폴백한다. API 계약
-(GET /api/search 요청·응답)은 그대로다.
+사용**한다. API 계약(GET /api/search 요청·응답)은 그대로다.
+
+[S74] 의미 = 모든 토큰이 title·content·explanation(FTS 색인 열과 같은 3열) 중 어딘가에
+들어 있다(토큰 간 AND). 3자 이상 토큰 ≥ 1개면 그 토큰들은 MATCH, 2자 이하 토큰은 같은 SQL의
+WHERE에 LIKE 후필터로 건다. 전 토큰이 2자 이하면(예: "DB 키") 토큰마다 3열 LIKE를 AND로
+연결한 LIKE 폴백. answer·explanation_extra는 어느 경로에서도 보지 않는다. 토큰 0개 = 빈 결과.
 """
 from __future__ import annotations
 
@@ -28,13 +32,28 @@ def _quote_token(token: str) -> str:
     return f'"{escaped}"'
 
 
+def _tokens(q: str) -> List[str]:
+    return [t for t in re.split(r"\s+", q.strip()) if t]
+
+
 def _build_match_query(q: str) -> str:
     """3자 이상 토큰만 MATCH 절에 사용 — trigram은 그보다 짧은 토큰을 인덱싱하지 않는다."""
-    tokens = [t for t in re.split(r"\s+", q.strip()) if t]
-    long_tokens = [t for t in tokens if len(t) >= MIN_TRIGRAM_TOKEN_LEN]
+    long_tokens = [t for t in _tokens(q) if len(t) >= MIN_TRIGRAM_TOKEN_LEN]
     if not long_tokens:
         return ""
     return " ".join(_quote_token(t) for t in long_tokens)
+
+
+def _like_clauses(tokens: List[str], params: dict) -> str:
+    """토큰마다 3열(title·content·explanation) LIKE OR 절 — 전부 AND. 앞에 ` AND `가 붙는다."""
+    parts = []
+    for i, token in enumerate(tokens):
+        params[f"s{i}"] = f"%{escape_like(token)}%"
+        parts.append(
+            f" AND (d.title LIKE :s{i} ESCAPE '\\' OR d.content LIKE :s{i} ESCAPE '\\'"
+            f" OR d.explanation LIKE :s{i} ESCAPE '\\')"
+        )
+    return "".join(parts)
 
 
 _MARK_OPEN = "\x01"
@@ -115,43 +134,56 @@ def clean_snippet(snippet: str) -> str:
     return s.replace(_MARK_OPEN, "<mark>").replace(_MARK_CLOSE, "</mark>")
 
 
-def _escape_like(value: str) -> str:
+def escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def _plain_snippet(title: str, content: Optional[str], q: str) -> str:
-    """LIKE 폴백용 "단순 발췌" — 하이라이트 없이 매칭 지점 주변만 잘라 보여준다."""
-    source = content or title or ""
-    needle = q.strip().lower()
-    idx = source.lower().find(needle) if needle else -1
-    if idx == -1:
-        excerpt = source[: LIKE_SNIPPET_WINDOW * 2]
-        return excerpt + ("…" if len(source) > len(excerpt) else "")
+_escape_like = escape_like  # 하위 호환 별칭
 
-    start = max(0, idx - LIKE_SNIPPET_WINDOW)
-    end = min(len(source), idx + len(needle) + LIKE_SNIPPET_WINDOW)
-    prefix = "…" if start > 0 else ""
-    suffix = "…" if end < len(source) else ""
-    return f"{prefix}{source[start:end]}{suffix}"
+
+def _plain_snippet(
+    title: str, content: Optional[str], explanation: Optional[str], tokens: List[str]
+) -> str:
+    """LIKE 폴백용 "단순 발췌" — 하이라이트 없이 매칭 지점 주변만 잘라 보여준다.
+
+    원천 필드 = 본문 → 해설 → 제목 순으로 토큰이 처음 나오는 필드, 그 필드에서 가장 앞에 나오는
+    토큰 위치 기준 좌우 `LIKE_SNIPPET_WINDOW` 발췌. 어디에도 없으면 본문(없으면 제목) 앞 120자.
+    """
+    needles = [t.lower() for t in tokens if t]
+    for source in (content or "", explanation or "", title or ""):
+        lowered = source.lower()
+        hits = [(lowered.find(n), n) for n in needles]
+        hits = [h for h in hits if h[0] != -1]
+        if not hits:
+            continue
+        idx, needle = min(hits, key=lambda h: h[0])
+        start = max(0, idx - LIKE_SNIPPET_WINDOW)
+        end = min(len(source), idx + len(needle) + LIKE_SNIPPET_WINDOW)
+        prefix = "…" if start > 0 else ""
+        suffix = "…" if end < len(source) else ""
+        return f"{prefix}{source[start:end]}{suffix}"
+
+    source = content or title or ""
+    excerpt = source[: LIKE_SNIPPET_WINDOW * 2]
+    return excerpt + ("…" if len(source) > len(excerpt) else "")
 
 
 def _search_like_fallback(
-    db: Session, *, q: str, doc_type: Optional[str], page: int, size: int
+    db: Session, *, tokens: List[str], doc_type: Optional[str], page: int, size: int
 ) -> Tuple[List[dict], int]:
-    """전 토큰이 2자 이하일 때 title/content LIKE 폴백(최신순 정렬, 설계 §4.12)."""
-    pattern = f"%{_escape_like(q.strip())}%"
+    """전 토큰이 2자 이하일 때 3열 LIKE 폴백(토큰 AND · 최신순 정렬, 설계 §4.12)."""
     type_filter = "AND d.type = :doc_type" if doc_type else ""
-    params = {"pattern": pattern, "size": size, "offset": (page - 1) * size}
+    params: dict = {"size": size, "offset": (page - 1) * size}
     if doc_type:
         params["doc_type"] = doc_type
+    like_where = _like_clauses(tokens, params)
 
     count_row = db.execute(
         text(
             f"""
             SELECT COUNT(*)
             FROM documents d
-            WHERE d.is_active = 1 {type_filter}
-              AND (d.title LIKE :pattern ESCAPE '\\' OR d.content LIKE :pattern ESCAPE '\\')
+            WHERE d.is_active = 1 {type_filter}{like_where}
             """
         ),
         params,
@@ -164,10 +196,9 @@ def _search_like_fallback(
         text(
             f"""
             SELECT d.id AS document_id, d.doc_no AS doc_no, d.type AS type,
-                   d.title AS title, d.content AS content
+                   d.title AS title, d.content AS content, d.explanation AS explanation
             FROM documents d
-            WHERE d.is_active = 1 {type_filter}
-              AND (d.title LIKE :pattern ESCAPE '\\' OR d.content LIKE :pattern ESCAPE '\\')
+            WHERE d.is_active = 1 {type_filter}{like_where}
             ORDER BY d.id DESC
             LIMIT :size OFFSET :offset
             """
@@ -181,7 +212,9 @@ def _search_like_fallback(
             "doc_no": row.doc_no,
             "type": row.type,
             "title": row.title,
-            "snippet": clean_snippet(_plain_snippet(row.title, row.content, q)),
+            "snippet": clean_snippet(
+                _plain_snippet(row.title, row.content, row.explanation, tokens)
+            ),
         }
         for row in rows
     ]
@@ -191,14 +224,19 @@ def _search_like_fallback(
 def search(
     db: Session, *, q: str, doc_type: Optional[str] = None, page: int = 1, size: int = 20
 ) -> Tuple[List[dict], int]:
+    tokens = _tokens(q)
+    if not tokens:
+        return [], 0
     match_query = _build_match_query(q)
     if not match_query:
-        return _search_like_fallback(db, q=q, doc_type=doc_type, page=page, size=size)
+        return _search_like_fallback(db, tokens=tokens, doc_type=doc_type, page=page, size=size)
 
+    short_tokens = [t for t in tokens if len(t) < MIN_TRIGRAM_TOKEN_LEN]
     type_filter = "AND d.type = :doc_type" if doc_type else ""
-    params = {"match_query": match_query, "size": size, "offset": (page - 1) * size}
+    params: dict = {"match_query": match_query, "size": size, "offset": (page - 1) * size}
     if doc_type:
         params["doc_type"] = doc_type
+    like_where = _like_clauses(short_tokens, params)
 
     count_row = db.execute(
         text(
@@ -206,7 +244,7 @@ def search(
             SELECT COUNT(*)
             FROM documents_fts
             JOIN documents d ON d.id = documents_fts.rowid
-            WHERE documents_fts MATCH :match_query AND d.is_active = 1 {type_filter}
+            WHERE documents_fts MATCH :match_query AND d.is_active = 1 {type_filter}{like_where}
             """
         ),
         params,
@@ -229,7 +267,7 @@ def search(
                 bm25(documents_fts) AS rank
             FROM documents_fts
             JOIN documents d ON d.id = documents_fts.rowid
-            WHERE documents_fts MATCH :match_query AND d.is_active = 1 {type_filter}
+            WHERE documents_fts MATCH :match_query AND d.is_active = 1 {type_filter}{like_where}
             ORDER BY rank
             LIMIT :size OFFSET :offset
             """
