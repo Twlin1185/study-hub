@@ -1,6 +1,6 @@
 # Stage 76 — 백엔드 입력 견고성: 검색 토큰 상한 · 본문 해석 실패 `bad_body` 나머지 입구 · 삭제 문서 진도 404 · 잡 러너 잠금 · 세션 팩토리 호출 시점 조회 (v2.0.x · 사소)
 
-> 상태: **착수 전** — 편성 2026-12-11 · 번호 76(stage-index 마지막 = 75) · 기준 = main(v2.09.4 발행 뒤) · 선행 0 · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 무접촉) · **사용자 확정 대기 0** — FB-61 ⓔ = 사용자 결정(2026-12-11 · 404로 정합) · 그 밖 §2는 위임 판정을 근거와 함께 확정(이견 시 해당 규약만 교체) · 사용자 확인 항목 0(화면 변화 0).
+> 상태: **완료(2026-12-12 · v2.09.5 발행 대기)** — 구현 커밋 `9bf2d8b`·`a89acf0` · Opus 검토 **통과**(치명 0 · 중요 0 · 경미 2 → 반영) · 전체 테스트 1723 → **1737 passed** · invariant PASS · DoD 8/8(CI = PR에서) · 경위 = §7. (편성 시점 머리말 ↓) 편성 2026-12-11 · 번호 76(stage-index 마지막 = 75) · 기준 = main(v2.09.4 발행 뒤) · 선행 0 · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 무접촉) · **사용자 확정 대기 0** — FB-61 ⓔ = 사용자 결정(2026-12-11 · 404로 정합) · 그 밖 §2는 위임 판정을 근거와 함께 확정(이견 시 해당 규약만 교체) · 사용자 확인 항목 0(화면 변화 0).
 > **버전 영향: 사소**(CHANGELOG 머리 규약 ③ — "버그픽스·다듬기·운영 정비"): 500으로 떨어지던 입력 4종을 422/404로 정합(검색 토큰 수백 개 · 변환·분할 깨진 JSON · 이미지 업로드 깨진 multipart · 삭제 문서 진도 표시) + 잡 러너 잠금 범위 1곳 + 세션 팩토리 호출 시점 조회 6모듈 + 죽은 별칭 1. 새 기능 표면 0 · DDL 0 · 엔드포인트 0 · 요청·응답 스키마 0 · settings 키 0 · 프론트 0 · 신규 의존 0. → 산출 버전 = 규약 ② PP+1 = **v2.09.5 예정**(완료 순서로 확정). 마스터 §14 M 행 · §5 F 행 **추가 없음**(사소) · R 신설 0.
 > 생성 경위: `backlog.md` §2 **FB-61**(별지 `editor-v2.plan.md` §13 — stage-74 검토·구현 등재 · 권고 "ⓐⓑ 상한 값 결정만 · ⓒⓓ `[S74]` `bad_body` 나머지 입구 · ⓔ 의도 확인 먼저 · ⓕ 감시") ⓐ~ⓔ + **FB-62**(별지 §13 — stage-75 검토 등재 · 권고 "ⓐ 다음 잡 계열 stage 동승(1줄급) · ⓑ 잡·테스트 격리 계열 동승(FB-57 ⓑ 방식)") ⓐⓑ. 사용자 편성 확정 2026-12-11(범위 = FB-61 ⓐⓑⓒⓓⓔ + FB-62 ⓐⓑ · ⓔ = 404). 잔여로 남기는 것: FB-61 ⓕ(감시) · FB-62 ⓒ(stage-54 착수 문서화 때 재실측) — §4.
 > 정본 포인터: 설계 색인 §3 `[S74]`·`[S76]`(에러 포맷 · `bad_body`) · api §4.3 `[S74]`·`[S76]`(변환·분할 본문) · §4.4 `[S76]`(학습 이벤트) · §4.5 `[S74]`(삭제 문서 답안 제출 404 — ⓔ 선례) · §4.9 `[S74]` 검색 recall 규칙 + `[S76]` 토큰 상한 · §4.27 ⑥ `[S76]`(이미지 업로드 에러 표) · §4.37(잡 러너 — 무변) · 호출 시점 조회 선례 = stage-75 §2 A(`backup_service` → `database.engine`) · `services/job_store.py`(머리 docstring `:5` — `database.SessionLocal` 호출 시점 조회) · 불변 규칙 1(채점 무접촉)·2(attempts 무접촉)·3·7(sm2 무접촉)·8(에러 포맷 §3)·9·10 · 서버 구동 0(테스트만).
@@ -92,37 +92,37 @@
 
 ### 묶음 B — 백엔드(backend-dev)
 
-- [ ] B-1 `services/search_service.py`: `MAX_QUERY_TOKENS = 64` + `_tokens` 중복 제거·상한(§2 A) · 모듈 docstring 1구 · `:141` 별칭 삭제(§2 B)
-- [ ] B-2 `services/upload_service.py`: `read_json_body` 신설(§2 C) · `_read_single_file_field` `:177-178` 예외 집합·문구 교체(§2 D) · `import json`
-- [ ] B-3 `routers/convert.py:60` · `routers/split.py:58` → `upload_service.read_json_body(request)`(§2 C)
-- [ ] B-4 `services/study_service.py:22-28` 활성 검사 + docstring(§2 E)
-- [ ] B-5 `services/job_runner.py:358-365` 수집을 잠금 안으로 + docstring 1구(§2 F)
-- [ ] B-6 6모듈 `SessionLocal` 호출 시점 조회(§2 G) — `main.py` · `services/applied_exam_service.py` · `services/jobs/convert.py` · `services/jobs/explain_extra.py` · `services/jobs/fetch.py` · `services/llm_runner.py`(`BASE_DIR` 분리)
+- [x] B-1 `services/search_service.py`: `MAX_QUERY_TOKENS = 64` + `_tokens` 중복 제거·상한(§2 A) · 모듈 docstring 1구 · `:141` 별칭 삭제(§2 B)
+- [x] B-2 `services/upload_service.py`: `read_json_body` 신설(§2 C) · `_read_single_file_field` `:177-178` 예외 집합·문구 교체(§2 D) · `import json`
+- [x] B-3 `routers/convert.py:60` · `routers/split.py:58` → `upload_service.read_json_body(request)`(§2 C)
+- [x] B-4 `services/study_service.py:22-28` 활성 검사 + docstring(§2 E)
+- [x] B-5 `services/job_runner.py:358-365` 수집을 잠금 안으로 + docstring 1구(§2 F)
+- [x] B-6 6모듈 `SessionLocal` 호출 시점 조회(§2 G) — `main.py` · `services/applied_exam_service.py` · `services/jobs/convert.py` · `services/jobs/explain_extra.py` · `services/jobs/fetch.py` · `services/llm_runner.py`(`BASE_DIR` 분리)
 
 ### 묶음 T — 테스트(backend-dev)
 
-- [ ] T-1 `tests/test_search_recall.py`(기존 `session`·`_add` 픽스처 재사용) 가산: ① `test_s76_tokens_dedupe_and_cap` — `_tokens("a a b a")== ["a", "b"]` · 서로 다른 토큰 100개 → 길이 64 · 앞 64개 순서 유지 ② `test_s76_many_distinct_tokens_no_error`(parametrize 2: 서로 다른 **2자** 토큰 1000개 = LIKE 폴백 경로 · 서로 다른 **3자** 토큰 1000개 + 2자 토큰 1개 = MATCH + 후필터 경로) → `search()`가 예외 없이 반환 ③ `test_s76_tokens_beyond_cap_are_ignored` — 문서 1건의 본문에 서로 다른 2자 토큰 64개를 넣고, 같은 64개 + 문서에 없는 65번째 토큰으로 검색 → 그 문서가 나온다(무시 = 422 아님 · 결과 상위 집합)
-- [ ] T-2 `tests/test_security_guards.py` `[S74]` 절 아래 `[S76]` 절: ① `test_s76_broken_json_is_422_bad_body`(parametrize: URL 2 `/api/convert`·`/api/import/split` × 본문 3 `b"{not json"`·`b""`·`b'{"url": "\xff"}'`, `content-type: application/json`) → 422 · `code == "VALIDATION_ERROR"` · `detail == {"reason": "bad_body"}` · `"전송 형식 오류" in message` · 응답 본문에 `"Expecting"`·`"codec"` 0 ② `test_s76_image_upload_broken_multipart_is_422_bad_body` — 기존 `_BROKEN_MULTIPART` 헤더 + `b"this is not multipart at all"`로 `/api/uploads` → 422 `bad_body` · 응답 본문에 `"Expected boundary"` 0(종전 500 재현 경로) ③ `:383-390` `test_s74_image_upload_broken_multipart_keeps_old_message`를 **교체** — 이름 `test_s76_image_upload_missing_boundary_is_422_bad_body` · 같은 요청(boundary 없는 multipart) → `detail == {"reason": "bad_body"}`(§2 D 번복 · 보관 문서가 이 함수 이름을 인용하지 않음 — 편성 시 Grep 확인)
-- [ ] T-3 `tests/test_uploads.py:123-127` `test_upload_rejects_non_multipart_request`에 단언 2줄 가산 — `message == "지원하지 않는 요청 형식입니다(multipart/form-data만 허용)"` · `detail == {"content_type": "application/json"}`(§2 D "multipart 아님" 행 무변 고정 — 실제 `detail` 값은 착수 시 실측해 맞춘다)
-- [ ] T-4 `tests/test_core_api_smoke.py` `test_s74_attempt_on_inactive_document_is_404_without_writes`(`:221`) 옆에 `test_s76_study_event_on_inactive_document_is_404_without_writes` — `_seed` 문서 1건 비활성화 → `complete`·`position` 각각 404 `NOT_FOUND` · `StudyProgress`·`ResumePoint` 행 수·값 무변 · 활성 문서 `complete` = 204(§2 E)
-- [ ] T-5 `tests/test_job_recovery.py`에 `test_s76_active_tmp_paths_collects_under_lock` — `job_runner.JOBS`에 비종료 잡 1(`_tmp_path` + `_extra_tmp_paths` 1) · 종료 잡 1을 `monkeypatch`로 넣고, `job_runner._job_tmp_paths`를 "호출 시 `job_runner.JOBS_LOCK.locked()`를 기록 후 원래 함수에 위임"하는 래퍼로 패치 → 반환 = 비종료 잡 경로 2개뿐 · 기록 전부 `True`(§2 F)
-- [ ] T-6 `SessionLocal` 패치 정리 6곳(§2 G 표) + `test_job_persistence_characterization.py:16` docstring · `conftest.py:207-212` docstring 1구
+- [x] T-1 `tests/test_search_recall.py`(기존 `session`·`_add` 픽스처 재사용) 가산: ① `test_s76_tokens_dedupe_and_cap` — `_tokens("a a b a")== ["a", "b"]` · 서로 다른 토큰 100개 → 길이 64 · 앞 64개 순서 유지 ② `test_s76_many_distinct_tokens_no_error`(parametrize 2: 서로 다른 **2자** 토큰 1000개 = LIKE 폴백 경로 · 서로 다른 **3자** 토큰 1000개 + 2자 토큰 1개 = MATCH + 후필터 경로) → `search()`가 예외 없이 반환 ③ `test_s76_tokens_beyond_cap_are_ignored` — 문서 1건의 본문에 서로 다른 2자 토큰 64개를 넣고, 같은 64개 + 문서에 없는 65번째 토큰으로 검색 → 그 문서가 나온다(무시 = 422 아님 · 결과 상위 집합)
+- [x] T-2 `tests/test_security_guards.py` `[S74]` 절 아래 `[S76]` 절: ① `test_s76_broken_json_is_422_bad_body`(parametrize: URL 2 `/api/convert`·`/api/import/split` × 본문 3 `b"{not json"`·`b""`·`b'{"url": "\xff"}'`, `content-type: application/json`) → 422 · `code == "VALIDATION_ERROR"` · `detail == {"reason": "bad_body"}` · `"전송 형식 오류" in message` · 응답 본문에 `"Expecting"`·`"codec"` 0 ② `test_s76_image_upload_broken_multipart_is_422_bad_body` — 기존 `_BROKEN_MULTIPART` 헤더 + `b"this is not multipart at all"`로 `/api/uploads` → 422 `bad_body` · 응답 본문에 `"Expected boundary"` 0(종전 500 재현 경로) ③ `:383-390` `test_s74_image_upload_broken_multipart_keeps_old_message`를 **교체** — 이름 `test_s76_image_upload_missing_boundary_is_422_bad_body` · 같은 요청(boundary 없는 multipart) → `detail == {"reason": "bad_body"}`(§2 D 번복 · 보관 문서가 이 함수 이름을 인용하지 않음 — 편성 시 Grep 확인)
+- [x] T-3 `tests/test_uploads.py:123-127` `test_upload_rejects_non_multipart_request`에 단언 2줄 가산 — `message == "지원하지 않는 요청 형식입니다(multipart/form-data만 허용)"` · `detail == {"content_type": "application/json"}`(§2 D "multipart 아님" 행 무변 고정 — 실제 `detail` 값은 착수 시 실측해 맞춘다)
+- [x] T-4 `tests/test_core_api_smoke.py` `test_s74_attempt_on_inactive_document_is_404_without_writes`(`:221`) 옆에 `test_s76_study_event_on_inactive_document_is_404_without_writes` — `_seed` 문서 1건 비활성화 → `complete`·`position` 각각 404 `NOT_FOUND` · `StudyProgress`·`ResumePoint` 행 수·값 무변 · 활성 문서 `complete` = 204(§2 E)
+- [x] T-5 `tests/test_job_recovery.py`에 `test_s76_active_tmp_paths_collects_under_lock` — `job_runner.JOBS`에 비종료 잡 1(`_tmp_path` + `_extra_tmp_paths` 1) · 종료 잡 1을 `monkeypatch`로 넣고, `job_runner._job_tmp_paths`를 "호출 시 `job_runner.JOBS_LOCK.locked()`를 기록 후 원래 함수에 위임"하는 래퍼로 패치 → 반환 = 비종료 잡 경로 2개뿐 · 기록 전부 `True`(§2 F)
+- [x] T-6 `SessionLocal` 패치 정리 6곳(§2 G 표) + `test_job_persistence_characterization.py:16` docstring · `conftest.py:207-212` docstring 1구
 
 ### 묶음 V — 검증
 
-- [ ] V-1 변경 전 기준선: `powershell -ExecutionPolicy Bypass -File scripts/run-tests.ps1 -Full` 1회(통과·실패 수 기록) + 종전 500 재현 3종 확인(TestClient — 검색 서로 다른 2자 토큰 1000개 · 변환 깨진 JSON · 이미지 업로드 깨진 multipart · 기록만)
-- [ ] V-2 부분 실행 통과: `-Path tests/test_search_recall.py` · `tests/test_search_snippet.py` · `tests/test_security_guards.py` · `tests/test_uploads.py` · `tests/test_core_api_smoke.py` · `tests/test_job_recovery.py` · `tests/test_job_store.py` · `tests/test_job_persistence_characterization.py` · `tests/test_engine_controls.py` · `tests/test_explanation_extra.py` · `tests/test_applied_exam.py` · `tests/test_convert_split.py` · `tests/test_split_import.py`(V-3 전체 실행으로 갈음 가능 — 갈음 시 §7에 명기)
-- [ ] V-3 `scripts/run-tests.ps1 -Full` 전체 통과(V-1 기준선 대비 새 실패 0 · 증가 수 = 신규 테스트 수(파라미터 전개 기준 · §7에 기록) · 감소 0 — T-2 ③은 교체라 ±0)
-- [ ] V-4 `powershell -ExecutionPolicy Bypass -File scripts/invariant-scan.ps1` **PASS**
-- [ ] V-5 Grep 0건 확인: `backend`에서 `_escape_like` · `backend/main.py`·`backend/services`에서 `^from database import[^\n]*SessionLocal`(줄머리 import만 — `import_run_service.py:58` 함수 안 import는 들여쓰기라 제외) · `backend/tests`에서 `setattr\((main|llm_runner|explain_extra_job|applied_exam_service), "SessionLocal"` · `backend/routers`에서 `await request\.json\(\)`
-- [ ] V-6 (권고) 전체 테스트 전후 워크트리 실 디렉터리 `sources/images/`·`convert_tmp/` 생성·증가 0(FB-52 기준 유지 — §7에 전후 값)
-- [ ] V-7 `stage-reviewer`(Opus) 검토 — 특히 ① `_tokens` 상한이 MATCH·LIKE·스니펫에 같은 목록으로 가는지 ② 이미지 업로드 예외 순서(`_FilePartTooLarge` 먼저) · "multipart 아님" 행 무변 ③ 학습 이벤트 404가 쓰기 전인지 ④ `active_tmp_paths` 블록 안 교착 여지 0 ⑤ 운영 경로에서 `database.SessionLocal` 재대입 0 · 패치 대상 전환 2파일의 부수 영향
+- [x] V-1 변경 전 기준선: `powershell -ExecutionPolicy Bypass -File scripts/run-tests.ps1 -Full` 1회(통과·실패 수 기록) + 종전 500 재현 3종 확인(TestClient — 검색 서로 다른 2자 토큰 1000개 · 변환 깨진 JSON · 이미지 업로드 깨진 multipart · 기록만)
+- [x] V-2 부분 실행 통과: `-Path tests/test_search_recall.py` · `tests/test_search_snippet.py` · `tests/test_security_guards.py` · `tests/test_uploads.py` · `tests/test_core_api_smoke.py` · `tests/test_job_recovery.py` · `tests/test_job_store.py` · `tests/test_job_persistence_characterization.py` · `tests/test_engine_controls.py` · `tests/test_explanation_extra.py` · `tests/test_applied_exam.py` · `tests/test_convert_split.py` · `tests/test_split_import.py`(V-3 전체 실행으로 갈음 가능 — 갈음 시 §7에 명기)
+- [x] V-3 `scripts/run-tests.ps1 -Full` 전체 통과(V-1 기준선 대비 새 실패 0 · 증가 수 = 신규 테스트 수(파라미터 전개 기준 · §7에 기록) · 감소 0 — T-2 ③은 교체라 ±0)
+- [x] V-4 `powershell -ExecutionPolicy Bypass -File scripts/invariant-scan.ps1` **PASS**
+- [x] V-5 Grep 0건 확인: `backend`에서 `_escape_like` · `backend/main.py`·`backend/services`에서 `^from database import[^\n]*SessionLocal`(줄머리 import만 — `import_run_service.py:58` 함수 안 import는 들여쓰기라 제외) · `backend/tests`에서 `setattr\((main|llm_runner|explain_extra_job|applied_exam_service), "SessionLocal"` · `backend/routers`에서 `await request\.json\(\)`
+- [x] V-6 (권고) 전체 테스트 전후 워크트리 실 디렉터리 `sources/images/`·`convert_tmp/` 생성·증가 0(FB-52 기준 유지 — §7에 전후 값)
+- [x] V-7 `stage-reviewer`(Opus) 검토 — 특히 ① `_tokens` 상한이 MATCH·LIKE·스니펫에 같은 목록으로 가는지 ② 이미지 업로드 예외 순서(`_FilePartTooLarge` 먼저) · "multipart 아님" 행 무변 ③ 학습 이벤트 404가 쓰기 전인지 ④ `active_tmp_paths` 블록 안 교착 여지 0 ⑤ 운영 경로에서 `database.SessionLocal` 재대입 0 · 패치 대상 전환 2파일의 부수 영향
 
 ### 묶음 D — 문서
 
 - [x] D-1 설계 `[S76]` — 색인 §3 1줄 · api §4.3 · §4.4 · §4.9 · §4.27 ⑥ 블록 + 머리말 Design v1.98(**편성 시 완료 2026-12-11** — v1.95 줄 archive 이동)
-- [ ] D-2 설계 `[S76]` 5곳의 "착수 전" → "구현 실측 확정(날짜)" + 편차 기록 + 머리말 다음 판번(완료 시 — 편차 0이어도 판번 올림 · stage-74 전례)
-- [ ] D-3 §7 완료 기록 · 체크박스 `[x]` 갱신(불변 규칙 10)
+- [x] D-2 설계 `[S76]` 5곳의 "착수 전" → "구현 실측 확정(날짜)" + 편차 기록 + 머리말 다음 판번(완료 시 — 편차 0이어도 판번 올림 · stage-74 전례)
+- [x] D-3 §7 완료 기록 · 체크박스 `[x]` 갱신(불변 규칙 10)
 
 ## 4. 이 단계에서 하지 않는 것 (불변 규칙 9 — 이 절이 우선)
 
@@ -166,4 +166,28 @@
 
 ## 7. 완료 기록
 
-(착수 후 추기)
+### 7.1 경위 (2026-12-12)
+
+- 작업 = 워크트리 `.claude/worktrees/stage-76` · 브랜치 `stage-76-backend-input-robustness` · 기준 main `f86f4cf`(v2.09.4 발행 + stage-76 편성 뒤).
+- 구현 = `backend-dev`(Sonnet) 1묶음(B-1~B-6 · T-1~T-6 순차) → 커밋 `9bf2d8b` · 검토 = `stage-reviewer`(Opus) → 경미 2 메인 반영 → 커밋 `a89acf0`.
+- 검토 판정 = **통과**(치명 0 · 중요 0 · 경미 2). V-7 ①~⑤ 전부 충족 — ① `_tokens` 단일 목록이 MATCH(64 토큰 실측)·LIKE·스니펫 needle로 ② `_FilePartTooLarge` 분기 먼저 · 비 multipart 행 무변 ③ 분류 404 → 문서 404가 쓰기·`commit` 전 ④ `active_tmp_paths` 블록 안 잠금 획득 0 ⑤ 비테스트 `database.SessionLocal` 대입 = 정의 1곳뿐 · 패치 전환 2파일 부수 영향 0(직접 호출 단위 테스트).
+  - 경미 1(반영): T-1 ② 두 번째 파라미터("3자 1000 + 2자 1")는 상한을 풀어도 통과(MATCH 문자열 1 · LIKE 절 1) — MATCH 후필터 경로의 실제 위험 모양 "3자 1 + 2자 1000"(상한 해제 시 `Expression tree is too large` 재현 — 검토자 프로브)을 세 번째 파라미터로 가산.
+  - 경미 2(반영): T-2 ③ 교체 테스트에 `code == "VALIDATION_ERROR"` · `"전송 형식 오류" in message` 단언 가산.
+
+### 7.2 검증 기록
+
+- **V-1 기준선**: 변경 전 전체 1723 passed(실패 0 — `claude` CLI가 PATH에 있어 `applied_exam` 2건도 통과) · 종전 500 재현 3종: 검색 서로 다른 2자 토큰 1000개 = `OperationalError: Expression tree is too large (maximum depth 1000)` · `/api/convert` `{not json` = 500 `INTERNAL` + "Expecting property name…" · `/api/uploads` 깨진 multipart = 500 `INTERNAL` + "Expected boundary character 45…".
+- **V-2**: 부분 실행 전부 통과(search_recall · search_snippet · security_guards · uploads · core_api_smoke · job_recovery · job_store · job_persistence_characterization · engine_controls · explanation_extra) + V-3 전체 실행으로 나머지(applied_exam · convert_split · split_import) 갈음.
+- **V-3**: 전체 **1737 passed · 실패 0** — +14 = T-1 5(`dedupe_and_cap` 1 + `many_distinct_tokens_no_error` 파라미터 3(검토 반영 +1) + `beyond_cap` 1) · T-2 7(`broken_json` 6 + `image_upload_broken_multipart` 1 · ③ 교체 ±0) · T-4 1 · T-5 1. 감소 0. ※ `run-tests.ps1`의 `-Full`은 "원시 전체 출력" 스위치이고 인자 없이도 전체 실행(요약) — 지시서의 `-Full` 표기는 둘 다 전체 실행이라 결과 동일.
+- **V-4**: `invariant-scan.ps1` PASS(기준선 무변).
+- **V-5**: Grep 4패턴 0건(`_escape_like` · 줄머리 `from database import … SessionLocal`(`backend/scripts/recompute_embeds.py:21`만 — §4 대상 외) · 테스트 모듈별 `SessionLocal` setattr · 라우터 `await request.json()` — 유일 호출 = `upload_service.read_json_body` 안).
+- **V-6**: 워크트리 `sources/images/`·`convert_tmp/` 전후 모두 부재(생성 0).
+- T-3 실측 `detail` = `{"content_type": "application/json"}`(지시서 예상 그대로).
+
+### 7.3 편차·특이사항
+
+- 규약 편차 0(§2 A~G 그대로). 실측 보강: boundary가 있는 깨진 본문의 실제 예외 = python-multipart `MultipartParseError`(`FormParserError` 하위 — 종전 500 경로) · boundary 누락 = starlette `MultiPartException`.
+- T-1 ② 파라미터 = 지시서 2개 + 검토 반영 1개(7.1 경미 1).
+- 테스트 3파일(`test_job_recovery`·`test_job_store`·`test_job_persistence_characterization`)의 `main` import는 다른 곳에서 계속 쓰여 유지.
+- 설계 D-2 = api `[S76]` 4곳 + 색인 §3 1줄 "구현 실측 확정 2026-12-12 · Design v1.99" · 머리말 회전(v1.96 줄 → `design-changelog.md`).
+- 범위 밖 새 발견 0(등재 0).
