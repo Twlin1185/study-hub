@@ -104,3 +104,50 @@ def test_inactive_excluded(session):
 def test_blank_query_is_empty(session, q):
     _add(session, "C1", content="DB 정규화")
     assert search(session, q=q) == ([], 0)
+
+
+# ---------------------------------------------------------------------------
+# [S76] 토큰 상한 — 중복 제거 뒤 앞 64개
+# ---------------------------------------------------------------------------
+_ALNUM = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+
+def _distinct_short(n: int) -> list:
+    """서로 다른 2자 토큰 n개(영숫자 36 × 36 = 1296 조합 중 앞 n개)."""
+    return [_ALNUM[i // 36] + _ALNUM[i % 36] for i in range(n)]
+
+
+def test_s76_tokens_dedupe_and_cap():
+    from services.search_service import MAX_QUERY_TOKENS, _tokens
+
+    assert _tokens("a a b a") == ["a", "b"]
+    many = [f"t{i:03d}" for i in range(100)]
+    got = _tokens(" ".join(many))
+    assert len(got) == MAX_QUERY_TOKENS == 64
+    assert got == many[:64]
+
+
+@pytest.mark.parametrize(
+    "q",
+    [
+        " ".join(_distinct_short(1000)),  # 서로 다른 2자 토큰 1000개 = LIKE 폴백 경로
+        " ".join(f"abc{i:04d}" for i in range(1000)) + " zz",  # 3자 이상 1000개 + 2자 1개 = MATCH + 후필터 경로
+        "abcd " + " ".join(_distinct_short(1000)),  # 3자 이상 1개 + 2자 1000개 = MATCH 후필터 LIKE 절 1000개(상한 없으면 식 깊이 초과)
+    ],
+    ids=[
+        "short_1000_like_fallback",
+        "long_1000_plus_short_match_postfilter",
+        "long_1_plus_short_1000_match_postfilter",
+    ],
+)
+def test_s76_many_distinct_tokens_no_error(session, q):
+    _add(session, "C1", content="아무 내용")
+    items, total = search(session, q=q)  # 예외 없이 반환(결과 수는 무관)
+    assert total == len(items)
+
+
+def test_s76_tokens_beyond_cap_are_ignored(session):
+    first64 = _distinct_short(64)
+    doc = _add(session, "C1", content=" ".join(first64))
+    items, total = search(session, q=" ".join(first64 + ["!!"]))  # 65번째 토큰은 문서에 없음 — 무시
+    assert [i["document_id"] for i in items] == [doc] and total == 1

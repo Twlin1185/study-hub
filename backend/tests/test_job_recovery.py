@@ -182,7 +182,6 @@ class _Env:
 def jr(persistent_jobs, simulate_process_death, monkeypatch):
     factory = database.SessionLocal  # persistent_jobs가 패치해 둔 격리 DB(Alembic head) 세션 팩토리
     monkeypatch.setattr(import_run_service, "_session_factory", factory)
-    monkeypatch.setattr(main, "SessionLocal", factory)
     fake = _Fake()
     for kind, name in KIND_HANDLERS.items():
         monkeypatch.setattr(importlib.import_module(f"services.jobs.{kind}"), name, fake.make())
@@ -800,3 +799,19 @@ def test_cancel_arriving_before_the_insert_still_ends_as_cancelled_in_the_db(jr,
     summary = job_recovery.recover_on_startup()
     assert jid not in summary["requeued"] and jr.fake.calls == []
     assert jr.row(jid)["status"] == "cancelled"
+
+
+def test_s76_active_tmp_paths_collects_under_lock(monkeypatch):
+    live = {"id": "live", "status": "running", "_tmp_path": "a.tmp", "_extra_tmp_paths": ["a.extra"]}
+    done = {"id": "done", "status": "done", "_tmp_path": "b.tmp", "_extra_tmp_paths": ["b.extra"]}
+    monkeypatch.setattr(job_runner, "JOBS", {"live": live, "done": done})
+    locked_seen = []
+    original = job_runner._job_tmp_paths
+
+    def _spy(job):
+        locked_seen.append(job_runner.JOBS_LOCK.locked())
+        return original(job)
+
+    monkeypatch.setattr(job_runner, "_job_tmp_paths", _spy)
+    assert job_runner.active_tmp_paths() == ["a.tmp", "a.extra"]
+    assert locked_seen and all(locked_seen)

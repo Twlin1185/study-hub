@@ -244,3 +244,39 @@ def test_s74_attempt_on_inactive_document_is_404_without_writes(client, db_sessi
         json={"document_id": ids["q2_id"], "category_id": ids["category_id"], "my_answer": "1", "mode": "quiz"},
     )
     assert r.status_code == 200
+
+
+def test_s76_study_event_on_inactive_document_is_404_without_writes(client, db_session):
+    ids = _seed(db_session)
+    cat_id = ids["category_id"]
+    doc = db_session.get(models.Document, ids["concept_id"])
+    doc.is_active = False
+    db_session.commit()
+
+    def _state():
+        db_session.expire_all()
+        progress = [
+            (p.category_id, p.document_id, p.status, p.completed_at)
+            for p in db_session.query(models.StudyProgress).all()
+        ]
+        resume = [
+            (r.category_id, r.document_id, r.updated_at) for r in db_session.query(models.ResumePoint).all()
+        ]
+        return progress, resume
+
+    before = _state()
+    for action in ("complete", "position"):
+        r = client.post(
+            "/api/study/events",
+            json={"category_id": cat_id, "document_id": ids["concept_id"], "action": action},
+        )
+        assert r.status_code == 404, (action, r.text)
+        assert r.json()["error"]["code"] == "NOT_FOUND"
+        assert _state() == before
+
+    # 활성 문서는 종전대로 204
+    r = client.post(
+        "/api/study/events",
+        json={"category_id": cat_id, "document_id": ids["q1_id"], "action": "complete"},
+    )
+    assert r.status_code == 204

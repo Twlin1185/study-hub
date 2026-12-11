@@ -12,7 +12,7 @@ from typing import Any, List, Optional
 from sqlalchemy.orm import Session
 
 import models
-from database import SessionLocal
+import database
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from services import document_service, job_runner, llm_engine_service, llm_output, prompt_store
 from services.llm_output import InvalidLlmOutputError
@@ -150,7 +150,8 @@ def _do_explain_extra_job(job_id: str, job: dict) -> dict:
     text = _normalize_explain_extra(payload)
     job_runner.raise_if_cancelled(job)  # 취소 확정 = 저장 0
     document_id = job["document_id"]
-    db = SessionLocal()
+    # 세션 팩토리는 호출 시점에 `database.SessionLocal`로 읽는다(테스트 격리 — conftest가 `database.SessionLocal`을 패치 · `job_store`와 같은 방식)
+    db = database.SessionLocal()
     try:
         document = db.get(models.Document, document_id)
         if document is None:

@@ -16,7 +16,8 @@ import threading
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple, Type
 
-from database import BASE_DIR, SessionLocal
+import database
+from database import BASE_DIR
 from services import claude_cli_adapter, codex_adapter, job_runner, llm_engine_service, settings_service
 
 # API 엔진 출력 상한 — 이미 스트리밍(messages.stream)이라 장시간 응답 자체는 문제 없다.
@@ -378,7 +379,8 @@ def _handle_engine_failure(
         return False
     base = llm_engine_service.classify_engine_failure(engine, exc)
 
-    db = SessionLocal()
+    # 세션 팩토리는 호출 시점에 `database.SessionLocal`로 읽는다(테스트 격리 — conftest가 `database.SessionLocal`을 패치 · `job_store`와 같은 방식)
+    db = database.SessionLocal()
     try:
         error_info = llm_engine_service.build_error_info(db, engine, base)
         llm_engine_service.remember_limit(db, engine, error_info)

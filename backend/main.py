@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from database import SessionLocal
+import database
 from exceptions import BAD_BODY_MESSAGE, AppError
 from routers import (
     applied_exam,
@@ -59,7 +59,8 @@ from services.trash_service import IMAGE_FILENAME_RE
 def _maybe_auto_backup() -> None:
     """`settings:backup.auto == 'daily'`이면 앱 기동 시 마지막 백업이 24h 지났을 때
     자동으로 백업 1개를 만든다(설계 §4.10). 실패해도 앱 기동은 막지 않는다."""
-    db = SessionLocal()
+    # 세션 팩토리는 호출 시점에 `database.SessionLocal`로 읽는다(테스트 격리 — conftest가 `database.SessionLocal`을 패치 · `job_store`와 같은 방식)
+    db = database.SessionLocal()
     try:
         auto = settings_service.get_setting(db, "backup.auto", False)
         if auto != "daily":

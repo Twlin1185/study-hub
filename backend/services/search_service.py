@@ -12,6 +12,7 @@ trigram은 3자 미만 토큰을 인덱싱하지 못하므로, 질의 토큰 중
 들어 있다(토큰 간 AND). 3자 이상 토큰 ≥ 1개면 그 토큰들은 MATCH, 2자 이하 토큰은 같은 SQL의
 WHERE에 LIKE 후필터로 건다. 전 토큰이 2자 이하면(예: "DB 키") 토큰마다 3열 LIKE를 AND로
 연결한 LIKE 폴백. answer·explanation_extra는 어느 경로에서도 보지 않는다. 토큰 0개 = 빈 결과.
+[S76] 토큰은 중복 제거 뒤 앞 64개만(초과분 무시).
 """
 from __future__ import annotations
 
@@ -24,6 +25,8 @@ from sqlalchemy.orm import Session
 SNIPPET_TOKENS = 10  # FTS snippet() 주변 토큰 수
 MIN_TRIGRAM_TOKEN_LEN = 3  # trigram이 인덱싱 가능한 최소 토큰 길이
 LIKE_SNIPPET_WINDOW = 60  # LIKE 폴백 스니펫 좌우 글자 수(대략)
+# [S76] 질의 토큰 상한 — 토큰마다 AND 절이 붙어 SQLite 식 깊이 1000을 넘지 않게(실측 경계 700~1000)
+MAX_QUERY_TOKENS = 64
 
 
 def _quote_token(token: str) -> str:
@@ -33,7 +36,8 @@ def _quote_token(token: str) -> str:
 
 
 def _tokens(q: str) -> List[str]:
-    return [t for t in re.split(r"\s+", q.strip()) if t]
+    tokens = [t for t in re.split(r"\s+", q.strip()) if t]
+    return list(dict.fromkeys(tokens))[:MAX_QUERY_TOKENS]
 
 
 def _build_match_query(q: str) -> str:
@@ -136,9 +140,6 @@ def clean_snippet(snippet: str) -> str:
 
 def escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
-_escape_like = escape_like  # 하위 호환 별칭
 
 
 def _plain_snippet(

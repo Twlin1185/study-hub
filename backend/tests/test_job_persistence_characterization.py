@@ -13,7 +13,7 @@
 - ⓔ **같은 레인 kind끼리**의 순서 — bulk(convert·fetch·split_analyze·improve_regression)끼리 · interactive(explain·
   regenerate·explain_extra)끼리: 등록순 직렬(동시 1) · 목록 정렬 running → queued 등록순 → 종료 최신순.
 
-격리: DB = 임시 파일 SQLite(`create_all`) · `main.SessionLocal`·`import_run_service._session_factory`·`database.SessionLocal`·
+격리: DB = 임시 파일 SQLite(`create_all`) · `import_run_service._session_factory`·`database.SessionLocal`·
 `database.engine`을 그 DB로 바꾼다(실 `study.db` 무접촉) · 디렉터리 상수는 conftest 자동 격리. LLM 0 · 네트워크 0 · 서버 구동 0.
 """
 from __future__ import annotations
@@ -121,7 +121,6 @@ def run_db(tmp_path, monkeypatch):
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     monkeypatch.setattr(import_run_service, "_session_factory", factory)
-    monkeypatch.setattr(main, "SessionLocal", factory)
     monkeypatch.setattr(database, "SessionLocal", factory)
     monkeypatch.setattr(database, "engine", engine)
     yield factory
