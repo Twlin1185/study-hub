@@ -62,6 +62,8 @@
 
 > **[S74](편성 2026-12-10 · Design v1.96 → 구현 실측 확정 2026-12-10 · Design v1.97 — 편차 1: python-multipart 구문 오류 `FormParserError`도 같은 `bad_body` 422(변환·분할 · starlette 미포장) · 정본 = `stage-74-v3-search-recall-ops.plan.md` §2 F · stage-58 검토 경미 4·5)**: ① **깨진 본문 = 422 `VALIDATION_ERROR` · `detail.reason:"bad_body"`** · 문구 "요청 본문을 해석할 수 없습니다(전송 형식 오류) — 다시 시도해 주세요" — 이 절의 `POST /api/import/preview`·`POST /api/import/answer-key`(종전 프레임워크 400 영어 문구 → 색인 §3 `[S74]`) + §4.10 `POST /api/convert`·§4.25 `POST /api/import/split`(종전 422 + 이미지 업로드 문구). §4.27 이미지 업로드 문구는 무변. ② `POST /api/convert`·`POST /api/import/split`의 **`application/x-www-form-urlencoded` 본문 상한 64KB**(스트리밍 중 조기 차단 · 초과 = 422 · `detail.reason:"body_too_large"`) — multipart 파일 상한 50MB(`upload_too_large`)·JSON 본문(상한 없음 — stage-58 결정 유지)은 무변. 엔드포인트·응답 스키마 무변 · DDL 0.
 
+> **[S76](편성 2026-12-11 · Design v1.98 · 착수 전 · 정본 = `stage-76-backend-input-robustness.plan.md` §2 C · FB-61 ⓓ)**: §4.10 `POST /api/convert`·§4.25 `POST /api/import/split`의 **`application/json` 분기에서 본문을 JSON으로 해석하지 못하면**(깨진 JSON · 빈 본문 · UTF-8이 아닌 바이트) = **422 `VALIDATION_ERROR` · `detail.reason:"bad_body"`** · `[S74]` ①과 같은 문구(종전 = 500 `INTERNAL` + 파서 원문이 `detail`에 노출). 해석은 됐지만 객체가 아닌 JSON(배열·숫자 등)은 종전 그대로 422 "요청 본문은 JSON 객체여야 합니다"(`detail` null) · JSON 본문 상한 없음(stage-58 결정 유지) · multipart·urlencoded 분기 무변. 엔드포인트·요청·응답 스키마 무변 · DDL 0.
+
 > **[S56] 포인터(편성 2026-11-08 · Design v1.72 → 구현 실측 확정 2026-11-08 · Design v1.73 — 시작 API 5곳 `run_id` 가산 실측 · run 선생성 후 잡 등록 · 답지 경로 표기 `/api/import/answer-key`로 정정 ⓚ · 편차 = §4.34 말미 ⓐ~ⓛ)**: 이 절의 시작 API(`POST /api/import/preview` — 사용자 JSON 업로드)와 §4.10 `POST /api/convert` · §4.13 `POST /api/fetch/import` · §4.25 `POST /api/import/split` · §4.20 `POST /api/import/answer-key`(구 표기 `/api/imports/` 정정) 응답에 **`run_id`(int)가 순수 가산**되고, `commit`·`preview/merge`·preview 복구는 **서버 내부 훅**이 반입 건(run) 상태를 전이시킨다(클라이언트 요청 계약 무변 · `commit`은 같은 트랜잭션). 반입 건 계약 전체 = **§4.34**. 이 절의 preview TTL·`import/auto/` 보존(R18)·복구 규칙은 무변.
 
 | 메서드/경로 | 설명 | 단계 |
@@ -133,6 +135,8 @@
 |---|---|---|
 | `GET /api/study/continue` | 홈 "이어하기" 카드: 최근 `resume_points` 상위 3개 `{category_path, document, progress}` | S3 |
 | `POST /api/study/events` | `{category_id, document_id, action}` — `complete`(개념 "다음"=done 처리) / `position`(현재 위치 갱신) | S3 |
+
+- **[S76](편성 2026-12-11 · Design v1.98 · 착수 전 · 정본 = `stage-76-backend-input-robustness.plan.md` §2 E · FB-61 ⓔ = 사용자 결정 2026-12-11)**: `POST /api/study/events`에 **삭제된 문서(`is_active=0`)** = **404 `NOT_FOUND`**("문서를 찾을 수 없습니다" · `detail.document_id` — 없는 문서와 같은 응답 · §4.5 `[S74]` 답안 제출과 같은 규칙). `complete`·`position` 공통 · 거부 = 쓰기 0(`study_progress`·`resume_points` 무변). 검사 순서 = 분류(404) → 문서(404) 종전 그대로 · 요청·응답 스키마 무변(성공 204). 프론트 영향 0 — `position` 전송은 실패를 삼키고(`Study.tsx`) `complete`는 낙관적 갱신을 되돌린 뒤 트랙을 다시 읽는다(트랙은 이미 비활성 문서를 싣지 않는다).
 
 ### 4.5 퀴즈·풀이 Quiz / Attempts
 
@@ -216,6 +220,8 @@
 **검색 `snippet` 값 규약 [S62] — 편성 2026-12-05 · Design v1.83 → 구현 실측 확정(2026-12-05) · Design v1.84(FB-46 ⓔ · 규약 정본 = `stage-62-screens.plan.md` §2 E · 실측·검토 정본 = 같은 문서 §7 · 응답 스키마 무변 · DDL 0 · 신규 엔드포인트 0 · `test_search_snippet.py` 19건 · 실측: "교락법" `<mark>` 유지 · "실험" 37건 마크다운 기호 0 · **규칙 ⑤ 보강(Opus 검토 중요 1)**: 스니펫이 URL 한가운데서 잘려 시작하면 조각이 남던 것(`…ng) <mark>교락법</mark>…`) → **문자열 머리부터 첫 `)`까지 공백·`(` 없이 이어지고 URL 꼬리로 보이면 제거**(테스트: 재현 2 · 오탐 방지 2 · 끝 꼬리 1 · 보강분 화면 재실측 없음) · **잔여 위험**: `…ok) 설명`처럼 정상 영문 2~4자 조각도 지워진다(FB-46 잔여))**: `GET /api/search`의 `snippet`은 **마크다운 기호를 걷어낸 평문 + `<mark>` 하이라이트**다(FTS 경로·LIKE 폴백 공통 · 응답 직전 1개 함수). 처리 순서 — ① `<mark>` 보호 ② 백슬래시 이스케이프 해제 ③ 이미지 `![대체글](주소)` → 대체글(없으면 `[이미지]`) ④ 링크 `[글자](주소)` → 글자 ⑤ 스니펫 경계에서 끊긴 문법 조각(`![…` · `](주소` · `](주소)` · **머리에서 잘린 URL 꼬리 `…주소)`** — 머리부터 첫 `)`까지 공백·`(` 없음 + URL 꼬리 모양) 제거 ⑥ 줄머리 제목 `#`·인용 `>`·지시문 울타리 `:::` 기호 제거 ⑦ 강조 `**`·`__`·`~~`·백틱 제거(낱개 `*`·`_`·`$`는 무접촉) ⑧ 공백 정리 ⑨ `<mark>` 복원 — **여닫음 수·순서가 어긋나면 표식 전부 제거**(깨진 태그 미출력). 주소 안 하이라이트는 주소와 함께 사라진다 · 정리 결과가 비면 빈 문자열(프론트가 줄을 숨김). **무변**: FTS 색인·토크나이저·정렬·`SNIPPET_TOKENS` · 프론트 XSS 방어(`utils/snippet.ts` — 전체 이스케이프 후 `<mark>`만 복원) · 앱 고유 문법(참조·임베드·표현 — §4.19)은 원문 그대로. 소비처 2곳(검색 화면 · 편집기 문서 참조 선택 패널)이 같이 적용된다. 테스트 `backend/tests/test_search_snippet.py`(신설).
 
 **검색 recall 규칙 [S74] — 편성 2026-12-10 · Design v1.96 → 구현 실측 확정 2026-12-10 · Design v1.97(V3-16 · 마스터 §14 후보 주석 ① 흡수 · 규약 정본 = `stage-74-v3-search-recall-ops.plan.md` §2 A · 요청·응답 스키마 무변 · DDL 0 · 쿼리 수 무변(COUNT 1 + 행 1))**: `q`를 공백으로 나눈 **모든 토큰이 문서의 `title`·`content`·`explanation` 중 어딘가에 있어야 한다(토큰 간 AND)** — 검사 열은 FTS 색인 열과 같은 3개뿐(`answer`·`explanation_extra` 미검사 — 불변 규칙 1). ① 3자 이상 토큰이 있으면 그 토큰들로 FTS MATCH(종전) + **2자 이하 토큰마다 3열 `LIKE` 후필터**(같은 SQL의 WHERE — `total`과 `items`가 같은 집합 · 종전 = 조용히 버림: "DB 정규화"가 "정규화"만으로 매칭) · 정렬 `bm25`·스니펫 무변(하이라이트는 MATCH 토큰에만). ② 전 토큰 2자 이하면 LIKE 폴백 = **토큰별 AND · 3열**(종전 = 질의 전체 한 덩어리 · `title`/`content`만) · 최신순 무변 · 스니펫 원천 = 본문 → 해설 → 제목 중 토큰이 처음 나오는 필드의 단순 발췌. ③ LIKE 패턴의 `%`·`_`·`\`는 글자 그대로(이스케이프 — 종전 그대로). ④ 공백뿐인 `q` = 빈 결과(종전 = 전 문서). §4.12 M6 이월 ①의 "전 토큰이 2자 이하면 `title/content LIKE` 폴백" 문장은 이 규칙으로 대체된다.
+
+**검색 질의 토큰 상한 [S76] — 편성 2026-12-11 · Design v1.98 · 착수 전(FB-61 ⓐ · 규약 정본 = `stage-76-backend-input-robustness.plan.md` §2 A · 요청·응답 스키마 무변 · DDL 0 · 쿼리 수 무변)**: 위 `[S74]` 규칙에 들어가는 토큰 목록은 **① 공백 분할 → ② 같은 글자열 토큰 중복 제거(처음 나온 순서 유지) → ③ 앞 64개만**(`MAX_QUERY_TOKENS = 64`) — 65번째부터는 **조용히 무시**한다(422 아님 · 응답에 표시 0). 무시는 AND 조건을 덜 거는 쪽이라 결과는 "전부 적용"의 상위 집합(누락 0 · 거짓 일치만 늘 수 있음). 근거: 토큰마다 AND 절이 붙어 SQLite 식 깊이 상한(1000)을 넘으면 500(실측 경계 700~1000 토큰) — 64는 그 1/10 이하이고, 문항 한 문장을 통째로 붙여 넣는 실사용(수십 토큰)을 넉넉히 덮는다. 상한은 MATCH(3자 이상)·LIKE(2자 이하) 토큰을 **합친 목록**에 건다(두 경로 모두 유계). `q` **전체 길이 상한은 두지 않는다**(토큰 1개의 길이는 식 깊이와 무관 · 관측 실패 0 · 실수요 시 재론). 대소문자만 다른 토큰은 중복으로 보지 않는다(검사가 대소문자 무시라 결과 동일 — 상한이 개수를 묶는다). 스니펫·정렬·하이라이트 규칙 무변.
 
 ### 4.10 설정·변환·백업
 
@@ -1341,7 +1347,9 @@ backend/services/fetchers/
 | 10MB 초과 | 422 | `VALIDATION_ERROR` | `too_large` | "이미지가 너무 큽니다(10MB 이하만 올릴 수 있습니다)" |
 | 매직 바이트 4종 불일치(svg·pdf·위조 확장자 등) | 422 | `VALIDATION_ERROR` | `unsupported_type` | "이미지 파일이 아닙니다. PNG·JPG·GIF·WebP만 올릴 수 있습니다" |
 | 디스크 쓰기 실패 등 서버 사정 | 500 | `INTERNAL` | — | 기존 공통 핸들러 |
+| **[S76]** multipart인데 본문을 해석하지 못함(boundary 누락 · 구문 오류) | 422 | `VALIDATION_ERROR` | `bad_body` | "요청 본문을 해석할 수 없습니다(전송 형식 오류) — 다시 시도해 주세요"(§4.3 `[S74]` ①과 같은 문구) |
 
+- **[S76](편성 2026-12-11 · Design v1.98 · 착수 전 · 정본 = `stage-76-backend-input-robustness.plan.md` §2 D · FB-61 ⓒ)**: 위 표 마지막 행 가산. 종전 = python-multipart 구문 오류(`FormParserError`)는 **500 + 파서 영어 문구 노출**("Expected boundary character …") · starlette `MultiPartException`(boundary 누락 등)은 첫 행 문구 "multipart/form-data만 허용" + `detail.content_type:null`. **`[S74]` "§4.27 문구 무변" 번복** — 사유: 클라이언트가 multipart를 보냈는데 "multipart만 허용"이라 답하는 것은 원인과 다음 행동을 틀리게 알려 주고(첫 행 문구가 맞는 경우는 Content-Type 자체가 다를 때뿐), 같은 깨진 본문이 반입·변환·분할에서는 이미 `bad_body`다(`[S74]`) — 입구별로 답이 갈릴 이유가 없다. **첫 행(Content-Type이 multipart가 아님)은 문구·detail 무변** · 10MB 초과(`too_large`)는 해석 실패보다 먼저 판정(종전 순서 그대로) · 프론트는 `message`를 그대로 렌더하므로 화면 코드 무변. 파일 저장 0(거부 시 부작용 0 그대로).
 - **413·415는 쓰지 않는다** — §3이 코드 집합을 4종으로 고정했고(상태 코드는 각 코드의 기본값, `INTERNAL`의 500/502만 예외), 원인 구분은 이미 `detail.reason` 전례(§3 상류 실패 규약)가 담당한다. 프론트는 `code`로 분기하지 않고 **서버 `message`를 그대로 렌더**한다.
 - **거부 시 파일 시스템 부작용 0**(부분 파일·임시 파일 잔존 없음).
 
