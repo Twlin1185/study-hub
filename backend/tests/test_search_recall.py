@@ -132,8 +132,13 @@ def test_s76_tokens_dedupe_and_cap():
     [
         " ".join(_distinct_short(1000)),  # 서로 다른 2자 토큰 1000개 = LIKE 폴백 경로
         " ".join(f"abc{i:04d}" for i in range(1000)) + " zz",  # 3자 이상 1000개 + 2자 1개 = MATCH + 후필터 경로
+        "abcd " + " ".join(_distinct_short(1000)),  # 3자 이상 1개 + 2자 1000개 = MATCH 후필터 LIKE 절 1000개(상한 없으면 식 깊이 초과)
     ],
-    ids=["short_1000_like_fallback", "long_1000_plus_short_match_postfilter"],
+    ids=[
+        "short_1000_like_fallback",
+        "long_1000_plus_short_match_postfilter",
+        "long_1_plus_short_1000_match_postfilter",
+    ],
 )
 def test_s76_many_distinct_tokens_no_error(session, q):
     _add(session, "C1", content="아무 내용")

@@ -387,7 +387,9 @@ def test_s76_image_upload_missing_boundary_is_422_bad_body(mem_db_override):
     )
     assert resp.status_code == 422, resp.text
     err = resp.json()["error"]
+    assert err["code"] == "VALIDATION_ERROR"
     assert err["detail"] == {"reason": "bad_body"}
+    assert "전송 형식 오류" in err["message"]
 
 
 # ---------------------------------------------------------------------------
