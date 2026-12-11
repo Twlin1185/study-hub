@@ -20,8 +20,9 @@ from services.tree_utils import category_path, collect_descendant_ids_ordered
 
 
 def _get_document_or_404(db: Session, document_id: int) -> models.Document:
+    """`[S76]` 비활성(삭제) 문서도 404 — `attempt_service._get_document_or_404`(`[S74]`)와 같은 규칙(쓰기 0으로 거부)."""
     document = db.get(models.Document, document_id)
-    if document is None:
+    if document is None or not document.is_active:
         raise NotFoundError(
             "문서를 찾을 수 없습니다", detail={"document_id": document_id}
         )

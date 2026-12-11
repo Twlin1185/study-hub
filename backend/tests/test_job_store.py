@@ -350,7 +350,6 @@ def test_install_skips_when_jobs_table_is_missing_with_one_warning(caplog):
 def test_lifespan_installs_the_store_on_the_isolated_db_only(persistent_jobs, tmp_path, monkeypatch):
     job_runner.clear_store()
     factory = database.SessionLocal  # persistent_jobs가 패치해 둔 격리 DB 세션 팩토리
-    monkeypatch.setattr(main, "SessionLocal", factory)
     monkeypatch.setattr(import_run_service, "_session_factory", factory)
     with TestClient(main.app) as client:
         assert client.get("/api/llm/jobs").status_code == 200

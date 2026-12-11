@@ -12,7 +12,7 @@ from typing import List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
-from database import SessionLocal
+import database
 from exceptions import ValidationAppError
 from schemas.import_schema import PreviewResponse
 from services import format_detect, import_service, improve_service, job_runner, llm_engine_service, llm_output, llm_runner, storage_paths
@@ -164,7 +164,8 @@ def _do_fetch(job_id: str, job: dict) -> dict:
     json_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
     job_runner.set_phase(job_id, "preview_building")
-    db = SessionLocal()
+    # 세션 팩토리는 호출 시점에 `database.SessionLocal`로 읽는다(테스트 격리 — conftest가 `database.SessionLocal`을 패치 · `job_store`와 같은 방식)
+    db = database.SessionLocal()
     try:
         preview: PreviewResponse = import_service.create_preview(
             db,

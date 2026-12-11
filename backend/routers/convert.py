@@ -57,7 +57,7 @@ async def start_convert(request: Request, db: Session = Depends(get_db)) -> Conv
             upload_filename = file_field.filename
             upload_bytes = await file_field.read()
     elif content_type.startswith("application/json"):
-        payload = await request.json()
+        payload = await upload_service.read_json_body(request)
         if not isinstance(payload, dict):
             raise ValidationAppError("요청 본문은 JSON 객체여야 합니다")
         raw_url = payload.get("url")

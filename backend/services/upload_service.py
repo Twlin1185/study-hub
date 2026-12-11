@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import uuid
 
 from fastapi import Request
@@ -113,6 +114,15 @@ async def parse_form_limited(request: Request, file_size_limit: int):
         raise ValidationAppError(BAD_BODY_MESSAGE, detail={"reason": "bad_body"}) from exc
 
 
+async def read_json_body(request: Request):
+    """`[S76]` JSON 본문 해석 실패(깨진·빈·UTF-8 아닌 바이트) = 422 `bad_body` — 파서 원문은 싣지 않는다 ·
+    상한 없음(stage-58 결정 유지)."""
+    try:
+        return await request.json()
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ValidationAppError(BAD_BODY_MESSAGE, detail={"reason": "bad_body"}) from exc
+
+
 def _body_too_large_error() -> ValidationAppError:
     return ValidationAppError(
         "요청 본문이 너무 큽니다(64KB 이하)", detail={"reason": "body_too_large"}
@@ -174,8 +184,9 @@ async def _read_single_file_field(request: Request) -> bytes:
         form = await parser.parse()
     except _FilePartTooLarge as exc:
         raise _too_large_error() from exc
-    except MultiPartException as exc:
-        raise ValidationAppError(_BAD_FORMAT_MESSAGE, detail={"content_type": None}) from exc
+    except (MultiPartException, FormParserError) as exc:
+        # [S76] boundary 누락·구문 오류 = 클라이언트가 multipart를 보냈으나 본문이 깨짐 — 다른 입구와 같은 bad_body
+        raise ValidationAppError(BAD_BODY_MESSAGE, detail={"reason": "bad_body"}) from exc
 
     file_field = form.get("file")
     if file_field is None or not hasattr(file_field, "read"):

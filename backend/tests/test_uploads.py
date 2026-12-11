@@ -125,6 +125,9 @@ def test_upload_rejects_non_multipart_request():
     assert resp.status_code == 422
     body = resp.json()
     assert body["error"]["code"] == "VALIDATION_ERROR"
+    # [S76] "multipart 아님" 행은 문구·detail 무변(깨진 본문 행만 bad_body로 바뀜)
+    assert body["error"]["message"] == "지원하지 않는 요청 형식입니다(multipart/form-data만 허용)"
+    assert body["error"]["detail"] == {"content_type": "application/json"}
 
 
 def test_upload_rejects_empty_file_field(isolated_images_dir):

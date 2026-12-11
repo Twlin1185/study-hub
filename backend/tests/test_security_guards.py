@@ -380,14 +380,40 @@ def test_s74_broken_multipart_is_422_bad_body(mem_db_override, url):
     assert "전송 형식 오류" in err["message"]
 
 
-def test_s74_image_upload_broken_multipart_keeps_old_message(mem_db_override):
-    # boundary 없는 multipart = starlette MultiPartException 경로(이미지 경로는 종전 문구 그대로)
+def test_s76_image_upload_missing_boundary_is_422_bad_body(mem_db_override):
+    # boundary 없는 multipart = starlette MultiPartException 경로 — [S76] 다른 입구와 같은 bad_body
     resp = client.post(
         "/api/uploads", content=b"x", headers={"content-type": "multipart/form-data"}
     )
     assert resp.status_code == 422, resp.text
     err = resp.json()["error"]
-    assert err["message"] == "지원하지 않는 요청 형식입니다(multipart/form-data만 허용)"
+    assert err["detail"] == {"reason": "bad_body"}
+
+
+# ---------------------------------------------------------------------------
+# [S76] JSON 본문 해석 실패 · 이미지 업로드 깨진 multipart = 422 bad_body
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("url", ["/api/convert", "/api/import/split"])
+@pytest.mark.parametrize("body", [b"{not json", b"", b'{"url": "\xff"}'], ids=["broken", "empty", "non_utf8"])
+def test_s76_broken_json_is_422_bad_body(mem_db_override, url, body):
+    resp = client.post(url, content=body, headers={"content-type": "application/json"})
+    assert resp.status_code == 422, (url, resp.text)
+    err = resp.json()["error"]
+    assert err["code"] == "VALIDATION_ERROR"
+    assert err["detail"] == {"reason": "bad_body"}
+    assert "전송 형식 오류" in err["message"]
+    assert "Expecting" not in resp.text and "codec" not in resp.text
+
+
+def test_s76_image_upload_broken_multipart_is_422_bad_body(mem_db_override):
+    resp = client.post(
+        "/api/uploads", content=b"this is not multipart at all", headers=_BROKEN_MULTIPART
+    )
+    assert resp.status_code == 422, resp.text
+    err = resp.json()["error"]
+    assert err["code"] == "VALIDATION_ERROR"
+    assert err["detail"] == {"reason": "bad_body"}
+    assert "Expected boundary" not in resp.text
 
 
 _URLENC = {"content-type": "application/x-www-form-urlencoded"}

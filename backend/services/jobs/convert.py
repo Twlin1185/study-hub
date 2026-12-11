@@ -11,7 +11,7 @@ from typing import List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
-from database import SessionLocal
+import database
 from exceptions import NotFoundError, ValidationAppError
 from schemas.import_schema import PreviewResponse
 from services import fetch_source, format_detect, import_service, improve_service, job_runner, llm_output, llm_runner, storage_paths
@@ -97,7 +97,8 @@ def _do_convert(job_id: str, job: dict) -> dict:
     # 조각 텍스트를 **새 원본**으로 sources/에 저장해 버려 "원본 재저장 금지"를 어긴다.
     # 원문 대조(`gate=True`)는 `source_text_for_match`(이 조각 자신의 텍스트)로 계속 동작한다.
     skip_source_save = bool(job.get("_skip_source_save"))
-    db = SessionLocal()
+    # 세션 팩토리는 호출 시점에 `database.SessionLocal`로 읽는다(테스트 격리 — conftest가 `database.SessionLocal`을 패치 · `job_store`와 같은 방식)
+    db = database.SessionLocal()
     try:
         preview: PreviewResponse = import_service.create_preview(
             db,

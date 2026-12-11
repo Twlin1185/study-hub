@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+import database
 from database import Base
 from exceptions import ValidationAppError
 from services import job_runner
@@ -341,7 +342,7 @@ def test_handle_engine_failure_auto_fallback_updates_model_for_new_engine(monkey
     finally:
         setup_db.close()
 
-    monkeypatch.setattr(llm_runner, "SessionLocal", TestSessionLocal)
+    monkeypatch.setattr(database, "SessionLocal", TestSessionLocal)
     monkeypatch.setattr(engine_svc, "is_engine_available", lambda eid: True)
 
     job = {"_engine": "claude-cli", "_model": "opus", "_fallback_used": False}
@@ -370,7 +371,7 @@ def test_handle_engine_failure_no_fallback_leaves_model_untouched(monkeypatch):
     finally:
         setup_db.close()
 
-    monkeypatch.setattr(llm_runner, "SessionLocal", TestSessionLocal)
+    monkeypatch.setattr(database, "SessionLocal", TestSessionLocal)
     monkeypatch.setattr(engine_svc, "is_engine_available", lambda eid: True)
 
     job = {"_engine": "claude-cli", "_model": "opus", "_fallback_used": False}

@@ -26,7 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import models
-from database import SessionLocal
+import database
 from exceptions import ConflictError, NotFoundError, ValidationAppError
 from schemas.applied_exam import (
     AppliedExamBasisRef,
@@ -605,7 +605,8 @@ def finalize_generation(job: dict, items: List[dict]) -> dict:
             detail={"discarded": discard_counts},
         )
 
-    db = SessionLocal()
+    # 세션 팩토리는 호출 시점에 `database.SessionLocal`로 읽는다(테스트 격리 — conftest가 `database.SessionLocal`을 패치 · `job_store`와 같은 방식)
+    db = database.SessionLocal()
     try:
         result = _save_generated(db, job, passed)
     finally:

@@ -356,12 +356,16 @@ def reset_registry() -> None:
 
 
 def active_tmp_paths() -> List[str]:
-    """종료 전(대기·실행 중) 잡이 쥔 임시 파일 경로 — 기동 청소가 건드리지 않을 목록."""
-    with JOBS_LOCK:
-        jobs = [j for j in JOBS.values() if j.get("status") not in TERMINAL_JOB_STATES]
+    """종료 전(대기·실행 중) 잡이 쥔 임시 파일 경로 — 기동 청소가 건드리지 않을 목록.
+
+    경로 수집도 잠금 안 — fetch 판별 성공 시 같은 잠금 안의 `_extra_tmp_paths` → `_tmp_path` 이동
+    (`[S75]`)과 교차해도 누락 0.
+    """
     paths: List[str] = []
-    for job in jobs:
-        paths.extend(_job_tmp_paths(job))
+    with JOBS_LOCK:
+        for job in JOBS.values():
+            if job.get("status") not in TERMINAL_JOB_STATES:
+                paths.extend(_job_tmp_paths(job))
     return paths
 
 

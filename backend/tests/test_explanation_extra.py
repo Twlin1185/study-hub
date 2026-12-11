@@ -14,6 +14,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import database
 import main
 import models
 from database import Base, get_db
@@ -188,7 +189,7 @@ def test_start_job_active_and_concept_ok_and_meta(db, quiet_queue):
 # ---------------------------------------------------------------------------
 def _run_job(monkeypatch, session_factory, job, llm_text):
     monkeypatch.setattr(jobs_base, "_run_text_prompt", lambda job_id, j: llm_text)
-    monkeypatch.setattr(explain_extra_job, "SessionLocal", session_factory)
+    monkeypatch.setattr(database, "SessionLocal", session_factory)
     return explain_extra_job._do_explain_extra_job("exx_test", job)
 
 

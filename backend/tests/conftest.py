@@ -207,7 +207,7 @@ def _isolate_job_store(tmp_path_factory, monkeypatch):
     """모든 테스트의 기본 환경 = **저장소 미주입 + `database.engine`/`SessionLocal`이 빈 임시 DB**.
 
     - 저장소는 lifespan(`job_recovery.install()`)·명시 주입으로만 켜진다 — 매 테스트 앞뒤로 주입을 해제한다.
-    - `install()`·`job_store`는 호출 시점에 `database.engine`/`database.SessionLocal`을 조회하므로, 이 패치가 있으면
+    - `install()`·`job_store`(· 세션 팩토리를 쓰는 워커·기동 모듈 6곳 — stage-76)는 호출 시점에 `database.engine`/`database.SessionLocal`을 조회하므로, 이 패치가 있으면
       lifespan을 타는 테스트가 자기 DB를 따로 패치하지 않아도 실 `study.db`를 보지 않는다(빈 DB = `jobs` 표 없음 =
       주입 안 함). 영속이 필요한 테스트는 `persistent_jobs`(Alembic head DB)나 자기 임시 DB로 다시 패치한다.
     """
