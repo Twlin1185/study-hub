@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -36,6 +36,8 @@ import { choiceMarker, formatAnswer } from '../utils/answerFormat'
 import { writeClipboardText } from '../utils/clipboardWrite'
 import { errMsg } from '../utils/errMsg'
 import { ApiError } from '../api/client'
+// stage-78 §2 G — 이탈 저장 보존본 확인만(작은 순수 모듈 — 편집기 지연 청크를 끌어오지 않는다).
+import { readUnsaved } from '../editor2/lib/unsavedEdits'
 
 // 에디터 v2 문서 편집 표면(S35 — 이 단계의 새 편집기 **유일한 진입점**). BlockNote·Mantine 번들이
 // 초기 청크에 섞이지 않게 **lazy 청크**로만 들어온다(R37 — 초기 청크 증가 ≤ 5KB가 DoD).
@@ -127,6 +129,14 @@ export default function DocumentDetailPage() {
   useEffect(() => () => window.clearTimeout(refCopyTimer.current), [])
 
   const doc = docQuery.data
+
+  // stage-78 §2 G — 보기 모드 1줄 "저장하지 못한 편집이 있습니다 — [편집 열기]"(편집에 들어가야만
+  // 보이는 안내 금지). localStorage는 문서 진입 시 1회 + 편집 표면이 닫힐 때 1회만 다시 읽는다
+  // (그 사이 [되살리기]·[버리기]가 보존본을 지웠을 수 있다).
+  const hasUnsaved = useMemo(
+    () => documentId != null && !blockEditing && readUnsaved('doc', documentId) != null,
+    [documentId, blockEditing],
+  )
 
   // 문서가 바뀔 때마다 정답·해설은 기본 가림 상태로 초기화한다.
   // **편집 상태도 함께 내린다(검토 D-1)** — 이 화면은 라우트가 같아서 `/docs/:id` 사이를 오갈 때
@@ -261,6 +271,25 @@ export default function DocumentDetailPage() {
       <h1 className="mb-3 text-xl font-semibold text-primary">{doc.title}</h1>
       {formatExamRef(doc.exam_ref) && (
         <p className="-mt-2 mb-3 text-xs text-muted">시험: {formatExamRef(doc.exam_ref)}</p>
+      )}
+
+      {hasUnsaved && !blockEditing && !editing && (
+        <div
+          role="status"
+          className="mb-3 flex flex-wrap items-center gap-2 rounded border border-warning bg-surface px-3 py-2 text-sm text-primary"
+        >
+          <span>저장하지 못한 편집이 있습니다 —</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setBlockFallbackReason(null)
+              setBlockEditing(true)
+            }}
+          >
+            편집 열기
+          </Button>
+        </div>
       )}
 
       {editing && (
