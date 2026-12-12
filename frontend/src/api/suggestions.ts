@@ -19,6 +19,7 @@ export function useSuggestions() {
 export function useApplySuggestions() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: ApplySuggestionsRequest) => api.post<ApplySuggestionsResult>('/suggestions/apply', body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: suggestionKeys.all })

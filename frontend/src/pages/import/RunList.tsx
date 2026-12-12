@@ -1,19 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ApiError } from '../../api/client'
 import { importRunKeys } from '../../api/importRuns'
 import { useCancelLlmJob } from '../../api/llm'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import RunCard from './RunCard'
 import type { UseImportRunsResult } from '../../hooks/useImportRuns'
 import type { ImportRun } from '../../api/types'
+import { errMsg } from '../../utils/errMsg'
 
 // 반입 건 목록(설계 §5.9 [S56] A) — 활성 run, 서버 정렬(updated_at DESC) 그대로. 카드 액션은 RunCard,
 // 취소 확인 다이얼로그(§5.14 고정 문구)는 이 목록이 1개만 띄운다.
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
 
 // 상단 요약 1줄 "검토 대기 n · 진행 중 m" — 둘 다 0이면 미표시.
 export function RunSummaryLine({ reviewReady, inProgress }: { reviewReady: number; inProgress: number }) {

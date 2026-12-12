@@ -18,6 +18,7 @@ import type {
 import { Badge, Button, Card, Input, Select } from '../ui'
 import type { BadgeTone } from '../ui'
 import Modal from '../Modal'
+import { errMsg } from '../../utils/errMsg'
 
 // stage-63(지시서 규약 K·L · api §4.36 ④) — 설정 "기출 제목 정리" 구역. exam_ref가 없는 기존 기출의
 // 식별 백필 + 제목 재조립(LLM 0). 흐름: [정리 대상 확인] → 묶음 빈 칸·과목 표 → [미리보기 갱신] →
@@ -48,10 +49,6 @@ const REASON_LABEL: Record<TitleCleanupReason, { label: string; tone: BadgeTone 
   no_number: { label: '번호 없음', tone: 'warning' },
   needs_input: { label: '입력 필요', tone: 'warning' },
   excluded: { label: '제외', tone: 'neutral' },
-}
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
 }
 
 function emptyKinds(): Record<ExamKind, SubjectRow[]> {

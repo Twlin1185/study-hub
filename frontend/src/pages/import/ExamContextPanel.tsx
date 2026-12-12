@@ -7,7 +7,7 @@ import type {
   ImportPreviewResponse,
 } from '../../api/types'
 import { Button, Input, Select } from '../../components/ui'
-import { errMsg } from './importShared'
+import { errMsg } from '../../utils/errMsg'
 
 interface ExamContextPanelProps {
   previewId: string

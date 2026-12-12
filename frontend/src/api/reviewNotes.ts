@@ -61,6 +61,7 @@ export function useAllReviewNotes(filters: Omit<ReviewNoteFilters, 'page' | 'siz
 export function useUpdateReviewNote() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorTitle: '복기 노트를 저장하지 못했습니다' },
     mutationFn: ({ id, ...body }: { id: number } & ReviewNotePatch) =>
       api.patch<ReviewNote>(`/review-notes/${id}`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['review-notes'] }),

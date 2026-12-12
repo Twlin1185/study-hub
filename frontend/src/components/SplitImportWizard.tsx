@@ -9,7 +9,6 @@ import CategoryPathField, { categoryPathError, normalizeCategoryPath } from './C
 import { useJobRecovery } from '../hooks/useJobRecovery'
 import { jobUnavailable } from '../api/convert'
 import { useSplitAnalyze, useSplitEnqueue, useSplitStatus, useStartSplit } from '../api/split'
-import { ApiError } from '../api/client'
 import type {
   LlmEngine,
   SplitChunk,
@@ -19,16 +18,13 @@ import type {
   SplitReuseInfo,
   SplitStartResponse,
 } from '../api/types'
+import { errMsg } from '../utils/errMsg'
 
 // 설계 §4.25(S23, F49) — 대용량 원본 LLM 분할 반입 위저드. 5단계 컨셉(계획서 §14 F49) 중
 // 0단계(추출)는 원본 확보 시 즉시·자동으로 수행되고(이 컴포넌트의 'source'→분석 진입), 1~3단계를
 // 이 컴포넌트가 담당한다(4단계 조각별 미리보기 승인은 반입 건 목록 카드→반입 preview 화면이
 // 그대로 담당 — 신규 진행 UI 없음, 체크리스트). 전자동 반입 없음(R7) — 분할안 확인(2단계)과
 // 비용 확인(3단계)은 생략할 수 없다.
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
 
 const MAX_CHUNK_CHARS = 200000
 

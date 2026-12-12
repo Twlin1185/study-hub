@@ -9,13 +9,9 @@ import {
   useUpdateTagRule,
 } from '../api/tagRules'
 import type { TagRule, TagRuleMode } from '../api/types'
-import { ApiError } from '../api/client'
 import { flattenCategories } from '../utils/tree'
 import ConfirmDialog from './ConfirmDialog'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 const MODE_LABEL: Record<TagRuleMode, string> = {
   auto: '자동 연결',

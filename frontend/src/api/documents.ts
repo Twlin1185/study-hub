@@ -12,6 +12,8 @@ import type {
   DocumentType,
   RelationType,
 } from './types'
+import { errMsg } from '../utils/errMsg'
+import type { MutationErrorOpts } from './queryClient'
 
 export const documentKeys = {
   all: ['documents'] as const,
@@ -71,6 +73,7 @@ export interface CreateDocumentResult {
 export function useCreateDocument() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: async ({ category_id, ...body }: CreateDocumentInput): Promise<CreateDocumentResult> => {
       const document = await api.post<DocumentDetail>('/documents', body)
       if (category_id != null) {
@@ -79,7 +82,7 @@ export function useCreateDocument() {
         } catch (e) {
           return {
             document,
-            linkError: e instanceof ApiError ? e.message : '분류 연결에 실패했습니다.',
+            linkError: errMsg(e, '분류 연결에 실패했습니다.'),
           }
         }
       }
@@ -110,6 +113,7 @@ export interface UpdateDocumentInput {
 export function useUpdateDocument() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ id, ...body }: UpdateDocumentInput) =>
       api.patch<DocumentDetail>(`/documents/${id}`, body),
     onSuccess: (_data, variables) => {
@@ -119,9 +123,10 @@ export function useUpdateDocument() {
   })
 }
 
-export function useDeleteDocument() {
+export function useDeleteDocument(opts?: MutationErrorOpts) {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: opts?.errorSurface, errorTitle: '문서를 삭제하지 못했습니다' },
     mutationFn: (id: number) => api.delete<void>(`/documents/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: documentKeys.all })
@@ -134,6 +139,7 @@ export function useDeleteDocument() {
 export function useRestoreDocument() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (id: number) => api.post<DocumentDetail>(`/documents/${id}/restore`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: documentKeys.all })
@@ -147,6 +153,7 @@ export function useRestoreDocument() {
 export function useSetDocumentTags() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorTitle: '태그를 저장하지 못했습니다' },
     mutationFn: ({ id, tags }: { id: number; tags: string[] }) =>
       api.put<DocumentDetail>(`/documents/${id}/tags`, { tags }),
     onSuccess: (_data, variables) => {
@@ -164,9 +171,10 @@ export interface LinkDocumentInput {
   sort_order?: number
 }
 
-export function useLinkDocument() {
+export function useLinkDocument(opts?: MutationErrorOpts) {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: opts?.errorSurface, errorTitle: '분류에 연결하지 못했습니다' },
     mutationFn: ({ id, ...body }: LinkDocumentInput) =>
       api.post<void>(`/documents/${id}/links`, body),
     onSuccess: (_data, variables) => {
@@ -180,6 +188,7 @@ export function useLinkDocument() {
 export function useUnlinkDocument() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorTitle: '분류 연결을 해제하지 못했습니다' },
     mutationFn: ({ id, categoryId }: { id: number; categoryId: number }) =>
       api.delete<void>(`/documents/${id}/links/${categoryId}`),
     onSuccess: (_data, variables) => {
@@ -195,6 +204,7 @@ export function useUnlinkDocument() {
 export function useAddRelation() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ id, toDocumentId, relation }: { id: number; toDocumentId: number; relation: RelationType }) =>
       api.post<DocumentDetail>(`/documents/${id}/relations`, { to_document_id: toDocumentId, relation }),
     onSuccess: (data, variables) => {
@@ -206,6 +216,7 @@ export function useAddRelation() {
 export function useDeleteRelation() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorTitle: '관련 문서 연결을 해제하지 못했습니다' },
     mutationFn: ({ id, toDocumentId }: { id: number; toDocumentId: number }) =>
       api.delete<void>(`/documents/${id}/relations/${toDocumentId}`),
     onSuccess: (_data, variables) => {
@@ -224,6 +235,7 @@ interface ToggleBookmarkContext {
 export function useToggleBookmark() {
   const qc = useQueryClient()
   return useMutation<DocumentDetail, unknown, { id: number; bookmarked: boolean }, ToggleBookmarkContext>({
+    meta: { errorTitle: '북마크를 저장하지 못했습니다' },
     mutationFn: ({ id, bookmarked }) =>
       bookmarked ? api.put<DocumentDetail>(`/documents/${id}/bookmark`) : api.delete<DocumentDetail>(`/documents/${id}/bookmark`),
     onMutate: async ({ id, bookmarked }) => {
@@ -266,6 +278,7 @@ export function useToggleBookmark() {
 export function useBulkDocuments() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: async (body: DocumentBulkRequest) => {
       try {
         return await api.post<DocumentBulkResult>('/documents/bulk', body)

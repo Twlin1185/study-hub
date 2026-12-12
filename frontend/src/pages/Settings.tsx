@@ -5,7 +5,7 @@ import { Button, Card, Input, PageContainer } from '../components/ui'
 import { useSettings, useUpdateSettings } from '../api/settings'
 import { srsKeys } from '../api/srs'
 import { streakKeys } from '../api/stats'
-import { api, ApiError } from '../api/client'
+import { api } from '../api/client'
 import type { FontScale, QuizAutoAdvance } from '../api/types'
 import DDayManager from '../components/DDayManager'
 import TagRuleManager from '../components/TagRuleManager'
@@ -17,6 +17,7 @@ import QnetKeySection from '../components/settings/QnetKeySection'
 import TitleCleanupSection from '../components/settings/TitleCleanupSection'
 import ThemeCustomSection from '../components/settings/ThemeCustomSection'
 import ThemePickerSection from '../components/settings/ThemePickerSection'
+import { errMsg } from '../utils/errMsg'
 
 const FONT_SCALE_OPTIONS: { value: FontScale; label: string }[] = [
   { value: 'small', label: '작게' },
@@ -79,7 +80,9 @@ export default function SettingsPage() {
   }
 
   const settingsQuery = useSettings()
-  const updateSettings = useUpdateSettings()
+  const updateSettings = useUpdateSettings({ errorSurface: 'local' })
+  // 토글·선택형 즉시 저장 3곳은 실패를 화면에 그릴 곳이 없다 — 기본(토스트) 인스턴스를 따로 쓴다.
+  const quickSettings = useUpdateSettings()
   const qc = useQueryClient()
   const [defaultCount, setDefaultCount] = useState('')
   const [saved, setSaved] = useState(false)
@@ -129,7 +132,7 @@ export default function SettingsPage() {
           setSaved(true)
           window.setTimeout(() => setSaved(false), 1500)
         },
-        onError: (e) => setError(e instanceof ApiError ? e.message : '저장에 실패했습니다.'),
+        onError: (e) => setError(errMsg(e, '저장에 실패했습니다.')),
       },
     )
   }
@@ -148,7 +151,7 @@ export default function SettingsPage() {
           setSrsSaved(true)
           window.setTimeout(() => setSrsSaved(false), 1500)
         },
-        onError: (e) => setSrsError(e instanceof ApiError ? e.message : '저장에 실패했습니다.'),
+        onError: (e) => setSrsError(errMsg(e, '저장에 실패했습니다.')),
       },
     )
   }
@@ -179,7 +182,7 @@ export default function SettingsPage() {
           qc.invalidateQueries({ queryKey: streakKeys.all })
           qc.invalidateQueries({ queryKey: ['stats', 'heatmap'] })
         },
-        onError: (e) => setGoalError(e instanceof ApiError ? e.message : '저장에 실패했습니다.'),
+        onError: (e) => setGoalError(errMsg(e, '저장에 실패했습니다.')),
       },
     )
   }
@@ -223,6 +226,9 @@ export default function SettingsPage() {
         </nav>
 
         <div className="flex min-w-0 flex-1 flex-col gap-6">
+          {settingsQuery.isError && (
+            <p className="text-sm text-wrong">{errMsg(settingsQuery.error, '설정을 불러오지 못했습니다.')}</p>
+          )}
           <SettingsSection
             id="settings-learning"
             title="학습"
@@ -280,7 +286,7 @@ export default function SettingsPage() {
                   <button
                     key={opt.value}
                     type="button"
-                    onClick={() => updateSettings.mutate({ 'study.font_scale': opt.value })}
+                    onClick={() => quickSettings.mutate({ 'study.font_scale': opt.value })}
                     aria-pressed={fontScale === opt.value}
                     className={`flex-1 rounded-lg border px-3 py-2 text-sm transition-colors ${
                       fontScale === opt.value
@@ -303,7 +309,7 @@ export default function SettingsPage() {
                 <input
                   type="checkbox"
                   checked={autoAdvance === 'on'}
-                  onChange={(e) => updateSettings.mutate({ 'quiz.auto_advance': e.target.checked ? 'on' : 'off' })}
+                  onChange={(e) => quickSettings.mutate({ 'quiz.auto_advance': e.target.checked ? 'on' : 'off' })}
                 />
                 정답 자동 다음 사용
               </label>
@@ -358,7 +364,7 @@ export default function SettingsPage() {
                   type="checkbox"
                   checked={ddayBoostOn}
                   onChange={(e) => {
-                    updateSettings.mutate(
+                    quickSettings.mutate(
                       { 'srs.dday_boost': e.target.checked ? 'on' : 'off' },
                       {
                         onSuccess: () => {

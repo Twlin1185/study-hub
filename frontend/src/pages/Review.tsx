@@ -11,16 +11,12 @@ import { useContinueList } from '../api/study'
 import { useSubmitAttempt } from '../api/quiz'
 import { useStreak } from '../api/stats'
 import { useFontScale } from '../hooks/useFontScale'
-import { ApiError } from '../api/client'
 import type { FontScale } from '../api/types'
 import { FLASHCARD_Q_DONT_KNOW, FLASHCARD_Q_KNOW } from '../stores/flashcardSession'
 import type { AttemptResponse, DdayBoostInfo, DocumentType, SrsQueueItem } from '../api/types'
 import { CIRCLED_DIGITS, formatAnswer } from '../utils/answerFormat'
 import { Button, PageContainer, Skeleton } from '../components/ui'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 // stage-62 §2 C — 판정 줄 스크롤 여백: 모바일 = 하단 탭바(56px + 테두리 1px + safe-area) + 8px · PC = 16px.
 const VERDICT_SCROLL_MARGIN = 'scroll-mb-[calc(4rem+1px+env(safe-area-inset-bottom))] md:scroll-mb-4'

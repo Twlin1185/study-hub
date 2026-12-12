@@ -10,10 +10,7 @@ import JobCenterRunGroup from './JobCenterRunGroup'
 import LlmJobProgress from './LlmJobProgress'
 import type { LlmJobItem } from '../api/types'
 import { Button } from './ui'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 // 상태 배지 문구·색은 프론트가 정한 고정 라벨(§4.10 "notes" 관례는 label·에러 message 같은
 // 자유 문장에만 적용 — 유한한 status enum을 한국어로 옮기는 것은 다른 화면(반입 건 카드
@@ -73,7 +70,7 @@ interface JobCenterPanelProps {
 export default function JobCenterPanel({ open, onClose }: JobCenterPanelProps) {
   const jobsQuery = useLlmJobs()
   const cancelMutation = useCancelLlmJob()
-  const dismissMutation = useDismissLlmJob()
+  const dismissMutation = useDismissLlmJob({ errorSurface: 'local' })
   const pauseMutation = usePauseLlmQueue()
   const resumeMutation = useResumeLlmQueue()
 

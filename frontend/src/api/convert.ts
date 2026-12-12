@@ -9,6 +9,7 @@ import type {
   LlmEngine,
   RegenerateJobResponse,
 } from './types'
+import type { MutationErrorOpts } from './queryClient'
 
 const POLL_INTERVAL_MS = 2000
 
@@ -54,6 +55,7 @@ export function startConvertRequest(input: StartConvertInput): Promise<ConvertJo
 export function useStartConvert() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorTitle: '변환을 시작하지 못했습니다' },
     mutationFn: startConvertRequest,
     onSuccess: () => qc.invalidateQueries({ queryKey: llmJobsKey }),
   })
@@ -121,9 +123,10 @@ export function useConvertedPreview(previewId: string | null) {
 // F30 — 문제 오류 신고 → 재생성 잡 시작 (convert 잡 큐 재사용, 동시 1개). engine은 §4.11 신규
 // 파라미터 — 한도 초과 후 재시도 시 다음 후보 엔진 id로 재요청하는 계약(§4.17③, 이항 아님).
 // 시작 성공 시 잡 목록 무효화(검토 반영, useStartConvert와 동일 근거).
-export function useRegenerate() {
+export function useRegenerate(opts?: MutationErrorOpts) {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: opts?.errorSurface, errorTitle: '재생성을 시작하지 못했습니다' },
     mutationFn: ({
       documentId,
       reason,
@@ -152,6 +155,7 @@ export function useRegenerateJob(documentId: number | null, jobId: string | null
 export function useApplyRegenerate() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ documentId, jobId }: { documentId: number; jobId: string }) =>
       api.post<void>(`/documents/${documentId}/regenerate/${jobId}/apply`),
     onSuccess: (_data, variables) => {

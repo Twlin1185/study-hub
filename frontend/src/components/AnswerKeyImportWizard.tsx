@@ -9,7 +9,6 @@ import {
 import { jobUnavailable } from '../api/convert'
 import { useCategoryTree } from '../api/categories'
 import { useJobRecovery } from '../hooks/useJobRecovery'
-import { ApiError } from '../api/client'
 import CategoryScopePicker from './CategoryScopePicker'
 import LlmJobProgress from './LlmJobProgress'
 import LlmErrorInfoView from './LlmErrorInfo'
@@ -24,6 +23,7 @@ import type {
   AnswerKeyWarning,
   LlmEngine,
 } from '../api/types'
+import { errMsg } from '../utils/errMsg'
 
 // 설계 §4.20 ①(F44, S18) — "답지·해설지 반입" 서브플로. 범위(분류 트리, 기존 CategoryScopePicker
 // 재사용) → 업로드(판별·추출만, LLM 0) → 예상 사용량 확인(확인 없이 실행 불가 —
@@ -40,10 +40,6 @@ const STEP_LABELS: Record<Step, string> = {
   process: '가공 진행',
   preview: '매칭 미리보기',
   result: '결과',
-}
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
 }
 
 const WARNING_BADGE: Record<AnswerKeyWarning, { label: string; className: string }> = {

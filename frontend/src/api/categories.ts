@@ -38,6 +38,7 @@ export interface CreateCategoryInput {
 export function useCreateCategory() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (input: CreateCategoryInput) => api.post<CategoryNode>('/categories', input),
     onSuccess: () => qc.invalidateQueries({ queryKey: categoryKeys.tree }),
   })
@@ -53,6 +54,7 @@ export interface UpdateCategoryInput {
 export function useUpdateCategory() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ id, ...body }: UpdateCategoryInput) =>
       api.patch<CategoryNode>(`/categories/${id}`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: categoryKeys.tree }),
@@ -68,6 +70,7 @@ export interface MoveCategoryInput {
 export function useMoveCategory() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ id, ...body }: MoveCategoryInput) =>
       api.post<CategoryNode>(`/categories/${id}/move`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: categoryKeys.tree }),
@@ -84,6 +87,7 @@ export interface DeleteCategoryInput {
 export function useDeleteCategory() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: async ({ id, on_documents, recursive }: DeleteCategoryInput) => {
       const params = new URLSearchParams()
       if (on_documents) params.set('on_documents', on_documents)

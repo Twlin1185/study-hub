@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { previewJsonUrl } from '../../api/convert'
-import { ApiError } from '../../api/client'
 import { importRunKeys, isRunInProgress, useDismissRun, useRunDetail } from '../../api/importRuns'
 import { useMergePreviews } from '../../api/import'
 import LlmJobProgress from '../../components/LlmJobProgress'
 import RunTimeline, { formatRelative, splitTotalFromEvents } from './RunTimeline'
 import type { ImportRun, ImportRunKind, ImportRunStatus, LlmJobItem } from '../../api/types'
+import { errMsg } from '../../utils/errMsg'
 
 // 반입 건 카드 1장 = run 1건(설계 §5.9 [S56] A·B). label·last_event.message·error_message는 서버 값
 // 그대로 렌더한다. 상태 enum -> 한국어 배지만 프론트 매핑(§5.14 관례). 색은 전부 토큰.
@@ -41,10 +41,6 @@ const KIND_LABEL: Record<ImportRunKind, string> = {
   fetch: '사이트',
   json_upload: 'JSON',
   answer_key: '답지',
-}
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
 }
 
 // 소스 1줄 — 파일명 / URL / 사이트 회차(서버가 채운 source_name·source_url).

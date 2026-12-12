@@ -1,13 +1,9 @@
 import { useState } from 'react'
 import { useApplyImproveProposal, useImproveProposal, useRejectImproveProposal } from '../../api/improve'
-import { ApiError } from '../../api/client'
 import Modal from '../Modal'
 import ImproveCaseDetailModal from './ImproveCaseDetailModal'
 import { PROPOSAL_KIND_BADGE_CLASS, PROPOSAL_KIND_LABEL } from './labels'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../../utils/errMsg'
 
 interface ImproveProposalDetailModalProps {
   proposalId: string

@@ -20,6 +20,8 @@ import { pickConceptRelations } from '../utils/relations'
 import { CIRCLED_DIGITS, formatAnswer } from '../utils/answerFormat'
 import type { QuizQuestion, WrongReason } from '../api/types'
 import { Button, PageContainer } from '../components/ui'
+import SubmitErrorNotice from '../components/SubmitErrorNotice'
+import { errMsg } from '../utils/errMsg'
 
 // 틀린이유 원탭 4버튼 (설계 §5.6, F36-⑤)
 const WRONG_REASONS: WrongReason[] = ['개념부족', '실수', '함정', '시간부족']
@@ -162,6 +164,8 @@ export default function QuizRunPage() {
   }, [hydrated])
   // 제출 in-flight 가드(FB-38ⓒ) — 키보드 핸들러의 stale closure와 무관하게 중복 제출을 막는다.
   const submittingRef = useRef(false)
+  // stage-78 §2 F — 제출 실패 1줄(문항별 — 다른 문항으로 가면 사라진다).
+  const [submitError, setSubmitError] = useState<{ documentId: number; message: string } | null>(null)
   // stage-72 §2 I — 명시 종료(결과 화면 돌아가기 · 중도 종료 확정) 중에는 idle 가드가 `/quiz`로 덮어쓰지
   // 않는다(reset()이 status를 idle로 바꾸면 가드가 returnTo 이동을 replace로 가로챈다 — ExamRun의
   // allowLeaveRef와 같은 구조).
@@ -320,6 +324,7 @@ export default function QuizRunPage() {
     const timeSpent = cardShownAt ? Math.max(0, Math.round((Date.now() - cardShownAt) / 1000)) : 0
     const myAnswer = String(choiceIndex + 1)
     submittingRef.current = true
+    setSubmitError(null)
     submitAttempt.mutate(
       {
         document_id: question.document_id,
@@ -332,6 +337,7 @@ export default function QuizRunPage() {
         onSuccess: (result) => {
           recordAnswer(question.document_id, myAnswer, timeSpent, result)
         },
+        onError: (e) => setSubmitError({ documentId: question.document_id, message: errMsg(e, '잠시 뒤 다시 선택해 주세요.') }),
         onSettled: () => {
           submittingRef.current = false
         },
@@ -399,6 +405,7 @@ export default function QuizRunPage() {
           )
         })}
       </div>
+      {!answered && submitError?.documentId === question.document_id && <SubmitErrorNotice message={submitError.message} />}
 
       {/* stage-62 §2 C — 판정 줄(판정 글자 + 위 [다음]). 카운트다운 글자는 이 버튼에만. */}
       {answered && (

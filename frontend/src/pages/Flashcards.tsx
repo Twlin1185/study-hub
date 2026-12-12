@@ -9,7 +9,6 @@ import { useSrsToday } from '../api/srs'
 import { useSrsAnswer } from '../api/srs'
 import { useDocument, useDocuments } from '../api/documents'
 import { useDocStyle } from '../hooks/useDocStyle'
-import { ApiError } from '../api/client'
 import {
   FLASHCARD_Q_DONT_KNOW,
   FLASHCARD_Q_KNOW,
@@ -21,10 +20,7 @@ import {
 import type { FlashcardCard, PendingJudgment } from '../stores/flashcardSession'
 import { formatAnswer } from '../utils/answerFormat'
 import { Button, Skeleton } from '../components/ui'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 // 설계 §5.7 플래시카드 모드. 범위(category_id) 지정 시 해당 분류의 flashcard 문서, 없으면 오늘의
 // 복습 큐에서 flashcard 타입만. 판정은 srs/answer (풀이 기록 없는 SM-2 갱신).

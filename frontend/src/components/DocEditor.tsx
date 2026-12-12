@@ -6,7 +6,6 @@ import ConfirmDialog from './ConfirmDialog'
 import MarkdownView from './MarkdownView'
 import DocStyleFields from './DocStyleFields'
 import { useCreateDocument, useDocument, useUpdateDocument } from '../api/documents'
-import { ApiError } from '../api/client'
 import type { DocumentDetail, DocumentStyle, DocumentType } from '../api/types'
 // stage-43 F-1(구 편집기 퇴역 · 규약 D) — 퇴로 토글 모듈은 소멸했다. 이 파일이
 // **직접** import하는 editor2 모듈은 여전히 "블록을 모르는" 가벼운 것들뿐이다(저장 계약 헬퍼·훅 —
@@ -19,6 +18,7 @@ import {
   useUpdateDocumentBlocks,
 } from '../editor2/api/documents'
 import type { DocFormBlockFieldsHandle, DocFormBodies } from '../editor2/documents/DocFormBlockFields'
+import { errMsg } from '../utils/errMsg'
 
 const DocFormBlockFields = lazy(() => import('../editor2/documents/DocFormBlockFields'))
 
@@ -35,10 +35,6 @@ const TYPE_OPTIONS: { value: DocumentType; label: string }[] = [
 
 function isQuestionLike(type: DocumentType): boolean {
   return type === 'question' || type === 'past_question'
-}
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
 }
 
 interface DocEditorProps {

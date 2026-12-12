@@ -30,11 +30,12 @@ import DocEditor from '../components/DocEditor'
 import DocStyleFields from '../components/DocStyleFields'
 import { useDocStyle } from '../hooks/useDocStyle'
 import { MARKDOWN_SCALE_CLASS } from '../utils/docStyle'
-import { ApiError } from '../api/client'
 import { pickEmbeddedBy, pickManualRelations } from '../utils/relations'
 import { formatExamRef } from '../utils/examRef'
 import { choiceMarker, formatAnswer } from '../utils/answerFormat'
 import { writeClipboardText } from '../utils/clipboardWrite'
+import { errMsg } from '../utils/errMsg'
+import { ApiError } from '../api/client'
 
 // 에디터 v2 문서 편집 표면(S35 — 이 단계의 새 편집기 **유일한 진입점**). BlockNote·Mantine 번들이
 // 초기 청크에 섞이지 않게 **lazy 청크**로만 들어온다(R37 — 초기 청크 증가 ≤ 5KB가 DoD).
@@ -56,10 +57,6 @@ const RELATION_LABEL: Record<RelationType | ImportedRelationType, string> = {
 
 function isConceptType(type: DocumentType): boolean {
   return type === 'concept' || type === 'flashcard'
-}
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
 }
 
 // 다음 복습일 표시 — 오늘 기준 D-day를 함께 붙인다 (예: "2026-07-25 (D-2)").
@@ -166,7 +163,10 @@ export default function DocumentDetailPage() {
       <div>
         <h1 className="ui-sr-only">문서</h1>
         <p className="p-4 text-sm text-wrong">
-          {errMsg(docQuery.error, '문서를 찾을 수 없습니다.')}
+          {/* 404만 "없음" — 연결 실패 등 그 밖 오류는 서버/연결 문구 그대로(오안내 방지). */}
+          {docQuery.error == null || (docQuery.error instanceof ApiError && docQuery.error.status === 404)
+            ? errMsg(docQuery.error, '문서를 찾을 수 없습니다.')
+            : errMsg(docQuery.error, '문서를 불러오지 못했습니다.')}
         </p>
       </div>
     )

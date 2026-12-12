@@ -30,6 +30,7 @@ export function useSrsSummary(enabled = true) {
 export function useSrsAnswer() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorTitle: '판정을 저장하지 못했습니다' },
     mutationFn: (body: SrsAnswerRequest) => api.post<SrsAnswerResponse>('/srs/answer', body),
     onSuccess: (_data, variables) => {
       // 판정으로 due_date가 바뀌었으니 오늘 큐·대시보드 카운트·문서 상세 SRS 표시를 최신화한다.

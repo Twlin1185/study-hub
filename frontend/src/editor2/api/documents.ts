@@ -8,11 +8,12 @@
 // `editor2/schema`에 의존하게 된다(D9 격리 역전). 블록을 아는 쪽은 editor2뿐이므로 확장 타입을
 // 여기 두고, 코어는 이 필드를 모르는 채로 그대로 통과시킨다(서버 JSON에는 이미 들어 있다).
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ApiError, api } from '../../api/client'
+import { api } from '../../api/client'
 import { categoryKeys } from '../../api/categories'
 import { documentKeys } from '../../api/documents'
 import type { DocumentDetail, DocumentStyle, DocumentType } from '../../api/types'
 import type { BlockDocument } from '../schema/blocks'
+import { errMsg } from '../../utils/errMsg'
 
 /** §4.29 ① — 상세 응답에만 실리는 3필드(목록·batch에는 없다). NULL = 미전환 문서. */
 export interface DocumentBlockFields {
@@ -115,6 +116,7 @@ function assertBlockPairs(body: Record<string, unknown>): void {
 export function useUpdateDocumentBlocks() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ id, ...body }: DocumentBlocksPatch) => {
       assertBlockPairs(body)
       return api.patch<DocumentDetailWithBlocks>(`/documents/${id}`, body)
@@ -168,6 +170,7 @@ export interface CreateDocumentWithBlocksResult {
 export function useCreateDocumentWithBlocks() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: async ({
       category_id,
       ...body
@@ -180,7 +183,7 @@ export function useCreateDocumentWithBlocks() {
         } catch (e) {
           return {
             document,
-            linkError: e instanceof ApiError ? e.message : '분류 연결에 실패했습니다.',
+            linkError: errMsg(e, '분류 연결에 실패했습니다.'),
           }
         }
       }

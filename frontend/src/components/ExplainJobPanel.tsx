@@ -5,17 +5,13 @@ import { useLlmStatus } from '../api/llm'
 import { useJobRecovery } from '../hooks/useJobRecovery'
 import { clearStoredExplainJob, getStoredExplainJob, setStoredExplainJob } from '../utils/explainJobs'
 import type { DocumentDetail, LlmEngine, LlmEngineStatus } from '../api/types'
-import { ApiError } from '../api/client'
 import Modal from './Modal'
 import MarkdownView from './MarkdownView'
 import LlmJobProgress from './LlmJobProgress'
 import LlmErrorInfoView from './LlmErrorInfo'
 import EngineSelect from './EngineSelect'
 import { formatAnswer } from '../utils/answerFormat'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 // S21(설계 §4.23) — EngineSelect 표시용 billing 라벨(기존 카피 유지).
 const BILLING_LABEL: Record<string, string> = {

@@ -7,6 +7,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, type Paginated } from '../../api/client'
 import type { BlockDocument } from '../schema/blocks'
+import type { MutationErrorOpts } from '../../api/queryClient'
 
 export interface Note {
   id: number
@@ -92,6 +93,7 @@ export function useNote(id: number | null) {
 export function useCreateNote() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: NoteCreate) => api.post<Note>('/notes', body),
     onSuccess: () => qc.invalidateQueries({ queryKey: noteKeys.lists() }),
   })
@@ -100,6 +102,7 @@ export function useCreateNote() {
 export function useUpdateNote() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ id, ...body }: { id: number } & NotePatch) => api.patch<Note>(`/notes/${id}`, body),
     // 낙관적 업데이트·낙관적 잠금 없다(stage-33 확정 규약 C · `editor-v2.plan.md` §7.2 단일 사용자
     // 전제 — 마지막 저장이 이긴다. §4.28 ⑥ "동시 편집" 행과 동일).
@@ -119,9 +122,10 @@ export function useUpdateNote() {
   })
 }
 
-export function useDeleteNote() {
+export function useDeleteNote(opts?: MutationErrorOpts) {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: opts?.errorSurface, errorTitle: '노트를 삭제하지 못했습니다' },
     mutationFn: (id: number) => api.delete<Note>(`/notes/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: noteKeys.all }),
   })
@@ -132,6 +136,7 @@ export function useDeleteNote() {
 export function useDuplicateNote() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (id: number) => api.post<Note>(`/notes/${id}/duplicate`),
     onSuccess: () => qc.invalidateQueries({ queryKey: noteKeys.lists() }),
   })
@@ -141,6 +146,7 @@ export function useDuplicateNote() {
 export function useRestoreNote() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (id: number) => api.post<Note>(`/notes/${id}/restore`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: noteKeys.all })

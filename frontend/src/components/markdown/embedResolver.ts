@@ -6,9 +6,9 @@
 //   링크 칩(= 같은 깊이의 참조 전부)의 요청이 한 번의 POST로 합쳐진다 → "한 문서 열람에 임베드
 //   수만큼 개별 요청" 경로가 구조적으로 생기지 않는다. 중첩 임베드는 깊이당 1회 추가 배치.
 // - 같은 doc_no는 캐시/진행 중 항목으로 판정해 재요청하지 않는다.
-import { ApiError } from '../../api/client'
 import { resolveEmbeds } from '../../api/embeds'
 import type { EmbedResolveItem } from '../../api/embeds'
+import { errMsg } from '../../utils/errMsg'
 
 export type EmbedEntryStatus = 'loading' | 'ready' | 'error'
 
@@ -81,7 +81,7 @@ export class EmbedResolver {
         this.entries.set(docNo, { status: 'ready', item: item ?? { doc_no: docNo, found: false } })
       }
     } catch (e) {
-      const message = e instanceof ApiError ? e.message : '임베드를 불러오지 못했습니다.'
+      const message = errMsg(e, '임베드를 불러오지 못했습니다.')
       for (const docNo of batch) this.entries.set(docNo, { status: 'error', error: message })
     }
     this.emit()

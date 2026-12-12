@@ -6,6 +6,7 @@ import type { StartConvertInput } from '../api/convert'
 import { importRunKeys, isRunInProgress, listRuns, useRunDetail } from '../api/importRuns'
 import { llmJobsKey, useLlmJobs } from '../api/llm'
 import type { ImportRun, LlmEngine, LlmErrorInfo, LlmJobItem, LlmJobsResponse } from '../api/types'
+import { errMsg } from '../utils/errMsg'
 
 // 반입 건 목록(설계 §4.34, §5.9 [S56]) — 서버가 정본. 진행 중 run이 있을 때만 짧은 간격으로 폴링하고
 // 없으면 폴링 0(탭 복귀·마운트 시 갱신은 기본 동작). 라이브 잡 진행은 서버가 싣지 않으므로
@@ -122,7 +123,7 @@ export interface StartOutcome {
 }
 
 function startErrorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : '변환 시작에 실패했습니다.'
+  return errMsg(error, '변환 시작에 실패했습니다.')
 }
 
 // 한도 기억 사전 차단(409)은 detail에 LlmErrorInfo가 실려 온다(설계 §4.11) — 구조화 렌더용.

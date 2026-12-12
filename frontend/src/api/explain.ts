@@ -15,6 +15,7 @@ const POLL_INTERVAL_MS = 2000
 export function useStartExplain() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ documentId, engine, model }: { documentId: number; engine?: LlmEngine; model?: string }) =>
       api.post<ConvertJobStartResponse>(`/documents/${documentId}/explain`, { engine, model }),
     onSuccess: () => qc.invalidateQueries({ queryKey: llmJobsKey }),
@@ -38,6 +39,7 @@ export function useExplainJob(documentId: number | null, jobId: string | null) {
 export function useApplyExplain() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ documentId, jobId }: { documentId: number; jobId: string }) =>
       api.post<DocumentDetail>(`/documents/${documentId}/explain/${jobId}/apply`),
     onSuccess: (data, variables) => {

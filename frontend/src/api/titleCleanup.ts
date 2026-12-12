@@ -14,6 +14,7 @@ import type {
 // (detail.reason = "stale_preview").
 export function useTitleCleanupPreview() {
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: TitleCleanupRequest) =>
       api.post<TitleCleanupPreview>('/documents/title-cleanup/preview', body),
   })
@@ -22,6 +23,7 @@ export function useTitleCleanupPreview() {
 export function useTitleCleanupApply() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: TitleCleanupApplyRequest) =>
       api.post<TitleCleanupApplyResult>('/documents/title-cleanup/apply', body),
     onSuccess: () => {

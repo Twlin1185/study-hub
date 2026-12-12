@@ -7,14 +7,10 @@ import { useQuizSessionStore } from '../stores/quizSession'
 import type { ReviewNote, WrongReason } from '../api/types'
 import { findCategory } from '../utils/tree'
 import { groupByCategoryPath, type TopGroup } from '../utils/reviewNoteGroups'
-import { ApiError } from '../api/client'
 import CategoryScopePicker from '../components/CategoryScopePicker'
+import { errMsg } from '../utils/errMsg'
 
 const WRONG_REASONS: WrongReason[] = ['개념부족', '실수', '함정', '시간부족']
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
 
 // 설계 §5.8 — 오답노트. 필터(분류 범위·틀린이유·해결여부) + 분류 계층 그룹 리스트 —
 // 카드 = 문제 요약, 내 메모 인라인 편집, 틀린이유 태그 선택, [극복] 토글, [재도전].

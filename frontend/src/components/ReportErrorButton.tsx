@@ -1,14 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useRegenerate } from '../api/convert'
-import { ApiError } from '../api/client'
 import { setStoredRegenerateJob } from '../utils/regenerateJobs'
 import ReportErrorModal from './ReportErrorModal'
 import { Icon } from './ui'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 interface ReportErrorButtonProps {
   documentId: number
@@ -27,7 +23,7 @@ export default function ReportErrorButton({
 }: ReportErrorButtonProps) {
   const [open, setOpen] = useState(false)
   const [submittedNotice, setSubmittedNotice] = useState(false)
-  const regenerate = useRegenerate()
+  const regenerate = useRegenerate({ errorSurface: 'local' })
 
   function handleSubmit(reason: string) {
     regenerate.mutate(

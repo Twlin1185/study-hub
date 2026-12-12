@@ -13,6 +13,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useUploadImage } from '../../api/uploads'
 import type { NoteBlockNoteEditor, NotePartialBlock } from './schema'
+import { errMsg } from '../../utils/errMsg'
 
 export interface ImageUploadFailure {
   name: string
@@ -72,7 +73,7 @@ export function useImageUploadQueue(): ImageUploadQueue {
           })
           return result.url
         } catch (error) {
-          const message = error instanceof Error ? error.message : '이미지를 올리지 못했습니다'
+          const message = errMsg(error, '이미지를 올리지 못했습니다')
           setStatus((prev) => {
             const completed = prev.completed + 1
             const finished = completed >= prev.total

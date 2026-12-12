@@ -20,7 +20,7 @@ const BASE_LABEL: Record<string, string> = { paper: '시험지', reading: '독�
 
 // 서버 422(stage-62 §2 H)는 detail.base("paper"|"reading")로 미달한 라이트 기준을 알려준다 —
 // 서버 문구에 그 낱말이 이미 있으면 그대로, 없으면 괄호로 덧붙인다.
-function errMsg(e: unknown, fallback: string) {
+function themeErrMsg(e: unknown, fallback: string) {
   if (!(e instanceof ApiError)) return fallback
   const base = (e.detail as { base?: unknown } | null)?.base
   const label = typeof base === 'string' ? BASE_LABEL[base] : undefined
@@ -54,7 +54,7 @@ const PREVIEW_FONT_SIZE_PX: Record<DocSize, string> = {
 // 글자색·강조색은 F52 팔레트 7색 이름만(자유 hex 금지 — 서버 THEME_PALETTE_NAMES와 동일 집합).
 export default function ThemeCustomSection() {
   const settingsQuery = useSettings()
-  const updateSettings = useUpdateSettings()
+  const updateSettings = useUpdateSettings({ errorSurface: 'local' })
 
   const [tab, setTab] = useState<ThemeTab>('light')
   const [draft, setDraft] = useState<ThemeCustomPalette>({})
@@ -126,7 +126,7 @@ export default function ThemeCustomSection() {
           setSaved(true)
           window.setTimeout(() => setSaved(false), 1500)
         },
-        onError: (e) => setError(errMsg(e, '저장에 실패했습니다.')),
+        onError: (e) => setError(themeErrMsg(e, '저장에 실패했습니다.')),
       },
     )
   }
@@ -141,7 +141,7 @@ export default function ThemeCustomSection() {
           setSaved(true)
           window.setTimeout(() => setSaved(false), 1500)
         },
-        onError: (e) => setError(errMsg(e, '초기화에 실패했습니다.')),
+        onError: (e) => setError(themeErrMsg(e, '초기화에 실패했습니다.')),
       },
     )
   }

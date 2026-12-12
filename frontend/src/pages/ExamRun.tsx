@@ -19,15 +19,11 @@ import { useUpdateReviewNote } from '../api/reviewNotes'
 import { useCreateQuizSession } from '../api/quiz'
 import { useQuizSessionStore } from '../stores/quizSession'
 import { useFontScale } from '../hooks/useFontScale'
-import { ApiError } from '../api/client'
 import { formatAnswer } from '../utils/answerFormat'
 import type { ExamCut, ExamResultItem, ExamSubjectReport, ExamSubmitRequest, ExamSubmitResponse, WrongReason } from '../api/types'
+import { errMsg } from '../utils/errMsg'
 
 const WRONG_REASONS: WrongReason[] = ['개념부족', '실수', '함정', '시간부족']
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
 
 function formatCountdown(totalSec: number): string {
   const s = Math.max(0, totalSec)

@@ -52,6 +52,7 @@ export function useImproveCase(caseId: string | null) {
 export function useDeleteImproveCase() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (caseId: string) => api.delete<void>(`/improve/cases/${caseId}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: improveCaseKeys.all }),
   })
@@ -61,6 +62,7 @@ export function useDeleteImproveCase() {
 
 export function useImproveGenPrepare() {
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: ImproveGenPrepareRequest) =>
       api.post<ImproveGenPrepareResponse>('/improve/gen/prepare', body),
   })
@@ -71,6 +73,7 @@ export function useImproveGenPrepare() {
 export function useStartImproveGen() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ genId, engine, model }: { genId: string; engine?: LlmEngine; model?: string }) =>
       api.post<ConvertJobStartResponse>(`/improve/gen/${genId}/generate`, { engine, model }),
     onSuccess: () => qc.invalidateQueries({ queryKey: llmJobsKey }),
@@ -120,6 +123,7 @@ function invalidateProposals(qc: ReturnType<typeof useQueryClient>) {
 export function useApplyImproveProposal() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (proposalId: string) => api.post<ImproveApplyResponse>(`/improve/proposals/${proposalId}/apply`),
     onSuccess: () => invalidateProposals(qc),
   })
@@ -128,6 +132,7 @@ export function useApplyImproveProposal() {
 export function useRejectImproveProposal() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (proposalId: string) => api.post<void>(`/improve/proposals/${proposalId}/reject`),
     onSuccess: () => invalidateProposals(qc),
   })
@@ -138,6 +143,7 @@ export function useRejectImproveProposal() {
 
 export function useImproveRegressionPrepare() {
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: ImproveRegressionPrepareRequest) =>
       api.post<ImproveRegressionPrepareResponse>('/improve/regression/prepare', body),
   })
@@ -148,6 +154,7 @@ export function useImproveRegressionPrepare() {
 export function useStartImproveRegression() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ regId, engine, model }: { regId: string; engine?: LlmEngine; model?: string }) =>
       api.post<ConvertJobStartResponse>(`/improve/regression/${regId}/run`, { engine, model }),
     onSuccess: () => qc.invalidateQueries({ queryKey: llmJobsKey }),

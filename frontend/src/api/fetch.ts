@@ -34,6 +34,7 @@ export function useFetchCerts(q: string) {
 
 export function useFetchExams() {
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: FetchExamsRequest) => api.post<FetchExamsResponse>('/fetch/exams', body),
   })
 }
@@ -48,6 +49,7 @@ export function fetchImportRequest(body: FetchImportRequest) {
 export function useFetchImport() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: FetchImportRequest) => fetchImportRequest(body),
     onSuccess: () => qc.invalidateQueries({ queryKey: llmJobsKey }),
   })
@@ -60,6 +62,7 @@ export function useFetchImport() {
 export function useSetQnetKey() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (key: string) => api.post<QnetKeyResponse>('/fetch/qnet-key', { key }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['fetch', 'adapters'] }),
   })
@@ -68,6 +71,7 @@ export function useSetQnetKey() {
 export function useDeleteQnetKey() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorTitle: 'Q-Net 키를 삭제하지 못했습니다' },
     mutationFn: () => api.delete<void>('/fetch/qnet-key'),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['fetch', 'adapters'] }),
   })

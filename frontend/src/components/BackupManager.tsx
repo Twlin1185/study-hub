@@ -4,12 +4,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useBackups, useCreateBackup, useRestoreBackup } from '../api/backups'
 import { useSettings, useUpdateSettings } from '../api/settings'
 import type { BackupItem } from '../api/types'
-import { ApiError } from '../api/client'
 import Modal from './Modal'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 function formatSize(bytes: number | null | undefined): string {
   if (bytes == null) return ''

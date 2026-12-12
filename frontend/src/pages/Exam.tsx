@@ -4,14 +4,10 @@ import { useCategoryTreePipeline } from '../api/categories'
 import { useCreateExamSession } from '../api/exam'
 import { useExamSessionStore } from '../stores/examSession'
 import { findCategory } from '../utils/tree'
-import { ApiError } from '../api/client'
 import type { CategoryNode, ExamOrder, ExamSessionRequest } from '../api/types'
 import QuizExamTabs from '../components/QuizExamTabs'
 import AppliedExamPanel from '../components/AppliedExamPanel'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 const ORDER_OPTIONS: { value: ExamOrder; label: string }[] = [
   { value: 'random', label: '랜덤' },

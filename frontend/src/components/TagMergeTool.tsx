@@ -1,11 +1,7 @@
 import { useState } from 'react'
 import { useMergeTags, useTags } from '../api/tags'
-import { ApiError } from '../api/client'
 import ConfirmDialog from './ConfirmDialog'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 // 설계 §4.9, §5.11 — 오타 태그 병합 도구. from 태그를 to 태그로 합치고 원래 태그 연결은 사라진다.
 export default function TagMergeTool() {

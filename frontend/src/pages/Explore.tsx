@@ -31,9 +31,9 @@ import BulkSelectionBar from '../components/BulkSelectionBar'
 import ExploreDeleteNotice from '../components/ExploreDeleteNotice'
 import type { ExploreDeleteNoticeState } from '../components/ExploreDeleteNotice'
 import { Button, Icon, Select, Skeleton } from '../components/ui'
-import { ApiError } from '../api/client'
 import { collectDescendantIds, findCategory } from '../utils/tree'
 import type { CategoryNode } from '../api/types'
+import { errMsg } from '../utils/errMsg'
 
 type ModalState =
   | { kind: 'none' }
@@ -127,9 +127,11 @@ export default function ExplorePage() {
   const updateCategory = useUpdateCategory()
   const moveCategory = useMoveCategory()
   const deleteCategory = useDeleteCategory()
-  const linkDocument = useLinkDocument()
+  const linkDocument = useLinkDocument({ errorSurface: 'local' })
+  // 트리 드래그 드롭 연결은 실패를 화면에 그릴 곳이 없다(모달 아님) — 기본(토스트) 인스턴스를 따로 쓴다.
+  const dropLinkDocument = useLinkDocument()
   const bulkDocuments = useBulkDocuments()
-  const deleteDocument = useDeleteDocument()
+  const deleteDocument = useDeleteDocument({ errorSurface: 'local' })
   const restoreDocument = useRestoreDocument()
   // S64(FB-50) — 카드 [삭제] 알림 띠 상태(최신 1건). 필터 초기화 effect는 건드리지 않는다.
   const [deleteNotice, setDeleteNotice] = useState<ExploreDeleteNoticeState | null>(null)
@@ -216,10 +218,6 @@ export default function ExplorePage() {
     setModalError(null)
   }
 
-  function errMsg(e: unknown, fallback: string) {
-    return e instanceof ApiError ? e.message : fallback
-  }
-
   function requestDeleteDoc(doc: { id: number; title: string }) {
     deleteDocument.mutate(doc.id, {
       onSuccess: () => {
@@ -271,7 +269,7 @@ export default function ExplorePage() {
           selectedCategoryId={selectedCategoryId}
           setSelectedCategoryId={setSelectedCategoryId}
           setModal={setModal}
-          linkDocument={linkDocument}
+          linkDocument={dropLinkDocument}
           setModalError={setModalError}
         />
       </aside>
@@ -308,7 +306,7 @@ export default function ExplorePage() {
                 setDrawerOpen(false)
               }}
               setModal={setModal}
-              linkDocument={linkDocument}
+              linkDocument={dropLinkDocument}
               setModalError={setModalError}
             />
           </aside>

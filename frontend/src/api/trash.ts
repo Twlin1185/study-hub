@@ -61,6 +61,7 @@ export function useTrashImages() {
 export function useMoveImagesToTrash() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: async (filenames: string[]) => {
       try {
         return await api.post<TrashMoveResult>('/trash/images/move', { filenames })
@@ -79,6 +80,7 @@ export function useMoveImagesToTrash() {
 export function useRestoreImagesFromTrash() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: async (filenames: string[]) => {
       try {
         return await api.post<TrashRestoreResult>('/trash/images/restore', { filenames })
@@ -97,6 +99,7 @@ export function useRestoreImagesFromTrash() {
 export function useEmptyImageTrash() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: async () => {
       try {
         return await api.post<TrashEmptyResult>('/trash/images/empty')

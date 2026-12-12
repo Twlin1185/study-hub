@@ -17,6 +17,7 @@ import {
   useNotes,
   type NoteListItem,
 } from '../api/notes'
+import { errMsg } from '../../utils/errMsg'
 
 const PAGE_SIZE = 50
 
@@ -61,7 +62,7 @@ export default function NoteListPage() {
   const filters = useMemo(() => ({ q, page, size: PAGE_SIZE }), [q, page])
   const notesQuery = useNotes(filters)
   const createNote = useCreateNote()
-  const deleteNote = useDeleteNote()
+  const deleteNote = useDeleteNote({ errorSurface: 'local' })
   const duplicateNote = useDuplicateNote()
   // `isPending`은 리렌더 뒤에야 버튼을 잠근다 — 같은 틱의 재클릭(V-3 ⓓ⑥ 실측)까지 막는 동기 잠금.
   const duplicateInFlight = useRef(false)
@@ -78,7 +79,7 @@ export default function NoteListPage() {
       { title: '', content_blocks: emptyDocument(), content: '' },
       {
         onSuccess: (note) => navigate(`/notes/${note.id}`),
-        onError: (error) => setActionError(error instanceof Error ? error.message : '노트를 만들지 못했습니다'),
+        onError: (error) => setActionError(errMsg(error, '노트를 만들지 못했습니다')),
       },
     )
   }
@@ -97,7 +98,7 @@ export default function NoteListPage() {
           </>,
         )
       },
-      onError: (error) => setActionError(error instanceof Error ? error.message : '노트를 삭제하지 못했습니다'),
+      onError: (error) => setActionError(errMsg(error, '노트를 삭제하지 못했습니다')),
     })
   }
 
@@ -179,7 +180,7 @@ export default function NoteListPage() {
                   duplicateNote.mutate(note.id, {
                     onSuccess: (created) => navigate(`/notes/${created.id}`),
                     onError: (error) =>
-                      setActionError(error instanceof Error ? error.message : '노트를 복제하지 못했습니다'),
+                      setActionError(errMsg(error, '노트를 복제하지 못했습니다')),
                     onSettled: () => {
                       duplicateInFlight.current = false
                     },

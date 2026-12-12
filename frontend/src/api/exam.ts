@@ -19,6 +19,7 @@ export const examKeys = {
 // (서버 채점 원칙, 설계 §4.14 — quiz/session과 동일한 QuizQuestionOut 재사용).
 export function useCreateExamSession() {
   return useMutation({
+    meta: { errorSurface: 'local', errorTitle: '모의고사를 시작하지 못했습니다' },
     mutationFn: (body: ExamSessionRequest) => api.post<ExamSessionResponse>('/exam/session', body),
   })
 }
@@ -29,6 +30,7 @@ export function useCreateExamSession() {
 export function useSubmitExam() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: ExamSubmitRequest) => api.post<ExamSubmitResponse>('/exam/submit', body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['review-notes'] })

@@ -14,10 +14,7 @@ import { ApiError } from '../../api/client'
 import type { LlmEngineId, LlmEngineStatus, LlmFallbackPolicy, LlmLimitInfo } from '../../api/types'
 import ConfirmDialog from '../ConfirmDialog'
 import { Icon } from '../ui'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../../utils/errMsg'
 
 function formatDateTime(iso: string | null | undefined): string | null {
   if (!iso) return null
@@ -398,6 +395,10 @@ const LOGIN_POLL_MS = 4000
 // 경우) 그 값을 그대로 이어받아 폴링을 재개한다.
 function CliDiagnosis({ engine }: { engine: LlmEngineStatus }) {
   const refreshStatus = useRefreshLlmStatus()
+  // 로그인 대기 폴링 전용 인스턴스 — 사람이 누르지 않는 자동 반복이라 실패 토스트 0(다음 주기가 재시도).
+  const pollStatus = useRefreshLlmStatus({ errorSurface: 'background' })
+  // 폴링 겹침 가드(stage-78 §2 H) — setInterval 콜백이 읽는 값이 효과 실행 렌더에 고정되지 않게 ref로 둔다.
+  const inFlightRef = useRef(false)
   const installEngine = useInstallEngine()
   const startLogin = useStartCliLogin()
 
@@ -446,9 +447,13 @@ function CliDiagnosis({ engine }: { engine: LlmEngineStatus }) {
         return
       }
       // 직전 요청이 아직 진행 중이면 겹쳐 쏘지 않는다(응답 역전으로 상태가 튕기는 것 방지 — 검토 중1).
-      if (refreshStatus.isPending) return
+      if (inFlightRef.current) return
       // 이 엔진 하나만 강제 진단(다른 CLI 엔진의 실호출 진단 방지).
-      refreshStatus.mutate(engine.id, {
+      inFlightRef.current = true
+      pollStatus.mutate(engine.id, {
+        onSettled: () => {
+          inFlightRef.current = false
+        },
         onSuccess: (fresh) => {
           const mine = fresh.engines.find((e) => e.id === engine.id)
           // 프로세스가 끝났는데 로그인이 안 됐다 = 창을 닫았거나 CLI가 실패 → 즉시 안내로 전환.
@@ -462,7 +467,7 @@ function CliDiagnosis({ engine }: { engine: LlmEngineStatus }) {
       })
     }, LOGIN_POLL_MS)
     return () => window.clearInterval(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshStatus는 매 렌더 새 mutate 참조지만 호출부만 쓴다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pollStatus는 매 렌더 새 mutate 참조지만 호출부만 쓴다.
   }, [loginActive, engine.logged_in, loginTimedOut, loginClosed, loginStartedAt, engine.id])
 
   function handleInstall() {

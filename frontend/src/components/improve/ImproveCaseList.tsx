@@ -1,14 +1,10 @@
 import { useState } from 'react'
 import { useDeleteImproveCase, useImproveCases } from '../../api/improve'
 import { useJobRecovery } from '../../hooks/useJobRecovery'
-import { ApiError } from '../../api/client'
 import ConfirmDialog from '../ConfirmDialog'
 import ImproveGenWizard from './ImproveGenWizard'
 import { ORIGIN_LABEL, kindLabel } from './labels'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../../utils/errMsg'
 
 function formatDate(iso: string): string {
   try {

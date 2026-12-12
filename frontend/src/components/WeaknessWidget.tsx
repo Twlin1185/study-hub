@@ -3,14 +3,10 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import type { WeaknessItem } from '../api/types'
 import { useCreateQuizSession } from '../api/quiz'
 import { useQuizSessionStore } from '../stores/quizSession'
-import { ApiError } from '../api/client'
+import { errMsg } from '../utils/errMsg'
 
 interface WeaknessWidgetProps {
   items: WeaknessItem[]
-}
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
 }
 
 // 설계 §5.1, 계획 체크리스트 — "자꾸 틀리는 개념 Top 10". 클릭=문서 상세, [재도전]=해당 문서만 미니 퀴즈.

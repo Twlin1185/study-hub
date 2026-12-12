@@ -18,6 +18,7 @@ import type {
   LlmEngine,
   LlmErrorInfo,
 } from '../api/types'
+import { errMsg } from '../utils/errMsg'
 
 // 설계 §5.9(S10, F35 2단계) — 반입 화면 [사이트에서 가져오기] 4단계 서브플로. 신규는 수집기
 // (어댑터)뿐 — LLM 정리·미리보기·중복 감지·분류 자동 생성·승인 반입은 전부 기존 convert 잡 큐
@@ -36,10 +37,6 @@ const SUB_STEP_LABELS: Record<FetchSubStep, string> = {
 // S13: 등록 어댑터는 큐넷 하나뿐(사설 사이트 어댑터 제거, 설계 §4.13, 계획서 §14 F35-2).
 const ADAPTER_FALLBACK_NAME: Record<FetchAdapterId, string> = {
   qnet: '큐넷',
-}
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
 }
 
 // 한도 기억(remembered-limit) 사전 차단 — convert.ts ConvertStep과 동일 판별(설계 §4.11).

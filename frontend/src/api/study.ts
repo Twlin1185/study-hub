@@ -48,6 +48,7 @@ interface CompleteMutationContext {
 export function useStudyEvent() {
   const qc = useQueryClient()
   return useMutation<void, unknown, StudyEventRequest, CompleteMutationContext>({
+    meta: { errorTitle: '학습 진도를 저장하지 못했습니다' },
     mutationFn: (body) => api.post<void>('/study/events', body),
     // 규칙: 낙관적 업데이트는 북마크·진도 완료에만 적용 — action:'complete'는 학습 트랙 캐시를
     // 즉시 갱신해 "다음" 버튼 체감 속도를 확보한다. position은 낙관적 업데이트 대상이 아니다.
