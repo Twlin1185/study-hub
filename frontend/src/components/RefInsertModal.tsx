@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import Modal from './Modal'
 import { useSearch } from '../api/search'
-import { ApiError } from '../api/client'
+import { errMsg } from '../utils/errMsg'
 import type { DocumentType } from '../api/types'
 
 const TYPE_LABEL: Record<DocumentType, string> = {
@@ -80,7 +80,7 @@ export default function RefInsertModal({ onInsert, onClose }: RefInsertModalProp
           {query && searchQuery.isLoading && <p className="p-3 text-sm text-muted">검색 중…</p>}
           {query && searchQuery.isError && (
             <p className="p-3 text-sm text-wrong">
-              {searchQuery.error instanceof ApiError ? searchQuery.error.message : '검색에 실패했습니다.'}
+              {errMsg(searchQuery.error, '검색에 실패했습니다.')}
             </p>
           )}
           {query && !searchQuery.isLoading && !searchQuery.isError && items.length === 0 && (

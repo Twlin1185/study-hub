@@ -1,4 +1,4 @@
-// stage-78 — **피드백·오류 표면 검증**(§2 I ⓐ~ⓖ 중 PR-A 분: ⓐⓑⓒⓓⓕⓖ · ⓔ unsavedEdits는 PR-C). 실행: `node scripts/s78-feedback-surface.mjs`(frontend/).
+// stage-78 — **피드백·오류 표면 검증**(§2 I ⓐ~ⓖ — PR-A ⓐⓑⓒⓓⓕⓖ · PR-C ⓔ). 실행: `node scripts/s78-feedback-surface.mjs`(frontend/).
 //
 // 부분 1(순수 — DOM 없이): 소스를 jiti로 그대로 로드(s72·s73 관례).
 //   ⓐ errMsg — ApiError → 서버 문구 · 연결 실패(상태 0)·일반 Error·문자열·undefined → 폴백
@@ -7,6 +7,9 @@
 //   ⓒ 토스트 저장소 — 중복 합치기 · 최대 3(성공 먼저 내림) · 성공 4초 소멸(가짜 타이머) · 정지/재개 · 실패 유지 · 닫기
 //   ⓓ MutationCache 기본 처리 — meta 없음 → 토스트 1 · local/background → 0 · errorTitle → 머리 + 상세
 // 부분 2(React — jsdom + react-dom/client + act):
+//   ⓔ unsavedEdits — 키 체계 · 쓰기·읽기 · 슬롯 1 덮어쓰기 · 만료 0 · 손상 6종 폐기 · 상한 초과 'too_large'(기존 유지) ·
+//      setItem 예외 'failed' · 삭제 · 실패 토스트 문구 4종 · 언마운트 저장(실패 → 보존 + 토스트 / 보관 실패 문구 /
+//      성공 → 토스트 0 · clearOnSuccess면 삭제) · StrictMode 합성 언마운트(useEffect·useLayoutEffect) 거짓 보존 0
 //   ⓕ RouteErrorBoundary — 렌더 예외 → 경계 문구·[다시 시도]·[새로고침]·홈 링크·"자세히" · 청크 오류 모양 → [새로고침]만 ·
 //      resetKey 변경 → 자식 다시 렌더 · [다시 시도] → 초기화 · variant root → 링크 없음 · isChunkLoadError 판정
 //   ⓖ PageFallback — 200ms 전 비표시 · 뒤 role="status"
@@ -206,6 +209,9 @@ try {
   holdToast(sid)
   advance(60_000)
   ok('ⓒ 정지(hold) 중에는 소멸 0', list().length === 1)
+  toast.success('S') // 정지 중 같은 성공이 다시 들어와도(중복 합치기) 타이머를 다시 켜지 않는다
+  advance(60_000)
+  ok('ⓒ 정지 중 같은 성공 재유입 → 정지 유지(소멸 0)', list().length === 1 && list()[0].id === sid)
   releaseToast(sid)
   advance(SUCCESS_MS - 1)
   ok('ⓒ 해제(release) 뒤 4초를 새로 센다 — 3999ms 아직 있음', list().length === 1)
@@ -289,6 +295,151 @@ function mount(el, { strict = false } = {}) {
 }
 const buttonByText = (c, text) => Array.from(c.querySelectorAll('button')).find((b) => b.textContent.trim() === text)
 const click = (el) => act(() => el.click())
+
+// ---- ⓔ unsavedEdits(이탈 저장 실패 보존본 — §2 G) ----
+{
+  const ue = jiti(path.join(SRC, 'editor2/lib/unsavedEdits.ts'))
+  const ls = window.localStorage
+  const storageProto = Object.getPrototypeOf(ls)
+  const realSetItem = storageProto.setItem
+  const throwOnSetItem = () => {
+    storageProto.setItem = function () {
+      throw new dom.window.DOMException('quota', 'QuotaExceededError')
+    }
+  }
+  const restoreSetItem = () => {
+    storageProto.setItem = realSetItem
+  }
+  ls.clear()
+  clearToasts()
+
+  ok('ⓔ 키 체계 — studyhub.<surface>.unsaved.<id>', ue.unsavedStorageKey('note', 7) === 'studyhub.note.unsaved.7' && ue.unsavedStorageKey('doc', 12) === 'studyhub.doc.unsaved.12')
+  ok('ⓔ 상한 상수 1,500,000자', ue.UNSAVED_MAX_CHARS === 1_500_000)
+
+  // 쓰기·읽기
+  const payload = { title: '제목', content_blocks: { version: 1, blocks: [] }, content: '' }
+  const at = new Date('2026-12-12T03:04:05.000Z')
+  ok('ⓔ 쓰기 → ok', ue.saveUnsaved('note', 7, payload, at) === 'ok')
+  const raw = JSON.parse(ls.getItem('studyhub.note.unsaved.7'))
+  ok('ⓔ 저장 값 = { v:1, savedAt ISO, payload 그대로 }', raw.v === 1 && raw.savedAt === at.toISOString() && JSON.stringify(raw.payload) === JSON.stringify(payload) && Object.keys(raw).length === 3, JSON.stringify(raw))
+  const read = ue.readUnsaved('note', 7)
+  ok('ⓔ 읽기 → 같은 항목', read && read.v === 1 && read.savedAt === at.toISOString() && read.payload.title === '제목')
+  ok('ⓔ 다른 표면·다른 id는 별개', ue.readUnsaved('doc', 7) === null && ue.readUnsaved('note', 8) === null)
+
+  // 대상당 슬롯 1 — 새 실패가 덮어쓴다
+  ue.saveUnsaved('note', 7, { title: '나중' })
+  ok('ⓔ 슬롯 1 — 덮어쓰기', ue.readUnsaved('note', 7)?.payload.title === '나중')
+
+  // 만료 0 — 오래된 항목도 그대로 읽힌다
+  ue.saveUnsaved('doc', 3, { title: '옛것' }, new Date('2000-01-01T00:00:00Z'))
+  ok('ⓔ 만료 0 — 2000년 항목도 읽힘', ue.readUnsaved('doc', 3)?.payload.title === '옛것')
+
+  // 손상 폐기 — 파싱 실패 · 형태 불일치(v · savedAt · payload)
+  const corrupt = [
+    'not json{',
+    JSON.stringify({ v: 2, savedAt: 'x', payload: {} }),
+    JSON.stringify({ v: 1, savedAt: 5, payload: {} }),
+    JSON.stringify({ v: 1, savedAt: 'x', payload: [] }),
+    JSON.stringify({ v: 1, savedAt: 'x', payload: null }),
+    JSON.stringify([1, 2]),
+  ]
+  let corruptOk = true
+  for (const value of corrupt) {
+    ls.setItem('studyhub.doc.unsaved.9', value)
+    const r = ue.readUnsaved('doc', 9)
+    if (r !== null || ls.getItem('studyhub.doc.unsaved.9') !== null) corruptOk = false
+  }
+  ok('ⓔ 손상 6종 → null + 키 삭제', corruptOk)
+
+  // 상한 초과 → too_large · 기존 슬롯 유지(쓰지 않는다)
+  ue.saveUnsaved('note', 11, { title: '기존' })
+  ok('ⓔ 상한 초과 → too_large', ue.saveUnsaved('note', 11, { content: 'x'.repeat(1_500_001) }) === 'too_large')
+  ok('ⓔ 상한 초과는 쓰지 않음(기존 유지)', ue.readUnsaved('note', 11)?.payload.title === '기존')
+
+  // setItem 예외 → failed
+  throwOnSetItem()
+  const failed = ue.saveUnsaved('note', 12, { title: 'q' })
+  restoreSetItem()
+  ok('ⓔ setItem 예외 → failed', failed === 'failed' && ls.getItem('studyhub.note.unsaved.12') === null)
+
+  // 삭제
+  ue.clearUnsaved('note', 11)
+  ok('ⓔ clearUnsaved → 없음', ue.readUnsaved('note', 11) === null)
+
+  // 실패 토스트 문구 4종(§2 G)
+  const t1 = ue.unmountFailureToast('note', 'ok')
+  const t2 = ue.unmountFailureToast('doc', 'ok')
+  const t3 = ue.unmountFailureToast('note', 'too_large')
+  const t4 = ue.unmountFailureToast('doc', 'failed')
+  const KEPT = '편집 내용은 이 브라우저에 보관했습니다 — 다시 열면 되살릴 수 있습니다'
+  const LOST = '이 브라우저에 보관하지도 못했습니다(저장 공간 부족)'
+  ok('ⓔ 토스트 문구 — 노트/문서 × 보관 성패', t1.message === '노트를 저장하지 못했습니다' && t1.detail === KEPT && t2.message === '문서를 저장하지 못했습니다' && t2.detail === KEPT && t3.message === '노트를 저장하지 못했습니다' && t3.detail === LOST && t4.message === '문서를 저장하지 못했습니다' && t4.detail === LOST)
+
+  // 언마운트 저장 — 실패 → 보존 + 토스트 1 / 성공 → 토스트 0(+clearOnSuccess면 삭제)
+  ls.clear()
+  clearToasts()
+  const N = { notify: toast.error } // 실제 화면과 같이 토스트 저장소의 toast.error를 넘긴다
+  let r = await ue.sendUnmountSave('note', 21, { title: 'A' }, () => Promise.reject(new Error('net')), N)
+  ok('ⓔ 언마운트 저장 실패 → ok(보존) + 토스트 1(보관했습니다)', r === 'ok' && ue.readUnsaved('note', 21)?.payload.title === 'A' && list().length === 1 && list()[0].kind === 'error' && list()[0].message === '노트를 저장하지 못했습니다' && list()[0].detail === KEPT, JSON.stringify(list()))
+  clearToasts()
+  r = await ue.sendUnmountSave('doc', 22, { title: 'B' }, () => {
+    throw new Error('sync')
+  }, N)
+  ok('ⓔ send 동기 예외도 실패로 → 보존', r === 'ok' && ue.readUnsaved('doc', 22)?.payload.title === 'B' && list().length === 1 && list()[0].message === '문서를 저장하지 못했습니다')
+  clearToasts()
+  throwOnSetItem()
+  r = await ue.sendUnmountSave('doc', 23, { title: 'C' }, () => Promise.reject(new Error('net')), N)
+  restoreSetItem()
+  ok('ⓔ 실패 + 보관도 실패 → failed + "보관하지도 못했습니다"', r === 'failed' && ue.readUnsaved('doc', 23) === null && list().length === 1 && list()[0].detail === LOST)
+  clearToasts()
+  r = await ue.sendUnmountSave('note', 21, { title: 'A2' }, () => Promise.resolve({}), N)
+  ok('ⓔ 성공(되살리기 전) → 토스트 0 · 보존본 유지(그 밖 저장 성공은 지우지 않음)', r === 'saved' && list().length === 0 && ue.readUnsaved('note', 21)?.payload.title === 'A')
+  r = await ue.sendUnmountSave('note', 21, { title: 'A2' }, () => Promise.resolve({}), { ...N, clearOnSuccess: true })
+  ok('ⓔ 성공(되살리기 뒤) → 보존본 삭제(지우는 때 ②)', r === 'saved' && ue.readUnsaved('note', 21) === null)
+
+  // StrictMode 합성 언마운트 — 실제 화면과 같은 가드(dirty일 때만 언마운트 저장)로 거짓 보존 0.
+  // 노트(useEffect 정리)·문서(useLayoutEffect 정리) 두 모양 모두.
+  ls.clear()
+  clearToasts()
+  for (const [label, useCleanupEffect, surface] of [
+    ['useEffect', React.useEffect, 'note'],
+    ['useLayoutEffect', React.useLayoutEffect, 'doc'],
+  ]) {
+    let sends = 0
+    let cleanups = 0
+    const dirtyHandle = { current: null }
+    function Harness() {
+      const dirtyRef = React.useRef(false)
+      dirtyHandle.current = dirtyRef
+      useCleanupEffect(
+        () => () => {
+          cleanups++
+          if (!dirtyRef.current) return
+          void ue.sendUnmountSave(surface, 31, { title: 'D' }, () => {
+            sends++
+            return Promise.reject(new Error('net'))
+          }, N)
+        },
+        [],
+      )
+      return null
+    }
+    const m = mount(h(Harness), { strict: true })
+    await act(async () => {
+      await sleep(0)
+    })
+    // cleanups === 1 = 합성 언마운트(정리 함수)가 실제로 돌았다는 증거 — 그래도 dirty가 아니라 전송 0.
+    ok(`ⓔ StrictMode(${label}) 합성 언마운트 → 정리 1회 · 전송 0 · 보존 0 · 토스트 0`, cleanups === 1 && sends === 0 && ue.readUnsaved(surface, 31) === null && list().length === 0, `cleanups=${cleanups}`)
+    dirtyHandle.current.current = true
+    m.unmount()
+    await act(async () => {
+      await sleep(0)
+    })
+    ok(`ⓔ StrictMode(${label}) dirty 진짜 언마운트 → 전송 1 · 실패 보존 · 토스트 1`, sends === 1 && ue.readUnsaved(surface, 31)?.payload.title === 'D' && list().length === 1, `sends=${sends}`)
+    clearToasts()
+  }
+  ls.clear()
+}
 
 // ---- ⓕ isChunkLoadError ----
 {

@@ -17,7 +17,7 @@ import MarkdownView from '../../components/MarkdownView'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import Modal from '../../components/Modal'
 import type { DocumentDetail, DocumentType } from '../../api/types'
-import { ApiError } from '../../api/client'
+import { errMsg } from '../../utils/errMsg'
 import { useEditorTheme } from '../blocknote/schema'
 import BlockSurface, { type BlockSurfaceHandle } from './BlockSurface'
 import { readBlockFields, useUpdateDocumentBlocks, type DocumentBlocksPatch } from '../api/documents'
@@ -35,6 +35,15 @@ import {
   writeDocBlockSnapshot,
   type DocBlockSnapshot,
 } from './docBlockSnapshot'
+import {
+  clearUnsaved,
+  isBlockDocumentLike,
+  readUnsaved,
+  sendUnmountSave,
+  type UnsavedEntry,
+} from '../lib/unsavedEdits'
+import UnsavedEditsBanner from '../lib/UnsavedEditsBanner'
+import { toast } from '../../stores/toast'
 
 /** 규약 C(노트) 계승 — 유휴 1.5초 · 최대 대기 10초 · 실패 후 재시도 5초. */
 const IDLE_MS = 1500
@@ -45,6 +54,75 @@ type SaveState = 'clean' | 'dirty' | 'saving' | 'error'
 
 function isQuestionLike(type: DocumentType): boolean {
   return type === 'question' || type === 'past_question'
+}
+
+type DocPatchBody = Omit<DocumentBlocksPatch, 'id'>
+
+/**
+ * 저장 패치 → 스냅샷 형태 조각(**패치에 있는 필드만**) — 명시 저장 성공 시 체크포인트 재커밋과
+ * [되살리기](stage-78 §2 G)가 같은 함수를 쓴다. 블록은 방금 보낸 앱 블록을 `toBlockNoteBlocks`로
+ * 되읽어 재진입 로드분과 같은 형태를 만든다(검토 중요 2). 해설 `null`(해설을 비워 제거)은 빈 문서로
+ * 재읽는다. `unsupported` = 두 표면의 어댑터 미지원 보고 합(이론상 0 — 편집기에서 나온 데이터).
+ */
+function patchToSnapshotParts(patch: DocPatchBody): { parts: Partial<DocBlockSnapshot>; unsupported: number } {
+  const parts: Partial<DocBlockSnapshot> = {}
+  let unsupported = 0
+  if (patch.title !== undefined) parts.title = patch.title
+  if (patch.choices !== undefined) parts.choices = (patch.choices ?? []).join('\n')
+  if (patch.answer !== undefined) parts.answer = patch.answer ?? ''
+  if (patch.difficulty !== undefined) parts.difficulty = patch.difficulty != null ? String(patch.difficulty) : ''
+  if (patch.content_blocks !== undefined) {
+    const reloaded = toBlockNoteBlocks(patch.content_blocks)
+    unsupported += reloaded.unsupported.length
+    parts.content = { blocks: reloaded.blocks, sidecar: reloaded.sidecar }
+  }
+  if (patch.explanation_blocks !== undefined) {
+    const reloaded = toBlockNoteBlocks(patch.explanation_blocks ?? emptyDocument())
+    unsupported += reloaded.unsupported.length
+    parts.explanation = { blocks: reloaded.blocks, sidecar: reloaded.sidecar }
+  }
+  return { parts, unsupported }
+}
+
+/** 보존본 payload(로컬 저장소에서 읽은 값) 형태 검증 → 패치 본문. 어긋나면 `null`(되살릴 수 없는 형식). */
+function docPatchFromPayload(payload: Record<string, unknown>): DocPatchBody | null {
+  const p = payload
+  const optString = (v: unknown) => v === undefined || typeof v === 'string'
+  const optNullableString = (v: unknown) => v === undefined || v === null || typeof v === 'string'
+  if (!optString(p.title) || !optString(p.content) || !optNullableString(p.answer) || !optNullableString(p.explanation)) {
+    return null
+  }
+  if (p.difficulty !== undefined && p.difficulty !== null && typeof p.difficulty !== 'number') return null
+  if (
+    p.choices !== undefined &&
+    p.choices !== null &&
+    !(Array.isArray(p.choices) && p.choices.every((c) => typeof c === 'string'))
+  ) {
+    return null
+  }
+  if (p.content_blocks !== undefined && !isBlockDocumentLike(p.content_blocks)) return null
+  if (p.explanation_blocks !== undefined && p.explanation_blocks !== null && !isBlockDocumentLike(p.explanation_blocks)) {
+    return null
+  }
+  return p as DocPatchBody
+}
+
+/** 보존본 → 스냅샷 조각. 형태 불일치·어댑터 예외·미지원 = `unsupported > 0`(적용 0 · 보존본 유지). */
+function docPartsFromPayload(payload: Record<string, unknown>): { parts: Partial<DocBlockSnapshot>; unsupported: number } {
+  const patch = docPatchFromPayload(payload)
+  if (!patch) return { parts: {}, unsupported: 1 }
+  try {
+    return patchToSnapshotParts(patch)
+  } catch {
+    return { parts: {}, unsupported: 1 }
+  }
+}
+
+/** 보낸 PATCH 본문(= HTTP 본문 — 대상 id는 보존 키에 있다). */
+function patchBody(patch: DocumentBlocksPatch): DocPatchBody {
+  const body: DocPatchBody & { id?: number } = { ...patch }
+  delete body.id
+  return body
 }
 
 interface PreparedDocument {
@@ -173,6 +251,48 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
   // 검토 경미 3 — React StrictMode(dev) 이중 마운트 방어(노트 표면과 동일 — `NoteEditPage.tsx`
   // 참조). 크래시 복구 결정이 나기 전에는 언마운트 정리가 스냅샷을 지우지 않게 막는다.
   const recoveryPendingRef = useRef(false)
+
+  // 이탈 저장 실패 보존본(stage-78 §2 G) — **마운트 1회 읽기**. 보존본(있는 필드)을 지금 서버
+  // 내용 위에 얹은 결과가 서버 내용과 같으면(이미 반영됨) 띠 없이 아래 이펙트가 조용히 지운다(③).
+  const [unsavedInit] = useState(() => {
+    const entry = readUnsaved('doc', loadedDocId)
+    if (!entry) return { entry: null as UnsavedEntry | null, applied: false }
+    const { parts, unsupported } = docPartsFromPayload(entry.payload)
+    const server = {
+      title: doc.title,
+      choices: (doc.choices ?? []).join('\n'),
+      answer: doc.answer ?? '',
+      difficulty: doc.difficulty != null ? String(doc.difficulty) : '',
+      content: content.blocks,
+      explanation: explanation ? explanation.blocks : null,
+    }
+    const applied =
+      unsupported === 0 &&
+      docBlockSnapshotsEqual(
+        {
+          title: parts.title ?? server.title,
+          choices: parts.choices ?? server.choices,
+          answer: parts.answer ?? server.answer,
+          difficulty: parts.difficulty ?? server.difficulty,
+          content: parts.content ?? { blocks: server.content, sidecar: {} },
+          // 해설 표면이 없는 문서는 해설 조각을 비교에서 뺀다(보내지도 적용하지도 않는다).
+          explanation: explanation
+            ? (parts.explanation ?? { blocks: explanation.blocks, sidecar: {} })
+            : null,
+        },
+        server,
+      )
+    return { entry, applied }
+  })
+  const [unsaved, setUnsaved] = useState<UnsavedEntry | null>(unsavedInit.applied ? null : unsavedInit.entry)
+  const [unsavedError, setUnsavedError] = useState<string | null>(null)
+  // [되살리기]를 적용했다 — 그 **뒤에 보낸** 저장이 처음 성공하면 보존본을 지운다(②) · 보낼 때 캡처.
+  const revivedRef = useRef(false)
+  useEffect(() => {
+    if (unsavedInit.applied) clearUnsaved('doc', loadedDocId)
+    // 마운트 1회 — 판정은 위 초기값에서 끝났다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // 최신 폼 값을 저장 시점에 읽는다(타이머 클로저가 낡은 값을 붙잡지 않게).
   const formRef = useRef({ title, choices, answer, difficulty })
@@ -343,12 +463,18 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
       dirtyRef.current = false
       inFlight.current = true
       setState('saving')
+      // 지우는 때 ② — [되살리기] 뒤에 보낸 저장인지(보낼 때 캡처).
+      const clearsUnsaved = revivedRef.current
       updateDocument.mutate(patch, {
         onSuccess: () => {
           inFlight.current = false
           setSavedAt(new Date())
           setErrorMessage(null)
           setState(dirtyRef.current ? 'dirty' : 'clean')
+          if (clearsUnsaved) {
+            revivedRef.current = false
+            clearUnsaved('doc', loadedDocId)
+          }
           if (!convertedRef.current) {
             convertedRef.current = true
             setConvertedNotice(true)
@@ -360,35 +486,27 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
             // 스크립트) `docBlockSnapshotsEqual`이 내용이 같아도 항상 false를 낸다. **방금 저장한
             // 그 앱 블록(`patch.content_blocks`/`patch.explanation_blocks`)을 다시
             // `toBlockNoteBlocks`로 되읽어** 재진입과 완전히 같은 함수·같은 형태를 만든다(노트
-            // 표면과 동일 수정 — `NoteEditPage.tsx` 참조).
+            // 표면과 동일 수정 — `NoteEditPage.tsx` 참조). 변환은 `patchToSnapshotParts` 1곳
+            // (stage-78 — [되살리기]가 같은 함수를 쓴다).
             if (patch.content_blocks !== undefined) {
-              const reloadedContent = toBlockNoteBlocks(patch.content_blocks)
-              // 해설: 이 저장에 해설 쌍이 없었으면(질문형이 아니거나 애초에 안 보냈으면) `undefined`
+              // 해설: 이 저장에 해설 쌍이 없었으면(질문형이 아니거나 애초에 안 보냈으면) 조각에 없다
               // — 스냅샷에도 해설이 없다. `null`(해설을 비워 제거)은 빈 문서로 재읽는다.
-              const reloadedExplanation =
-                patch.explanation_blocks === undefined
-                  ? undefined
-                  : toBlockNoteBlocks(patch.explanation_blocks ?? emptyDocument())
-              const contentOk = reloadedContent.unsupported.length === 0
-              const explanationOk =
-                reloadedExplanation === undefined || reloadedExplanation.unsupported.length === 0
+              const reloaded = patchToSnapshotParts(patch)
               // unsupported면(이론상 발생하지 않는다 — 방금 편집기에서 나온 데이터다) 재커밋을
               // 건너뛴다 — 이전 체크포인트가 남는 편이 형태를 모르는 값을 쓰는 것보다 안전하다.
-              if (contentOk && explanationOk) {
+              if (reloaded.unsupported === 0 && reloaded.parts.content) {
                 commitLiveSnapshot({
                   // 검토 경미 A — 폼 필드도 블록과 같은 "같은 경로를 태운다" 원칙: raw form 값이
                   // 아니라 **실제로 보낸(정규화된) 값**을 체크포인트에 쓴다. 그래야 재진입 로드분
                   // (서버가 정규화해 돌려준 값)과 항등이 성립한다(보기 끝 빈 줄·제목 끝 공백 등
                   // 좁은 잔여 거짓 다이얼로그 재현 — patch.title/choices/difficulty는 이미
                   // trim·split·filter·Number 정규화를 거쳤다).
-                  title: patch.title ?? '',
-                  choices: (patch.choices ?? []).join('\n'),
+                  title: reloaded.parts.title ?? '',
+                  choices: reloaded.parts.choices ?? '',
                   answer: form.answer,
-                  difficulty: patch.difficulty != null ? String(patch.difficulty) : '',
-                  content: { blocks: reloadedContent.blocks, sidecar: reloadedContent.sidecar },
-                  explanation: reloadedExplanation
-                    ? { blocks: reloadedExplanation.blocks, sidecar: reloadedExplanation.sidecar }
-                    : null,
+                  difficulty: reloaded.parts.difficulty ?? '',
+                  content: reloaded.parts.content,
+                  explanation: reloaded.parts.explanation ?? null,
                 })
               }
             }
@@ -400,13 +518,7 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
           inFlight.current = false
           // 로컬 편집분을 버리지 않는다 — 다시 dirty로 돌리고 다음 주기에 재시도.
           dirtyRef.current = true
-          setErrorMessage(
-            error instanceof ApiError
-              ? error.message
-              : error instanceof Error
-                ? error.message
-                : '문서를 저장하지 못했습니다',
-          )
+          setErrorMessage(errMsg(error, '문서를 저장하지 못했습니다'))
           setState('error')
           // 검토 경미 ⑥ — `opts`(명시 저장 여부)를 재시도에도 그대로 넘긴다. `saveNow`만 넘기면
           // 재시도가 성공해도 `opts?.explicit`가 사라져 명시 저장의 재시도 성공이 체크포인트를
@@ -415,7 +527,7 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
         },
       })
     },
-    [buildPatch, clearTimers, saveBlocked, updateDocument, commitLiveSnapshot],
+    [buildPatch, clearTimers, saveBlocked, updateDocument, commitLiveSnapshot, loadedDocId],
   )
 
   const scheduleSave = useCallback(() => {
@@ -473,8 +585,10 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
   // 이 함정이 없었다 — 표면을 2개로 쪼개면서 새로 생긴 조건이다.
   const buildPatchRef = useRef(buildPatch)
   buildPatchRef.current = buildPatch
-  const mutateRef = useRef(updateDocument.mutate)
-  mutateRef.current = updateDocument.mutate
+  // stage-78 §2 G — `mutate`가 아니라 `mutateAsync`: 호출별 콜백은 구독자가 사라진 뒤라 불리지
+  // 않지만(TanStack `hasListeners`), 약속은 구독자 없이도 거절된다 → 실패를 잡아 보존 + 토스트.
+  const mutateAsyncRef = useRef(updateDocument.mutateAsync)
+  mutateAsyncRef.current = updateDocument.mutateAsync
   const saveBlockedRef = useRef(saveBlocked)
   saveBlockedRef.current = saveBlocked
   useLayoutEffect(
@@ -503,7 +617,12 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
         console.warn('[editor2] 편집 표면 핸들이 사라져 마지막 저장을 건너뜁니다(부분 저장 방지).')
         return
       }
-      mutateRef.current(patch)
+      // 실패 시 보낸 PATCH 본문을 보존 + 실패 토스트(§2 G). StrictMode(dev) 합성 언마운트는 마운트
+      // 직후라 `dirtyRef`가 아직 false — 위 가드에서 돌아가 이 줄에 오지 않는다(거짓 보존 0).
+      void sendUnmountSave('doc', loadedDocId, patchBody(patch), () => mutateAsyncRef.current(patch), {
+        notify: toast.error,
+        clearOnSuccess: revivedRef.current,
+      })
     },
     // 언마운트 1회만.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -515,6 +634,37 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
     if (body) setProjection(body.markdown)
     setPreview(true)
   }
+
+  /**
+   * 복귀 적용 — 크래시 복구 "원본으로 되돌리기"·[취소](`performCancel` — 스냅샷 전부)와
+   * [되살리기](stage-78 — 보존 패치에 **있는 필드만**)가 같은 함수를 쓴다. 본문·해설 교체는
+   * `BlockSurface.restore`(→ `editor.replaceBlocks` = 단일 undo 단계 — 아래 `performCancel` JSDoc).
+   * 적용 뒤 dirty — 저장은 호출부 몫(취소 = 명시 저장 · 되살리기 = 자동 저장).
+   */
+  const applyToEditor = useCallback((parts: Partial<DocBlockSnapshot>) => {
+    if (parts.content) contentRef.current?.restore(parts.content)
+    if (parts.explanation) explanationRef.current?.restore(parts.explanation)
+    if (parts.title !== undefined) setTitle(parts.title)
+    if (parts.choices !== undefined) setChoices(parts.choices)
+    if (parts.answer !== undefined) setAnswer(parts.answer)
+    if (parts.difficulty !== undefined) setDifficulty(parts.difficulty)
+    // 검토 치명 1 — `formRef.current`는 렌더 중에만 갱신되므로, 위 setState 직후 같은
+    // 이벤트 핸들러 안에서 곧바로 `saveNow`(→ `buildPatch`)를 부르면 아직 **편집분(되돌리기
+    // 이전) 값**을 읽는다. 화면은 복귀돼 보여도 서버엔 편집분이 남고, 그 값으로
+    // commitLiveSnapshot이 체크포인트를 잡아 [취소]가 비활성되며 재진입 시 편집분이 부활한다.
+    // `saveNow` 호출 **전에** formRef를 직접 적용 값으로 맞춘다(노트 표면의
+    // `titleRef.current = snap.title` 패턴과 동일).
+    const form = formRef.current
+    formRef.current = {
+      title: parts.title ?? form.title,
+      choices: parts.choices ?? form.choices,
+      answer: parts.answer ?? form.answer,
+      difficulty: parts.difficulty ?? form.difficulty,
+    }
+    dirtyRef.current = true
+    setState('dirty')
+    setChangedFromSnapshot(true)
+  }, [])
 
   /**
    * [취소](규약 C — ② 확정: 편집 세션 진입 시점 원본 스냅샷 복귀) — 체크포인트로 편집기
@@ -562,27 +712,7 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
       cancelRetryTimer.current = null
       const snap = liveSnapshotRef.current
       if (!snap) return
-      contentRef.current?.restore(snap.content)
-      if (snap.explanation) explanationRef.current?.restore(snap.explanation)
-      setTitle(snap.title)
-      setChoices(snap.choices)
-      setAnswer(snap.answer)
-      setDifficulty(snap.difficulty)
-      // 검토 치명 1 — `formRef.current`는 렌더 중에만 갱신되므로, 위 setState 직후 같은
-      // 이벤트 핸들러 안에서 곧바로 `saveNow`(→ `buildPatch`)를 부르면 아직 **편집분(되돌리기
-      // 이전) 값**을 읽는다. 화면은 복귀돼 보여도 서버엔 편집분이 남고, 그 값으로
-      // commitLiveSnapshot이 체크포인트를 잡아 [취소]가 비활성되며 재진입 시 편집분이 부활한다.
-      // `saveNow` 호출 **전에** formRef를 직접 스냅샷 값으로 맞춘다(노트 표면의
-      // `titleRef.current = snap.title` 패턴과 동일).
-      formRef.current = {
-        title: snap.title,
-        choices: snap.choices,
-        answer: snap.answer,
-        difficulty: snap.difficulty,
-      }
-      dirtyRef.current = true
-      setState('dirty')
-      setChangedFromSnapshot(true)
+      applyToEditor(snap)
       // 명시 저장(규약 B — 상시 [저장]과 같은 flush)으로 복귀분을 즉시 서버에 반영하고,
       // 성공하면 체크포인트도 이 복귀 시점으로 다시 잡는다(commitLiveSnapshot).
       // 검토 중요 1 — `opts.close`가 true면 **저장이 실제로 성공한 뒤에만**(`onSaved` 콜백)
@@ -596,8 +726,35 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
       // 조기 return 시 `onSaved`를 호출하는 처리를 남겨 뒀다(이미 저장된 상태로 취급).
       saveNow({ explicit: true, onSaved: opts?.close ? onClose : undefined })
     },
-    [saveNow, onClose],
+    [applyToEditor, saveNow, onClose],
   )
+
+  /**
+   * [되살리기](stage-78 §2 G) — 보존 패치 → 스냅샷 형태 변환(`patchToSnapshotParts` — 명시 저장
+   * 체크포인트 재커밋과 같은 함수) → 복귀 적용(`applyToEditor` — 크래시 복구·[취소]와 같은 함수,
+   * 있는 필드만) → dirty → **자동 저장**(`saveNow()` — 명시 아님: 체크포인트 무이동 → [취소]는
+   * 진입 시점 서버 내용으로). 보존본은 이 뒤 첫 저장 성공에서 지운다(지우는 때 ②).
+   */
+  const reviveUnsaved = () => {
+    if (!unsaved) return
+    const { parts, unsupported } = docPartsFromPayload(unsaved.payload)
+    if (unsupported > 0) {
+      setUnsavedError('되살릴 수 없는 형식입니다')
+      return
+    }
+    applyToEditor(parts)
+    revivedRef.current = true
+    setUnsaved(null)
+    setUnsavedError(null)
+    saveNow()
+  }
+
+  /** [버리기] 확정(지우는 때 ①). */
+  const discardUnsaved = () => {
+    clearUnsaved('doc', loadedDocId)
+    setUnsaved(null)
+    setUnsavedError(null)
+  }
 
   const saveDisabled = state === 'clean' || state === 'saving'
   // 규약 C — 변경분(체크포인트 대비)이 없으면 비활성. 규약 E 상한 — 스냅샷 확보 실패 시 비활성.
@@ -618,6 +775,17 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
 
   return (
     <div className="flex flex-col gap-3">
+      {/* stage-78 §2 G — 이탈 저장 실패 복구 안내. 크래시 복구 다이얼로그가 함께면 다이얼로그가
+          먼저다(모달이 위를 덮고, 띠 버튼은 결정이 날 때까지 비활성). */}
+      {unsaved && (
+        <UnsavedEditsBanner
+          savedAt={unsaved.savedAt}
+          errorMessage={unsavedError}
+          disabled={recoveryPrompt !== null}
+          onRevive={reviveUnsaved}
+          onDiscard={discardUnsaved}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <input
           value={title}
@@ -643,10 +811,12 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
           </button>
           <button
             type="button"
-            onClick={() => {
-              saveNow()
-              onClose()
-            }}
+            // stage-78 §2 G — 저장은 언마운트 정리(`sendUnmountSave`)가 맡는다. 종전 `saveNow(); onClose()`는
+            // 보낸 저장이 실패해도 곧바로 언마운트돼 콜백이 불리지 않고(구독자 0), dirty가 이미 false라
+            // 언마운트 저장도 돌지 않아 편집분이 소리 없이 사라졌다. 이제는 dirty면 정리에서 저장하고
+            // 실패하면 보존 + 토스트. (비행 중·조합 중이면 종전에도 미룬 타이머가 정리에서 지워져 결국
+            // 언마운트 저장이 보냈다 — 같은 경로 · 가드 `saveBlocked`는 양쪽 모두 저장 0 — 동일.)
+            onClick={onClose}
             className="min-h-[36px] rounded border border-border px-2 py-1 text-sm text-primary hover:bg-bg"
           >
             편집 종료
