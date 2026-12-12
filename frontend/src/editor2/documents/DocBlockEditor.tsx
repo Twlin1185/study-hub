@@ -17,7 +17,7 @@ import MarkdownView from '../../components/MarkdownView'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import Modal from '../../components/Modal'
 import type { DocumentDetail, DocumentType } from '../../api/types'
-import { ApiError } from '../../api/client'
+import { errMsg } from '../../utils/errMsg'
 import { useEditorTheme } from '../blocknote/schema'
 import BlockSurface, { type BlockSurfaceHandle } from './BlockSurface'
 import { readBlockFields, useUpdateDocumentBlocks, type DocumentBlocksPatch } from '../api/documents'
@@ -518,13 +518,7 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
           inFlight.current = false
           // 로컬 편집분을 버리지 않는다 — 다시 dirty로 돌리고 다음 주기에 재시도.
           dirtyRef.current = true
-          setErrorMessage(
-            error instanceof ApiError
-              ? error.message
-              : error instanceof Error
-                ? error.message
-                : '문서를 저장하지 못했습니다',
-          )
+          setErrorMessage(errMsg(error, '문서를 저장하지 못했습니다'))
           setState('error')
           // 검토 경미 ⑥ — `opts`(명시 저장 여부)를 재시도에도 그대로 넘긴다. `saveNow`만 넘기면
           // 재시도가 성공해도 `opts?.explicit`가 사라져 명시 저장의 재시도 성공이 체크포인트를
@@ -817,10 +811,12 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
           </button>
           <button
             type="button"
-            onClick={() => {
-              saveNow()
-              onClose()
-            }}
+            // stage-78 §2 G — 저장은 언마운트 정리(`sendUnmountSave`)가 맡는다. 종전 `saveNow(); onClose()`는
+            // 보낸 저장이 실패해도 곧바로 언마운트돼 콜백이 불리지 않고(구독자 0), dirty가 이미 false라
+            // 언마운트 저장도 돌지 않아 편집분이 소리 없이 사라졌다. 이제는 dirty면 정리에서 저장하고
+            // 실패하면 보존 + 토스트. (비행 중·조합 중이면 종전에도 미룬 타이머가 정리에서 지워져 결국
+            // 언마운트 저장이 보냈다 — 같은 경로 · 가드 `saveBlocked`는 양쪽 모두 저장 0 — 동일.)
+            onClick={onClose}
             className="min-h-[36px] rounded border border-border px-2 py-1 text-sm text-primary hover:bg-bg"
           >
             편집 종료

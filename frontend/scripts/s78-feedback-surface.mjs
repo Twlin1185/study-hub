@@ -209,6 +209,9 @@ try {
   holdToast(sid)
   advance(60_000)
   ok('ⓒ 정지(hold) 중에는 소멸 0', list().length === 1)
+  toast.success('S') // 정지 중 같은 성공이 다시 들어와도(중복 합치기) 타이머를 다시 켜지 않는다
+  advance(60_000)
+  ok('ⓒ 정지 중 같은 성공 재유입 → 정지 유지(소멸 0)', list().length === 1 && list()[0].id === sid)
   releaseToast(sid)
   advance(SUCCESS_MS - 1)
   ok('ⓒ 해제(release) 뒤 4초를 새로 센다 — 3999ms 아직 있음', list().length === 1)

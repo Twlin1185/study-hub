@@ -122,7 +122,7 @@ export default function NoteEditPage() {
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-3 p-4">
         <p className="text-sm text-wrong">
-          {noteQuery.error instanceof Error ? noteQuery.error.message : '노트를 불러오지 못했습니다'}
+          {errMsg(noteQuery.error, '노트를 불러오지 못했습니다')}
         </p>
         <Link to="/notes" className="text-sm text-accent">
           ← 목록으로
