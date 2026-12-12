@@ -6,7 +6,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { ApiError } from '../api/client'
 import { useRestoreDocument } from '../api/documents'
 import type { DocumentListItem, DocumentType } from '../api/types'
 import {
@@ -18,6 +17,7 @@ import {
   useTrashNotes,
 } from '../api/trash'
 import { parseServerDate, useRestoreNote, type NoteListItem } from '../editor2/api/notes'
+import { errMsg } from '../utils/errMsg'
 
 const PAGE_SIZE = 50
 
@@ -26,10 +26,6 @@ const TYPE_LABEL: Record<DocumentType, string> = {
   question: '문제',
   past_question: '기출',
   flashcard: '카드',
-}
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
 }
 
 function formatDateTime(iso: string): string {

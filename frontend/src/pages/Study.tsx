@@ -7,7 +7,7 @@ import InlineRichText from '../components/markdown/InlineRichText'
 import ProgressBar from '../components/ProgressBar'
 import Stepper from '../components/Stepper'
 import type { StepperStep } from '../components/Stepper'
-import { api, ApiError } from '../api/client'
+import { api } from '../api/client'
 import { useStudyTrack, useStudyEvent } from '../api/study'
 import { useDocument } from '../api/documents'
 import { useSubmitAttempt, useCreateQuizSession } from '../api/quiz'
@@ -17,6 +17,7 @@ import { useFontScale } from '../hooks/useFontScale'
 import { useDocStyle } from '../hooks/useDocStyle'
 import { findCategory, findNextSiblingId } from '../utils/tree'
 import ReportErrorButton from '../components/ReportErrorButton'
+import SubmitErrorNotice from '../components/SubmitErrorNotice'
 import { Button, Card, Icon, PageContainer, Skeleton } from '../components/ui'
 import { CIRCLED_DIGITS, formatAnswer } from '../utils/answerFormat'
 import type {
@@ -26,13 +27,10 @@ import type {
   QuizQuestion,
   StudyTrackItem,
 } from '../api/types'
+import { errMsg } from '../utils/errMsg'
 
 // F37 개념 트랙 = 하위 포함, concept+question 인터리브(기출 제외) — 설계 §5.5·§4.12.
 const CONCEPT_TRACK_TYPES: DocumentType[] = ['concept', 'question']
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
 
 function isQuestionType(type: string): boolean {
   return type === 'question' || type === 'past_question'
@@ -318,10 +316,13 @@ function StudyCard({
   const [cardShownAt, setCardShownAt] = useState(() => Date.now())
   // done 문제를 [다시 풀기]로 재도전하는 중인지 — 문서가 바뀌면 초기화(설계 §5.5).
   const [retryMode, setRetryMode] = useState(false)
+  // stage-78 §2 F — 제출 실패 1줄(문서가 바뀌면 사라진다).
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   useEffect(() => {
     setCardShownAt(Date.now())
     setRetryMode(false)
+    setSubmitError(null)
   }, [item.document_id])
 
   if (docQuery.isLoading) {
@@ -343,6 +344,7 @@ function StudyCard({
     if (answered || locked) return
     const myAnswer = String(choiceIndex + 1)
     const timeSpent = Math.max(0, Math.round((Date.now() - cardShownAt) / 1000))
+    setSubmitError(null)
     submitAttempt.mutate(
       {
         document_id: item.document_id,
@@ -353,6 +355,7 @@ function StudyCard({
       },
       {
         onSuccess: (result) => onAnswered(item.document_id, myAnswer, result),
+        onError: (e) => setSubmitError(errMsg(e, '잠시 뒤 다시 선택해 주세요.')),
       },
     )
   }
@@ -404,6 +407,7 @@ function StudyCard({
               </button>
             )
           })}
+          {answered == null && submitError && <SubmitErrorNotice message={submitError} />}
         </div>
       )}
 
@@ -900,6 +904,8 @@ function QuizStage({
   const [startError, setStartError] = useState<string | null>(null)
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState<Record<number, SessionAnswer>>({})
+  // stage-78 §2 F — 제출 실패 1줄(문항별 — 다음 문항으로 가면 사라진다).
+  const [submitError, setSubmitError] = useState<{ documentId: number; message: string } | null>(null)
   const [cardShownAt, setCardShownAt] = useState(() => Date.now())
   const startedRef = useRef(false)
 
@@ -944,10 +950,12 @@ function QuizStage({
     if (!q || answers[q.document_id] || submitAttempt.isPending) return
     const myAnswer = String(choiceIndex + 1)
     const timeSpent = Math.max(0, Math.round((Date.now() - cardShownAt) / 1000))
+    setSubmitError(null)
     submitAttempt.mutate(
       { document_id: q.document_id, category_id: categoryId, my_answer: myAnswer, time_spent: timeSpent, mode: 'quiz' },
       {
         onSuccess: (result) => setAnswers((prev) => ({ ...prev, [q.document_id]: { my_answer: myAnswer, result } })),
+        onError: (e) => setSubmitError({ documentId: q.document_id, message: errMsg(e, '잠시 뒤 다시 선택해 주세요.') }),
       },
     )
   }
@@ -1038,6 +1046,7 @@ function QuizStage({
           )
         })}
       </div>
+      {answered == null && submitError?.documentId === q.document_id && <SubmitErrorNotice message={submitError.message} />}
 
       {/* stage-62 §2 C — 판정 줄(판정 글자 + 위 [다음]) */}
       {answered && (

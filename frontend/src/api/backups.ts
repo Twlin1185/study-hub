@@ -17,6 +17,7 @@ export function useBackups() {
 export function useCreateBackup() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: () => api.post<CreateBackupResult>('/backups'),
     onSuccess: () => qc.invalidateQueries({ queryKey: backupKeys.all }),
   })
@@ -27,6 +28,7 @@ export function useCreateBackup() {
 export function useRestoreBackup() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (id: string) => api.post<void>(`/backups/${id}/restore`, { confirm: 'RESTORE' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: backupKeys.all }),
   })

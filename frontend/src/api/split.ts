@@ -24,6 +24,7 @@ export type SplitStartInput = ({ kind: 'file'; file: File } | { kind: 'url'; url
 // 시작과 동일하게 multipart(file) 또는 JSON({url})만 가려 보낸다.
 export function useStartSplit() {
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (input: SplitStartInput) => {
       const path = input.runId != null ? `/import/split?run_id=${input.runId}` : '/import/split'
       if (input.kind === 'file') {
@@ -41,6 +42,7 @@ export function useStartSplit() {
 export function useSplitAnalyze() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ splitId, engine, model }: { splitId: string; engine?: LlmEngine; model?: string }) =>
       api.post<SplitAnalyzeResponse>(`/import/split/${splitId}/analyze`, { engine, model }),
     onSuccess: () => qc.invalidateQueries({ queryKey: llmJobsKey }),
@@ -68,6 +70,7 @@ export function useSplitStatus(splitId: string | null, enabled = true) {
 export function useSplitEnqueue() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({
       splitId,
       selections,

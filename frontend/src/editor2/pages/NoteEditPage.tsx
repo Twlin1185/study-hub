@@ -52,6 +52,7 @@ import {
   writeNoteSnapshot,
   type NoteSnapshot,
 } from '../lib/noteSessionSnapshot'
+import { errMsg } from '../../utils/errMsg'
 
 /** 규약 C — 유휴 1.5초 · 최대 대기 10초. */
 const IDLE_MS = 1500
@@ -363,7 +364,7 @@ function EditableNote({
             inFlight.current = false
             // 로컬 편집분을 버리지 않는다 — 다시 dirty로 돌리고 다음 주기에 재시도한다.
             dirtyRef.current = true
-            setErrorMessage(error instanceof Error ? error.message : '노트를 저장하지 못했습니다')
+            setErrorMessage(errMsg(error, '노트를 저장하지 못했습니다'))
             setState('error')
             // 검토 경미 ⑥ — `opts`(명시 저장 여부)를 재시도에도 그대로 넘긴다. `saveNow`만 넘기면
             // 재시도가 성공해도 `opts?.explicit`가 사라져 명시 저장의 재시도 성공이 체크포인트를

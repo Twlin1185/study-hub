@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import { useDashboard } from '../api/dashboard'
 import { useSuggestions } from '../api/suggestions'
 import { useSettings, useUpdateSettings } from '../api/settings'
-import { ApiError } from '../api/client'
 import {
   distributeColumns,
   effectiveColumns,
@@ -16,16 +15,13 @@ import { WIDGET_COMPONENTS } from '../components/home/registry'
 import HomeEditor from '../components/home/HomeEditor'
 import { homeContainerWidthClass } from '../components/home/homeContainer'
 import { Button, Card, Icon, PageContainer, Skeleton } from '../components/ui'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 export default function HomePage() {
   const dashboardQuery = useDashboard()
   const suggestionsQuery = useSuggestions()
   const settingsQuery = useSettings()
-  const updateSettings = useUpdateSettings()
+  const updateSettings = useUpdateSettings({ errorSurface: 'local' })
   const { ref: contentRef, width: contentWidth } = useContentWidth()
 
   const [editing, setEditing] = useState(false)

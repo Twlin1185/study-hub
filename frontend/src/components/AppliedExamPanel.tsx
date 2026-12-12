@@ -12,7 +12,6 @@ import { jobUnavailable } from '../api/convert'
 import { useLlmStatus } from '../api/llm'
 import { useJobRecovery } from '../hooks/useJobRecovery'
 import { useExamSessionStore } from '../stores/examSession'
-import { ApiError } from '../api/client'
 import CategoryScopePicker from './CategoryScopePicker'
 import LlmJobProgress from './LlmJobProgress'
 import LlmErrorInfoView from './LlmErrorInfo'
@@ -27,6 +26,7 @@ import type {
   AppliedExamResult,
   LlmEngine,
 } from '../api/types'
+import { errMsg } from '../utils/errMsg'
 
 // 설계 §4.21(S19, F45) — 모의고사 구성 화면의 [AI 응용] 탭 본문. ① 범위·문항 수·엔진 선택 →
 // [생성 준비](prepare, LLM 0) → ② 사용량 확인(확인 없이 생성 불가) → [생성 시작](generate) →
@@ -61,10 +61,6 @@ const DISCARD_REASON_LABEL: Record<AppliedExamDiscardReason, string> = {
   missing_explanation: '해설 누락',
   bad_basis: '근거 문서 확인 불가',
   duplicate_of_source: '원본과 중복(복제 판정)',
-}
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
 }
 
 export default function AppliedExamPanel() {

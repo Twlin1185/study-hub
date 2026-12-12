@@ -6,7 +6,6 @@ import {
 } from '../../api/improve'
 import { jobUnavailable } from '../../api/convert'
 import { useJobRecovery } from '../../hooks/useJobRecovery'
-import { ApiError } from '../../api/client'
 import Modal from '../Modal'
 import LlmJobProgress from '../LlmJobProgress'
 import LlmErrorInfoView from '../LlmErrorInfo'
@@ -14,10 +13,7 @@ import LlmLimitBanner from '../LlmLimitBanner'
 import EngineSelect from '../EngineSelect'
 import type { LlmEngine } from '../../api/types'
 import { discardReasonLabel } from './labels'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../../utils/errMsg'
 
 const BILLING_LABEL: Record<string, string> = {
   subscription: '구독제(정액)',

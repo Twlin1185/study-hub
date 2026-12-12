@@ -5,15 +5,11 @@ import { writeExplanationExtraCache } from '../api/explanationExtra'
 import { useJobRecovery } from '../hooks/useJobRecovery'
 import { clearStoredRegenerateJob, getStoredRegenerateJob, setStoredRegenerateJob } from '../utils/regenerateJobs'
 import type { DocumentDetail, LlmEngine } from '../api/types'
-import { ApiError } from '../api/client'
 import MarkdownView from './MarkdownView'
 import ReportErrorButton from './ReportErrorButton'
 import LlmJobProgress from './LlmJobProgress'
 import LlmErrorInfoView from './LlmErrorInfo'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 interface RegenerateJobPanelProps {
   doc: DocumentDetail

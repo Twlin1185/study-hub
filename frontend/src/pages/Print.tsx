@@ -7,6 +7,7 @@ import QuizPrintView from '../components/print/QuizPrintView'
 import WrongNotePrintView from '../components/print/WrongNotePrintView'
 import { toLocalDateKey } from '../utils/serverDate'
 import { Icon } from '../components/ui'
+import { errMsg } from '../utils/errMsg'
 
 type PrintType = 'concept' | 'quiz' | 'wrong'
 
@@ -75,6 +76,9 @@ export default function PrintPage() {
           <section className="mb-4">
             <h2 className="mb-2 text-sm font-semibold text-primary">범위</h2>
             {treeQuery.isLoading && <p className="text-sm text-muted">불러오는 중…</p>}
+            {treeQuery.isError && (
+              <p className="text-sm text-wrong">{errMsg(treeQuery.error, '분류를 불러오지 못했습니다.')}</p>
+            )}
             {treeQuery.data && (
               <CategoryScopePicker nodes={treeQuery.data} selectedId={categoryId} onSelect={setCategoryId} />
             )}

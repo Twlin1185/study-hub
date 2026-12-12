@@ -54,6 +54,7 @@ export function useRunDetail(id: number | null, opts?: { enabled?: boolean; refe
 export function useDismissRun() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (id: number) => dismissRun(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: importRunKeys.all }),
   })
@@ -62,6 +63,7 @@ export function useDismissRun() {
 export function useAdoptLegacy() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'background' },
     mutationFn: adoptLegacy,
     onSuccess: () => qc.invalidateQueries({ queryKey: importRunKeys.all }),
   })

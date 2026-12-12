@@ -22,10 +22,7 @@ import MarkdownView from './MarkdownView'
 import LlmJobProgress from './LlmJobProgress'
 import LlmErrorInfoView from './LlmErrorInfo'
 import EngineSelectCollapsible from './EngineSelectCollapsible'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 // ExplainJobPanel 전례(§4.20 결정 ④ · F35) — 과금형 1줄 표기용.
 const BILLING_LABEL: Record<string, string> = {

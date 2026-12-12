@@ -1,11 +1,7 @@
 import { useState } from 'react'
 import { useFetchAdapters, useSetQnetKey, useDeleteQnetKey } from '../../api/fetch'
-import { ApiError } from '../../api/client'
 import { Icon } from '../ui'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../../utils/errMsg'
 
 // 설계 §4.13(S14)·§5.11 — 큐넷 오픈API 서비스키 카드. F34 LlmEngineSection의 API 키 카드 UX를
 // 그대로 미러한다: 즉석 검증 실패 사유 표시 → 성공 시에만 suffix 마스킹 표시, 삭제 버튼.

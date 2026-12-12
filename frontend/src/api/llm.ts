@@ -11,6 +11,7 @@ import type {
   LlmStatusResponse,
   LoginEngineResponse,
 } from './types'
+import type { MutationErrorOpts } from './queryClient'
 
 // 설계 §4.11 (S8) — 엔진 진단·API 키 관리.
 export const llmKeys = {
@@ -49,6 +50,7 @@ export function activeJobCount(data: LlmJobsResponse | undefined): number {
 export function useCancelLlmJob() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (jobId: string) => api.post<LlmJobCancelResponse>(`/llm/jobs/${jobId}/cancel`),
     onSettled: () => qc.invalidateQueries({ queryKey: llmJobsKey }),
   })
@@ -58,9 +60,10 @@ export function useCancelLlmJob() {
 // JobCenterPanel)와, [분할 반입] 시작 직후 원 실패 잡 자동 정리(Import.tsx onSplitStarted) 둘 다
 // 이 훅을 쓴다. running/queued=409·미존재=404는 호출부가 message를 그대로 렌더/무시하는 것이
 // 책임(§3 에러 규약) — 여기서는 성공 시 목록만 무효화한다.
-export function useDismissLlmJob() {
+export function useDismissLlmJob(opts?: MutationErrorOpts) {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: opts?.errorSurface, errorTitle: '작업 목록을 정리하지 못했습니다' },
     mutationFn: (jobId: string) => api.delete<LlmJobDismissResponse>(`/llm/jobs/${jobId}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: llmJobsKey }),
   })
@@ -69,6 +72,7 @@ export function useDismissLlmJob() {
 export function usePauseLlmQueue() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: () => api.post<LlmQueuePauseResponse>('/llm/queue/pause'),
     onSuccess: () => qc.invalidateQueries({ queryKey: llmJobsKey }),
   })
@@ -77,6 +81,7 @@ export function usePauseLlmQueue() {
 export function useResumeLlmQueue() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: () => api.post<LlmQueuePauseResponse>('/llm/queue/resume'),
     onSuccess: () => qc.invalidateQueries({ queryKey: llmJobsKey }),
   })
@@ -93,9 +98,10 @@ export function useLlmStatus() {
 // 일반 최초 로드는 이 경로를 타지 않는다(강제 진단 = 실제 CLI 호출). 로그인 폴링은 `engineId`를
 // 넘겨 **그 엔진 하나만** 강제 진단한다(다른 CLI 엔진의 `claude -p ping` 실호출 방지).
 // 성공 시 결과를 useLlmStatus와 같은 쿼리 캐시에 반영해 화면이 즉시 갱신되게 한다.
-export function useRefreshLlmStatus() {
+export function useRefreshLlmStatus(opts?: MutationErrorOpts) {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: opts?.errorSurface, errorTitle: '엔진 상태를 확인하지 못했습니다' },
     mutationFn: (engineId: LlmEngineId | void) =>
       api.get<LlmStatusResponse>(`/llm/status?refresh=1${engineId ? `&engine=${engineId}` : ''}`),
     onSuccess: (data) => qc.setQueryData(llmKeys.status, data),
@@ -106,6 +112,7 @@ export function useRefreshLlmStatus() {
 export function useSetApiKey() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (key: string) => api.post<ApiKeyResponse>('/llm/api-key', { key }),
     onSuccess: () => qc.invalidateQueries({ queryKey: llmKeys.status }),
   })
@@ -114,6 +121,7 @@ export function useSetApiKey() {
 export function useDeleteApiKey() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorTitle: 'API 키를 삭제하지 못했습니다' },
     mutationFn: () => api.delete<void>('/llm/api-key'),
     onSuccess: () => qc.invalidateQueries({ queryKey: llmKeys.status }),
   })
@@ -124,6 +132,7 @@ export function useDeleteApiKey() {
 export function useInstallEngine() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (engineId: LlmEngineId) => api.post<InstallEngineResponse>(`/llm/engines/${engineId}/install`),
     onSuccess: () => qc.invalidateQueries({ queryKey: llmKeys.status }),
   })
@@ -134,6 +143,7 @@ export function useInstallEngine() {
 // refreshStatus로 직접 처리(즉시 시작 상태만 알려주는 응답이라 여기서 invalidate해도 의미 없음).
 export function useStartCliLogin() {
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (engineId: LlmEngineId) => api.post<LoginEngineResponse>(`/llm/engines/${engineId}/login`),
   })
 }

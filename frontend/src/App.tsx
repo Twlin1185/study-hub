@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './components/Layout'
+import PageFallback from './components/PageFallback'
+import RouteErrorBoundary from './components/RouteErrorBoundary'
 import { useApplyThemeCustom } from './hooks/useApplyThemeCustom'
 import HomePage from './pages/Home'
 import ExplorePage from './pages/Explore'
@@ -38,8 +40,11 @@ const TrashPage = lazy(() => import('./pages/Trash'))
 function App() {
   // 전역 테마 커스텀 주입(S28 — F53 ①, 설계 §4.26 ③·§7) — 신규 스토어 없음, App 최상단 1회.
   useApplyThemeCustom()
+  // 경계(stage-78 §2 E) — 셸(Layout)은 살려 둔 채 화면 영역만 감싼다. 다른 화면으로 가면(pathname) 초기화.
+  const { pathname } = useLocation()
   return (
     <Layout>
+      <RouteErrorBoundary resetKey={pathname}>
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/explore" element={<ExplorePage />} />
@@ -65,7 +70,7 @@ function App() {
         <Route
           path="/notes"
           element={
-            <Suspense fallback={null}>
+            <Suspense fallback={<PageFallback />}>
               <NoteListPage />
             </Suspense>
           }
@@ -73,7 +78,7 @@ function App() {
         <Route
           path="/notes/:id"
           element={
-            <Suspense fallback={null}>
+            <Suspense fallback={<PageFallback />}>
               <NoteEditPage />
             </Suspense>
           }
@@ -81,7 +86,7 @@ function App() {
         <Route
           path="/editor2-poc"
           element={
-            <Suspense fallback={null}>
+            <Suspense fallback={<PageFallback />}>
               <Editor2PocPage />
             </Suspense>
           }
@@ -89,13 +94,14 @@ function App() {
         <Route
           path="/trash"
           element={
-            <Suspense fallback={null}>
+            <Suspense fallback={<PageFallback />}>
               <TrashPage />
             </Suspense>
           }
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </RouteErrorBoundary>
     </Layout>
   )
 }

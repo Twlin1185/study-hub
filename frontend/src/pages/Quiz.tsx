@@ -5,9 +5,9 @@ import { useSettings } from '../api/settings'
 import { useCreateQuizSession } from '../api/quiz'
 import { useQuizSessionStore } from '../stores/quizSession'
 import type { QuizMode } from '../api/types'
-import { ApiError } from '../api/client'
 import CategoryScopePicker from '../components/CategoryScopePicker'
 import QuizExamTabs from '../components/QuizExamTabs'
+import { errMsg } from '../utils/errMsg'
 
 const MODE_OPTIONS: { value: QuizMode; label: string }[] = [
   { value: 'sequential', label: '순차' },
@@ -15,10 +15,6 @@ const MODE_OPTIONS: { value: QuizMode; label: string }[] = [
   { value: 'wrong_only', label: '오답만' },
   { value: 'bookmarked', label: '북마크만' },
 ]
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
 
 // 설계 §5.6 — 퀴즈 설정 화면. 범위(트리)·모드·문항 수를 골라 quiz/session을 생성하고
 // zustand quizSession 스토어에 담아 /quiz/run으로 이동한다.

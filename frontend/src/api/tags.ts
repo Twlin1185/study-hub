@@ -21,6 +21,7 @@ function invalidateTagRelated(qc: ReturnType<typeof useQueryClient>) {
 export function useMergeTags() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: MergeTagsRequest) => api.post<MergeTagsResponse>('/tags/merge', body),
     onSuccess: () => invalidateTagRelated(qc),
   })
@@ -38,6 +39,7 @@ export function useSimilarTags() {
 export function useRenameTag() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ id, name }: { id: number; name: string }) => api.patch<Tag>(`/tags/${id}`, { name }),
     onSuccess: () => invalidateTagRelated(qc),
   })
@@ -47,6 +49,7 @@ export function useRenameTag() {
 export function useDeleteTag() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (id: number) => api.delete<void>(`/tags/${id}`),
     onSuccess: () => invalidateTagRelated(qc),
   })

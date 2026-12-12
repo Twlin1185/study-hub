@@ -2,10 +2,10 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useSearch } from '../api/search'
-import { ApiError } from '../api/client'
 import type { DocumentType } from '../api/types'
 import { safeSnippetHtml } from '../utils/snippet'
 import { Button, Input, PageContainer } from '../components/ui'
+import { errMsg } from '../utils/errMsg'
 
 const TYPE_LABEL: Record<DocumentType, string> = {
   concept: '개념',
@@ -15,10 +15,6 @@ const TYPE_LABEL: Record<DocumentType, string> = {
 }
 
 const PAGE_SIZE = 30
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
 
 // 설계 §4.9(v1.5), §5 — 검색 결과 화면. 타입 배지·스니펫(하이라이트) 통합, 클릭 시 문서 상세
 // 이동. 응답은 §3 페이지 봉투({items, total, page, size}).

@@ -7,7 +7,6 @@ import {
 } from '../../api/improve'
 import { jobUnavailable } from '../../api/convert'
 import { useJobRecovery } from '../../hooks/useJobRecovery'
-import { ApiError } from '../../api/client'
 import Modal from '../Modal'
 import LlmJobProgress from '../LlmJobProgress'
 import LlmErrorInfoView from '../LlmErrorInfo'
@@ -15,10 +14,7 @@ import LlmLimitBanner from '../LlmLimitBanner'
 import EngineSelect from '../EngineSelect'
 import type { ImproveProposalListItem, LlmEngine } from '../../api/types'
 import { ORIGIN_LABEL, REGRESSION_OUTCOME_BADGE_CLASS, REGRESSION_OUTCOME_LABEL, kindLabel } from './labels'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../../utils/errMsg'
 
 const BILLING_LABEL: Record<string, string> = {
   subscription: '구독제(정액)',

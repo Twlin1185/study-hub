@@ -1,4 +1,4 @@
-// CI·로컬 공용 검증 러너 — DB·서버 없이 도는 s*.mjs 13개를 순차 실행한다.
+// CI·로컬 공용 검증 러너 — DB·서버 없이 도는 s*.mjs 14개를 순차 실행한다.
 // 중간에 멈추지 않고 전부 돌린 뒤 실패 목록을 요약하고, 하나라도 실패하면 exit 1.
 // (s30은 git 이력 `86d171d~1`을 읽는다 — CI checkout은 fetch-depth: 0 필요)
 import { spawnSync } from 'node:child_process'
@@ -21,6 +21,7 @@ const SCRIPTS = [
   's47-mark-escape',
   's72-session-persist',
   's73-flashcard-leave',
+  's78-feedback-surface',
 ]
 
 const failed = []

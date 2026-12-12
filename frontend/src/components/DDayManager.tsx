@@ -2,12 +2,8 @@ import { useState } from 'react'
 import { useCategoryTree, useUpdateCategory } from '../api/categories'
 import { useSettings, useUpdateSettings } from '../api/settings'
 import type { CustomDDay } from '../api/types'
-import { ApiError } from '../api/client'
 import { findCategory, flattenCategories } from '../utils/tree'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 function newId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -124,7 +120,7 @@ function ExamDateSection() {
 
 function CustomDDaySection() {
   const settingsQuery = useSettings()
-  const updateSettings = useUpdateSettings()
+  const updateSettings = useUpdateSettings({ errorSurface: 'local' })
   const customDDays = settingsQuery.data?.['ddays.custom'] ?? []
 
   const [label, setLabel] = useState('')

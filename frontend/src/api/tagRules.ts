@@ -19,6 +19,7 @@ export function useTagRules() {
 export function useCreateTagRule() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: TagRuleInput) => api.post<TagRule>('/tag-rules', body),
     onSuccess: () => qc.invalidateQueries({ queryKey: tagRuleKeys.all }),
   })
@@ -27,6 +28,7 @@ export function useCreateTagRule() {
 export function useUpdateTagRule() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ id, ...body }: { id: number } & Partial<TagRuleInput>) =>
       api.patch<TagRule>(`/tag-rules/${id}`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: tagRuleKeys.all }),
@@ -36,6 +38,7 @@ export function useUpdateTagRule() {
 export function useDeleteTagRule() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorTitle: '규칙을 삭제하지 못했습니다' },
     mutationFn: (id: number) => api.delete<void>(`/tag-rules/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: tagRuleKeys.all })
@@ -48,6 +51,7 @@ export function useDeleteTagRule() {
 export function useScanTagRule() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorTitle: '규칙 검사를 실행하지 못했습니다' },
     mutationFn: (id: number) => api.post<TagRuleScanResult>(`/tag-rules/${id}/scan`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['suggestions'] }),
   })
@@ -57,6 +61,7 @@ export function useScanTagRule() {
 export function useUnlinkTagRule() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorTitle: '규칙 연결을 해제하지 못했습니다' },
     mutationFn: (id: number) => api.post<TagRuleUnlinkResult>(`/tag-rules/${id}/unlink`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: documentKeys.all })

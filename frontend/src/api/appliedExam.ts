@@ -30,6 +30,7 @@ export const appliedExamKeys = {
 // (서버 재시작 시 소실 = 재실행, 무비용). 범위 과대(200,000자 초과)·근거 0건은 422.
 export function usePrepareAppliedExam() {
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: AppliedExamPrepareRequest) =>
       api.post<AppliedExamPrepareResponse>('/applied-exam/prepare', body),
   })
@@ -44,6 +45,7 @@ export function usePrepareAppliedExam() {
 export function useStartAppliedExamGenerate() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({
       genId,
       engine,
@@ -76,6 +78,7 @@ export function useAppliedExamStatus(genId: string | null) {
 export function useSubmitAppliedExam() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: ExamSubmitRequest) => api.post<ExamSubmitResponse>('/applied-exam/submit', body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['review-notes'] })

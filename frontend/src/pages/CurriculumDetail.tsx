@@ -14,17 +14,13 @@ import { useCreateQuizSession } from '../api/quiz'
 import { useQuizSessionStore } from '../stores/quizSession'
 import type { CategoryNode, CategoryStageProgress, DocumentType, StageCount } from '../api/types'
 import { findCategory } from '../utils/tree'
-import { ApiError } from '../api/client'
 import CategoryFormModal from '../components/CategoryFormModal'
 import MoveCategoryModal from '../components/MoveCategoryModal'
 import DeleteCategoryModal from '../components/DeleteCategoryModal'
 import CategoryAccuracyBar from '../components/CategoryAccuracyBar'
 import DocEditor from '../components/DocEditor'
 import { Button, Icon, PageContainer, Skeleton } from '../components/ui'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 type ModalState =
   | { kind: 'none' }

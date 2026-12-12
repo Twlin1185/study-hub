@@ -1,4 +1,3 @@
-import { ApiError } from '../../api/client'
 import type {
   ImportAction,
   ImportItem,
@@ -25,10 +24,6 @@ export const TYPE_LABEL: Record<string, string> = {
   question: '문제',
   past_question: '기출',
   flashcard: '카드',
-}
-
-export function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
 }
 
 export function toggleValue<T>(values: T[], value: T): T[] {

@@ -20,6 +20,7 @@ const POLL_INTERVAL_MS = 2000
 export function useUploadAnswerKey() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ file, categoryId }: { file: File; categoryId: number }) => {
       const form = new FormData()
       form.append('file', file)
@@ -38,6 +39,7 @@ export function useUploadAnswerKey() {
 export function useStartAnswerKeyProcess() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ keyId, engine, model }: { keyId: string; engine?: LlmEngine; model?: string }) =>
       api.post<ConvertJobStartResponse>(`/import/answer-key/${keyId}/process`, { engine, model }),
     onSuccess: () => {
@@ -64,6 +66,7 @@ export function useAnswerKeyStatus(keyId: string | null) {
 export function useApplyAnswerKey() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ keyId, documentIds }: { keyId: string; documentIds: number[] }) =>
       api.post<AnswerKeyApplyResult>(`/import/answer-key/${keyId}/apply`, { document_ids: documentIds }),
     onSuccess: () => {

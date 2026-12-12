@@ -9,6 +9,7 @@ import type { UploadImageResponse } from './types'
 // (BlockSurface)의 이미지 업로드 파이프라인 — stage-43 F-1로 구 편집기 방언 위젯은 퇴역).
 export function useUploadImage() {
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (file: File) => {
       const form = new FormData()
       form.append('file', file)

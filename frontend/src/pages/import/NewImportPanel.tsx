@@ -13,7 +13,7 @@ import AnswerKeyImportWizard from '../../components/AnswerKeyImportWizard'
 import SplitImportWizard from '../../components/SplitImportWizard'
 import type { SplitInitialSource } from '../../components/SplitImportWizard'
 import CategoryPathField, { categoryPathError, normalizeCategoryPath } from '../../components/CategoryPathField'
-import { errMsg } from './importShared'
+import { errMsg } from '../../utils/errMsg'
 import type { ImportPreviewResponse, LlmEngine, SplitEnqueueJobItem } from '../../api/types'
 
 // [새 반입] 패널(설계 §5.9 [S56] D) — stage-55 소스 세그먼트 4 + 시작 패널(규약 A~F)을 접힘/펼침으로 품는다.

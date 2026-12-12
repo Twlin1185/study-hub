@@ -58,6 +58,7 @@ export function useExplanationExtraCache(documentId: number) {
 export function useStartExplanationExtra() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({
       documentId,
       engine,
@@ -93,6 +94,7 @@ export function useExplanationExtraJob(documentId: number | null, jobId: string 
 export function useDeleteExplanationExtra() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ documentId }: { documentId: number }) =>
       api.delete<void>(`/documents/${documentId}/explanation-extra`),
     onSuccess: (_data, variables) => {

@@ -1,12 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useApplySuggestions, useSuggestions } from '../api/suggestions'
-import { ApiError } from '../api/client'
 import ImproveInbox from '../components/ImproveInbox'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 type InboxTab = 'classify' | 'improve'
 
@@ -112,7 +108,7 @@ export default function SuggestionsPage() {
       {suggestionsQuery.isError && (
         <p className="text-sm text-wrong">{errMsg(suggestionsQuery.error, '제안 목록을 불러오지 못했습니다.')}</p>
       )}
-      {suggestionsQuery.data && items.length === 0 && (
+      {suggestionsQuery.data && !suggestionsQuery.isError && items.length === 0 && (
         <p className="text-sm text-muted">대기 중인 제안이 없습니다.</p>
       )}
 

@@ -5,6 +5,7 @@ import type { AttemptRequest, AttemptResponse, QuizSessionRequest, QuizSessionRe
 // 퀴즈 세션 생성 — 응답에 정답·해설 없음 (서버 채점 원칙, 설계 §8)
 export function useCreateQuizSession() {
   return useMutation({
+    meta: { errorSurface: 'local', errorTitle: '퀴즈를 시작하지 못했습니다' },
     mutationFn: (body: QuizSessionRequest) => api.post<QuizSessionResponse>('/quiz/session', body),
   })
 }
@@ -13,6 +14,7 @@ export function useCreateQuizSession() {
 export function useSubmitAttempt() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: AttemptRequest) => api.post<AttemptResponse>('/attempts', body),
     onSuccess: (_data, variables) => {
       qc.invalidateQueries({ queryKey: ['review-notes'] })

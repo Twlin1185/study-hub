@@ -8,13 +8,13 @@ import {
   useMoveCategory,
   useUpdateCategory,
 } from '../api/categories'
-import { ApiError } from '../api/client'
 import ProgressBar from '../components/ProgressBar'
 import CategoryFormModal from '../components/CategoryFormModal'
 import MoveCategoryModal from '../components/MoveCategoryModal'
 import DeleteCategoryModal from '../components/DeleteCategoryModal'
 import { Button, PageContainer, Skeleton } from '../components/ui'
 import type { CategoryNode, CategoryStageProgress } from '../api/types'
+import { errMsg } from '../utils/errMsg'
 
 // 하위 포함 타입별 문서 수 줄(F-1) — 0인 타입은 생략, 셋 다 0 = '문서 없음'.
 function typeCountText(sp: CategoryStageProgress): string {
@@ -23,10 +23,6 @@ function typeCountText(sp: CategoryStageProgress): string {
   if (sp.question.total > 0) parts.push(`문제 ${sp.question.total}`)
   if (sp.past_question.total > 0) parts.push(`기출 ${sp.past_question.total}`)
   return parts.length > 0 ? parts.join(' · ') : '문서 없음'
-}
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
 }
 
 type ModalState =

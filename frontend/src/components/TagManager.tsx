@@ -5,10 +5,7 @@ import { ApiError } from '../api/client'
 import type { Tag, TagSimilarPair } from '../api/types'
 import ConfirmDialog from './ConfirmDialog'
 import Modal from './Modal'
-
-function errMsg(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback
-}
+import { errMsg } from '../utils/errMsg'
 
 // 409(중복·사용 중)는 사용자에게 "병합을 사용하세요"로 안내한다(설계 §5.11).
 function renameErrorMessage(e: unknown): string {

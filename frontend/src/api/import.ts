@@ -19,6 +19,7 @@ export interface ImportPreviewInput {
 // JSON 파일의 필드명은 명세에 명시되어 있지 않아 'file'로 가정 — 최종 보고 참고.
 export function useImportPreview() {
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: ({ jsonFile, sourceFile }: ImportPreviewInput) => {
       const form = new FormData()
       form.append('file', jsonFile)
@@ -34,6 +35,7 @@ export function useImportPreview() {
 export function useApplyExamContext(previewId: string) {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: ImportExamContextRequest) =>
       api.post<ImportPreviewResponse>(`/import/preview/${encodeURIComponent(previewId)}/exam-context`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: settingsKeys.all }),
@@ -43,6 +45,7 @@ export function useApplyExamContext(previewId: string) {
 export function useImportCommit() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (body: ImportCommitRequest) => api.post<ImportCommitResult>('/import/commit', body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: documentKeys.all })
@@ -60,6 +63,7 @@ export function useImportCommit() {
 // 404(RunCard가 인라인 에러로 표시).
 export function useMergePreviews() {
   return useMutation({
+    meta: { errorSurface: 'local' },
     mutationFn: (previewIds: string[]) =>
       api.post<ImportPreviewResponse>('/import/preview/merge', { preview_ids: previewIds }),
   })
