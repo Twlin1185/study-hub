@@ -37,7 +37,7 @@ import { writeClipboardText } from '../utils/clipboardWrite'
 import { errMsg } from '../utils/errMsg'
 import { ApiError } from '../api/client'
 // stage-78 §2 G — 이탈 저장 보존본 확인만(작은 순수 모듈 — 편집기 지연 청크를 끌어오지 않는다).
-import { readUnsaved } from '../editor2/lib/unsavedEdits'
+import { readUnsaved, UNSAVED_CHANGED_EVENT } from '../editor2/lib/unsavedEdits'
 
 // 에디터 v2 문서 편집 표면(S35 — 이 단계의 새 편집기 **유일한 진입점**). BlockNote·Mantine 번들이
 // 초기 청크에 섞이지 않게 **lazy 청크**로만 들어온다(R37 — 초기 청크 증가 ≤ 5KB가 DoD).
@@ -131,11 +131,24 @@ export default function DocumentDetailPage() {
   const doc = docQuery.data
 
   // stage-78 §2 G — 보기 모드 1줄 "저장하지 못한 편집이 있습니다 — [편집 열기]"(편집에 들어가야만
-  // 보이는 안내 금지). localStorage는 문서 진입 시 1회 + 편집 표면이 닫힐 때 1회만 다시 읽는다
-  // (그 사이 [되살리기]·[버리기]가 보존본을 지웠을 수 있다).
+  // 보이는 안내 금지). localStorage는 문서 진입·편집 표면 닫힘 시 읽고, 보존본 쓰기·삭제 때
+  // `studyhub:unsaved-changed`(같은 탭) 이벤트로 다시 읽는다 — [편집 종료]의 언마운트 저장은 실패가
+  // 비동기로 확정돼 닫힘 렌더의 동기 읽기가 놓치기 때문이다.
+  const [unsavedRev, setUnsavedRev] = useState(0)
+  useEffect(() => {
+    if (documentId == null) return
+    const onChanged = (e: Event) => {
+      const d = (e as CustomEvent<{ surface?: string; id?: number }>).detail
+      if (d?.surface === 'doc' && d.id === documentId) setUnsavedRev((n) => n + 1)
+    }
+    window.addEventListener(UNSAVED_CHANGED_EVENT, onChanged)
+    return () => window.removeEventListener(UNSAVED_CHANGED_EVENT, onChanged)
+  }, [documentId])
   const hasUnsaved = useMemo(
     () => documentId != null && !blockEditing && readUnsaved('doc', documentId) != null,
-    [documentId, blockEditing],
+    // unsavedRev = 이벤트로 재읽기를 강제하는 버전 카운터(본문에서 읽지 않는다).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [documentId, blockEditing, unsavedRev],
   )
 
   // 문서가 바뀔 때마다 정답·해설은 기본 가림 상태로 초기화한다.

@@ -1,6 +1,6 @@
 # Stage 78 — V3-09 피드백·오류 표면: 경계 화면 · 전역 토스트 · 오류 문구 1곳 · 제출·이탈 저장 실패 안내 (v2.0.x · 핵심)
 
-> 상태: **착수 전**(편성 2026-12-12 · 번호 78(stage-index 마지막 = 77 — 착수 전 · 병행 편성) · 기준 = main `50f41dc`(v2.09.5 발행 뒤) · 선행 = V3-08(충족 — stage-72) · 진행 중 stage 0(stage-54 캡처 = 착수 전 보류 그대로 · stage-77 = 착수 전 — 경계 §2 K)) · **사용자 확정 = D-V3 ⓐ + 토스트 위치·지속 시간(2026-12-12 회신 — §2 A)** · 그 밖의 §2는 위임 판정 — **권고안 확정(사후 확인) 6건**(§2 C·D·E·F·G·H — stage-72·73 관례 · 이견이 오면 해당 규약만 교체) · **사용자 확정 대기 0** · 사용자 확인 항목 2(폰 실기기 토스트 위치 · PC 사용감 — §5).
+> 상태: **완료(2026-12-13 · v2.10.1 발행 대기 → 같은 사이클 발행)** — 구현 PR #206(PR-A+B) · #207(PR-C) · 완료 PR(확정 검토 경미 수정 + 문서) · **Opus 확정 검토 조건부 통과(치명 0 · 중요 0 · 경미 4 → 3 수정 · 1 기록) + 수정분 재검토 통과(경미 1 → 수정)** · 서버 꺼짐 실측 V-4 ⓐ~ⓗ·V-5 통과(ⓑ 플래시카드 판정만 데이터 부재로 북마크 경로 갈음) · 범위 밖 FB-63 등재 · **사용자 확인 ⑨⑩ + 사후 확인 6건 = 발행 시점 미실시(발행 뒤 확인)** · 경위 = §7. (편성 2026-12-12 · 기준 = main `50f41dc` · 사용자 확정 = D-V3 ⓐ + 토스트 위치·지속 시간(§2 A) · 그 밖 §2 = 위임 판정)
 > **버전 영향: 핵심**(CHANGELOG 머리 규약 ③ "새 기능 표면"): 전역 토스트 · 경계 화면 · 이탈 저장 실패 복구 안내 = 새 UI 표면(`v3.plan.md` "V3-09 (핵심 — 새 UI 표면)"과 일치). DDL 0 · 엔드포인트 0 · 요청·응답 바이트 0 · **백엔드 diff 0** · settings 키 0 · 새 라우트 0 · 신규 의존 0 · 새 색 토큰 0. → 산출 버전 = 규약 ② MM+1·PP=1 = **v2.10.1 예정**(stage-77(사소)이 먼저 완료돼도 같은 번호 — 완료 순서로 확정). 마스터 §14 **M46** 행 추가(핵심) · §5 F 행 **추가 없음**(근거 §2 L) · §15 R 신설 0.
 > 생성 경위: `backlog.md` §1 **V3-P3**(정본 `v3.plan.md` §4 P3 **V3-09** · §6 감사 발견 "ErrorBoundary 0 · 토스트 0 · 제출/이탈 저장 실패 삼킴 · `ApiError` 비JSON" · §5 결정 **D-V3**). 사용자 편성 확정 2026-12-12(범위 = **V3-09 단독** — V3-10 러너 수렴·FB-39(D-V1)·시험 모드 별지 아님). `v3.plan.md` §7 "편성 전 실화면 실측"은 이 단계에 한해 **§3 B-0(착수 실측)으로 이행**(stage-72 전례 — 편성 시점 사용자 서버 미기동 · 범위는 코드 실측으로 확정 · 실측 결과가 §2 전제를 깨면 구현 중단 → 메인 세션 보고).
 > 정본 포인터: 설계 screens **§5.19 `[S78]`**(화면 계약 — 이 문서 §2의 요약) · screens **§7 `[S78]`**(상태·저장소) · 포인터 1줄 = §5.3·§5.5·§5.6·§5.16 · 설계 색인 §3 에러 포맷(서버 봉투 — 무변) · 토큰 §6(신설 0 — 기존 클래스만) · R37(엔트리 청크 기준선) · R40·D10(신규 의존 0) · 불변 규칙 1(무접촉 — §2 F)·2(무접촉 — 서버 무변)·5(토큰만)·7(sm2 무접촉 — 나머지 실행 스모크)·9·10 · 서버 구동 규약(§2 J).
@@ -125,56 +125,56 @@
 
 ### 묶음 B — 착수 실측(구현자 · 코드 0)
 
-- [ ] B-0 실화면 실측(`v3.plan.md` §7 이행분 — §2 J 임시 서버 · PC + 390px): ⓐ 서버를 끈 상태의 **현행 기준선** — 퀴즈 답 선택 · 학습 문제 답 선택 · 플래시카드 판정 · 북마크 토글 · 노트 편집 후 다른 화면 이동 · 문서 편집 후 [편집 종료]/이동 · 처음 여는 lazy 화면(`/notes`·`/trash`) 이동 · 정적 화면 이동 각 경로에서 **무엇이 보이는지(무표시·영어 문구·빈 화면)** 기록 ⓑ 라우트 24 전수: 조회 실패 시 화면 안 표시 유무(§2 C 마지막 줄 대상 목록) ⓒ 뮤테이션 87 전수 분류표(훅 · 소비처 · 분류 `local`/`background`/기본 · 혼합 여부 · `errorTitle`) → §7 ⓓ 성공 흔적 없는 동작 목록(§2 C 성공 토스트 대상 — 0건 가능) ⓔ 오류 문구 지점 재Grep(§1 55 대비 변동 시 §2 D 규칙으로 재분류) ⓕ 전제 확인: `useSubmitAttempt` 소비처 4 · 제출 실패 뒤 같은 보기 재선택 가능(가드 해제) · 언마운트 저장 2곳 외 0 — 하나라도 어긋나면 **구현 중단 → 메인 세션 보고**
-- [ ] B-1 기준선 수치: `npm run typecheck` 0 · `lint:ci` 경고 수 · `verify` 통과 수 · `build` 엔트리 청크 바이트(R37) · `invariant-scan.ps1` PASS
+- [x] B-0 실화면 실측(`v3.plan.md` §7 이행분 — §2 J 임시 서버 · PC + 390px): ⓐ 서버를 끈 상태의 **현행 기준선** — 퀴즈 답 선택 · 학습 문제 답 선택 · 플래시카드 판정 · 북마크 토글 · 노트 편집 후 다른 화면 이동 · 문서 편집 후 [편집 종료]/이동 · 처음 여는 lazy 화면(`/notes`·`/trash`) 이동 · 정적 화면 이동 각 경로에서 **무엇이 보이는지(무표시·영어 문구·빈 화면)** 기록 ⓑ 라우트 24 전수: 조회 실패 시 화면 안 표시 유무(§2 C 마지막 줄 대상 목록) ⓒ 뮤테이션 87 전수 분류표(훅 · 소비처 · 분류 `local`/`background`/기본 · 혼합 여부 · `errorTitle`) → §7 ⓓ 성공 흔적 없는 동작 목록(§2 C 성공 토스트 대상 — 0건 가능) ⓔ 오류 문구 지점 재Grep(§1 55 대비 변동 시 §2 D 규칙으로 재분류) ⓕ 전제 확인: `useSubmitAttempt` 소비처 4 · 제출 실패 뒤 같은 보기 재선택 가능(가드 해제) · 언마운트 저장 2곳 외 0 — 하나라도 어긋나면 **구현 중단 → 메인 세션 보고**
+- [x] B-1 기준선 수치: `npm run typecheck` 0 · `lint:ci` 경고 수 · `verify` 통과 수 · `build` 엔트리 청크 바이트(R37) · `invariant-scan.ps1` PASS
 
 ### 묶음 F — 프론트(frontend-dev · PR-A → PR-B → PR-C)
 
 **PR-A — 기반**
 
-- [ ] F-1 `api/client.ts` 런타임 방어(§2 D ①~④ — `fetch` try/catch → `ApiError(0, NETWORK_ERROR)` · 비JSON·파싱 실패 → `body` undefined · 생성자 `body?.error?.message` · 인자 선택화) — `ApiErrorBody`·`Paginated<T>` 무접촉(§2 K)
-- [ ] F-2 `utils/errMsg.ts` 신설 + 치환(§2 D — 동일 헬퍼 41 정의 삭제·import · `importShared.ts` export 삭제 + 3파일 경로 · 인라인 12) · 제외 2 유지(`ThemeCustomSection` → 이름 `themeErrMsg` · 기본 분기만 `errMsg` 사용 가능 · `ImageCropDialog` 무변) · `fallback` 문구 무변
-- [ ] F-3 `stores/toast.ts` 신설(§2 B — `toast.success`·`toast.error`·`dismissToast` · 중복 합치기 · 최대 3 · React 밖 호출 가능)
-- [ ] F-4 `components/ToastViewport.tsx` 신설(§2 A·B — 하단 중앙 · 모바일 탭 위 safe-area · `z-[60]` · `pointer-events` · 성공 4초 + 정지 규칙(타이머 ref) · 실패 유지 · `role` · 토큰 클래스만) + `main.tsx`에 `<App/>` 바깥 1회 마운트
-- [ ] F-5 `api/queryClient.ts` 신설(§2 C — `QueryClient` 이동 · `defaultOptions` 무변 · `MutationCache.onError` · `Register` 타입) + `main.tsx` 교체
-- [ ] F-6 뮤테이션 분류 적용(B-0 ⓒ 표대로 — `meta.errorSurface` · `errorTitle`(학습 루프 계열 필수) · 혼합 훅 선택 인자) · 조회 무표시 라우트에 오류 1줄(B-0 ⓑ 대상만) · 성공 토스트(B-0 ⓓ 대상만)
-- [ ] F-7 `components/RouteErrorBoundary.tsx` 신설(§2 E — 클래스 경계 · `resetKey` · `variant` · `isChunkLoadError` export · 문구·버튼 · 자동 새로고침 0) + `App.tsx` `<Routes>` 감싸기(`useLocation().pathname`) + `main.tsx` 루트 경계
-- [ ] F-8 `components/PageFallback.tsx` 신설(§2 E — 200ms 지연 · `Skeleton` · `role="status"`) + `App.tsx` `fallback={null}` 4곳 교체
-- [ ] F-9 `LlmEngineSection.tsx` 폴링 가드 `inFlightRef`(§2 H) + `useRefreshLlmStatus` 폴링 쪽 `background`
+- [x] F-1 `api/client.ts` 런타임 방어(§2 D ①~④ — `fetch` try/catch → `ApiError(0, NETWORK_ERROR)` · 비JSON·파싱 실패 → `body` undefined · 생성자 `body?.error?.message` · 인자 선택화) — `ApiErrorBody`·`Paginated<T>` 무접촉(§2 K)
+- [x] F-2 `utils/errMsg.ts` 신설 + 치환(§2 D — 동일 헬퍼 41 정의 삭제·import · `importShared.ts` export 삭제 + 3파일 경로 · 인라인 12) · 제외 2 유지(`ThemeCustomSection` → 이름 `themeErrMsg` · 기본 분기만 `errMsg` 사용 가능 · `ImageCropDialog` 무변) · `fallback` 문구 무변
+- [x] F-3 `stores/toast.ts` 신설(§2 B — `toast.success`·`toast.error`·`dismissToast` · 중복 합치기 · 최대 3 · React 밖 호출 가능)
+- [x] F-4 `components/ToastViewport.tsx` 신설(§2 A·B — 하단 중앙 · 모바일 탭 위 safe-area · `z-[60]` · `pointer-events` · 성공 4초 + 정지 규칙(타이머 ref) · 실패 유지 · `role` · 토큰 클래스만) + `main.tsx`에 `<App/>` 바깥 1회 마운트
+- [x] F-5 `api/queryClient.ts` 신설(§2 C — `QueryClient` 이동 · `defaultOptions` 무변 · `MutationCache.onError` · `Register` 타입) + `main.tsx` 교체
+- [x] F-6 뮤테이션 분류 적용(B-0 ⓒ 표대로 — `meta.errorSurface` · `errorTitle`(학습 루프 계열 필수) · 혼합 훅 선택 인자) · 조회 무표시 라우트에 오류 1줄(B-0 ⓑ 대상만) · 성공 토스트(B-0 ⓓ 대상만)
+- [x] F-7 `components/RouteErrorBoundary.tsx` 신설(§2 E — 클래스 경계 · `resetKey` · `variant` · `isChunkLoadError` export · 문구·버튼 · 자동 새로고침 0) + `App.tsx` `<Routes>` 감싸기(`useLocation().pathname`) + `main.tsx` 루트 경계
+- [x] F-8 `components/PageFallback.tsx` 신설(§2 E — 200ms 지연 · `Skeleton` · `role="status"`) + `App.tsx` `fallback={null}` 4곳 교체
+- [x] F-9 `LlmEngineSection.tsx` 폴링 가드 `inFlightRef`(§2 H) + `useRefreshLlmStatus` 폴링 쪽 `background`
 
 **PR-B — 제출 실패 표시**
 
-- [ ] F-10 `QuizRun.tsx:323` · `Study.tsx:346` · `Study.tsx:947`에 `onError` → 화면 안 1줄(§2 F — 보기 아래 `role="alert"` · 재선택 = 재제출 · 성공·이동 시 소멸) · `useSubmitAttempt` `local`
+- [x] F-10 `QuizRun.tsx:323` · `Study.tsx:346` · `Study.tsx:947`에 `onError` → 화면 안 1줄(§2 F — 보기 아래 `role="alert"` · 재선택 = 재제출 · 성공·이동 시 소멸) · `useSubmitAttempt` `local`
 
 **PR-C — 이탈 저장 실패 복구**
 
-- [ ] F-11 `editor2/lib/unsavedEdits.ts` 신설(§2 G — 키 `studyhub.<surface>.unsaved.<id>` · 값 `{v:1, savedAt, payload}` · 검증 · 1,500,000자 상한 · `'ok'|'too_large'|'failed'` · 만료 0 · 읽기·쓰기·삭제)
-- [ ] F-12 언마운트 저장 2곳을 `mutateAsync(payload).catch(…)`로(§2 G — 보존 + 실패 토스트 2문구) · 저장 훅 2개 `local` · 기존 가드·스냅샷 삭제 순서 무변 · StrictMode 합성 언마운트에서 보존 오기록 0 확인(개발 서버)
-- [ ] F-13 복구 안내 띠(노트 편집 · 문서 편집) — [되살리기](스냅샷 형태 변환 → 복귀 적용 함수 → 자동 저장 · 있는 필드만 · `unsupported` 방어) · [버리기](`ConfirmDialog` danger) · 지우는 때 3규칙 · 크래시 복구 다이얼로그 우선
-- [ ] F-14 문서 상세 보기 모드 1줄 안내 "저장하지 못한 편집이 있습니다 — [편집 열기]"(§2 G)
+- [x] F-11 `editor2/lib/unsavedEdits.ts` 신설(§2 G — 키 `studyhub.<surface>.unsaved.<id>` · 값 `{v:1, savedAt, payload}` · 검증 · 1,500,000자 상한 · `'ok'|'too_large'|'failed'` · 만료 0 · 읽기·쓰기·삭제)
+- [x] F-12 언마운트 저장 2곳을 `mutateAsync(payload).catch(…)`로(§2 G — 보존 + 실패 토스트 2문구) · 저장 훅 2개 `local` · 기존 가드·스냅샷 삭제 순서 무변 · StrictMode 합성 언마운트에서 보존 오기록 0 확인(개발 서버)
+- [x] F-13 복구 안내 띠(노트 편집 · 문서 편집) — [되살리기](스냅샷 형태 변환 → 복귀 적용 함수 → 자동 저장 · 있는 필드만 · `unsupported` 방어) · [버리기](`ConfirmDialog` danger) · 지우는 때 3규칙 · 크래시 복구 다이얼로그 우선
+- [x] F-14 문서 상세 보기 모드 1줄 안내 "저장하지 못한 편집이 있습니다 — [편집 열기]"(§2 G)
 
 **공통(PR마다)**
 
-- [ ] F-15 `scripts/s78-feedback-surface.mjs` 신설(§2 I ⓐ~ⓖ — PR-A에서 ⓐ~ⓓ·ⓕ·ⓖ · PR-C에서 ⓔ 추가) + `scripts/verify.mjs` 목록에 `s78-feedback-surface` 1줄(머리 주석 개수 갱신)
-- [ ] F-16 PR마다 `npm run build` + `frontend/dist` 커밋 · 엔트리 청크 Δ 기록(R37 — 기준선 대비 · 앱 셸 증가 허용 · 사유 기록)
+- [x] F-15 `scripts/s78-feedback-surface.mjs` 신설(§2 I ⓐ~ⓖ — PR-A에서 ⓐ~ⓓ·ⓕ·ⓖ · PR-C에서 ⓔ 추가) + `scripts/verify.mjs` 목록에 `s78-feedback-surface` 1줄(머리 주석 개수 갱신)
+- [x] F-16 PR마다 `npm run build` + `frontend/dist` 커밋 · 엔트리 청크 Δ 기록(R37 — 기준선 대비 · 앱 셸 증가 허용 · 사유 기록)
 
 ### 묶음 V — 검증
 
-- [ ] V-1 PR마다 `npm run typecheck` 0 · `lint:ci`(경고 ≤ B-1 기준선) · `verify`(s78 포함 전부 통과) · `node scripts/source-hash.mjs --check`(빌드 커밋 뒤) · `build` 통과
-- [ ] V-2 `invariant-scan.ps1` **PASS**(새 색 리터럴 0 — 기준선 갱신 금지) · `run-tests.ps1 -Full` B-1 대비 새 실패 0(백엔드 무변 — 기지 환경 의존 `applied_exam` 실패는 같은 집합이면 통과)
-- [ ] V-3 백엔드 diff 0: `git diff --stat <기준 main> -- backend` = 0 · 신규 의존 0(`package.json`·`package-lock.json` 의존 블록 diff 0)
-- [ ] V-4 **서버 꺼짐 실측**(§2 I·J — PC + 390px): ⓐ 퀴즈·학습 문제 답 선택 → 보기 아래 실패 줄 · 서버 재기동 뒤 같은 보기 재선택 → 정상 채점 ⓑ 플래시카드 판정·북마크 토글 → 실패 토스트(중복 합치기 — 연속 실패에도 1개) ⓒ 노트 편집 → 다른 화면 이동 → 실패 토스트("보관했습니다") → 서버 재기동 → 노트 재진입 → 안내 띠 → [되살리기] → 내용 복귀 + 자동 저장 성공 → 키 삭제 확인 ⓓ 문서 편집 → 이동 → 같은 흐름 + 상세 보기 모드 1줄 ⓔ 처음 여는 lazy 화면 이동 → 청크 실패 경계 화면 · [새로고침] ⓕ 정적 화면 이동 → 화면 안 오류 1줄(무표시 0) ⓖ 모달이 열린 채 실패 → 토스트가 가림막 위 · [닫기] 동작 ⓗ 390px에서 토스트가 하단 탭에 가려지지 않음 · 성공 토스트 4초 소멸·호버 정지 · 실패 유지 — 결과만 §7(콘솔 오류 문구 패턴 필터)
-- [ ] V-5 **렌더 예외 주입**(로컬 · 되돌림 필수): 페이지 1곳에 임시 `throw` → 셸 유지 + 경계 화면 · [다시 시도] · 다른 화면 이동 시 초기화 → 되돌림 · 결과만 §7
-- [ ] V-6 잔존 Grep: `instanceof ApiError \? \w+\.message` 0(`utils/errMsg.ts` 제외) · `function errMsg` 정의 0(같음) · `fallback=\{null\}` = `NoteFormattingToolbar.tsx` 1곳만 · `refreshStatus.isPending` 0
-- [ ] V-7 서버 정리: 임시 서버 PID 종료 + 8765 리스너 부재 확인(§2 J) · 실 `study.db` 크기·수정 시각 무변
-- [ ] V-8 `stage-reviewer`(Opus) — 구현 PR마다: 특히 ① 상태 0 `ApiError`가 기존 상태 분기·재시도 판정에 새로 걸리지 않는지 ② 분류표의 `local` 판정이 실제 화면 표시와 맞는지(문구 없는 `onError`를 표시로 치지 않았는지) ③ 토스트가 포커스를 빼앗지 않는지·`role` ④ 경계 `resetKey`·청크 판정·자동 새로고침 0 ⑤ 언마운트 `mutateAsync`가 StrictMode 합성 언마운트에서 거짓 보존을 만들지 않는지 · 지우는 때 3규칙 ⑥ [되살리기]가 체크포인트를 옮기지 않는지 · 불변 규칙 1(실패 표시에 정답·해설 0)
+- [x] V-1 PR마다 `npm run typecheck` 0 · `lint:ci`(경고 ≤ B-1 기준선) · `verify`(s78 포함 전부 통과) · `node scripts/source-hash.mjs --check`(빌드 커밋 뒤) · `build` 통과
+- [x] V-2 `invariant-scan.ps1` **PASS**(새 색 리터럴 0 — 기준선 갱신 금지) · `run-tests.ps1 -Full` B-1 대비 새 실패 0(백엔드 무변 — 기지 환경 의존 `applied_exam` 실패는 같은 집합이면 통과)
+- [x] V-3 백엔드 diff 0: `git diff --stat <기준 main> -- backend` = 0 · 신규 의존 0(`package.json`·`package-lock.json` 의존 블록 diff 0)
+- [x] V-4 **서버 꺼짐 실측**(§2 I·J — PC + 390px): ⓐ 퀴즈·학습 문제 답 선택 → 보기 아래 실패 줄 · 서버 재기동 뒤 같은 보기 재선택 → 정상 채점 ⓑ 플래시카드 판정·북마크 토글 → 실패 토스트(중복 합치기 — 연속 실패에도 1개) ⓒ 노트 편집 → 다른 화면 이동 → 실패 토스트("보관했습니다") → 서버 재기동 → 노트 재진입 → 안내 띠 → [되살리기] → 내용 복귀 + 자동 저장 성공 → 키 삭제 확인 ⓓ 문서 편집 → 이동 → 같은 흐름 + 상세 보기 모드 1줄 ⓔ 처음 여는 lazy 화면 이동 → 청크 실패 경계 화면 · [새로고침] ⓕ 정적 화면 이동 → 화면 안 오류 1줄(무표시 0) ⓖ 모달이 열린 채 실패 → 토스트가 가림막 위 · [닫기] 동작 ⓗ 390px에서 토스트가 하단 탭에 가려지지 않음 · 성공 토스트 4초 소멸·호버 정지 · 실패 유지 — 결과만 §7(콘솔 오류 문구 패턴 필터)
+- [x] V-5 **렌더 예외 주입**(로컬 · 되돌림 필수): 페이지 1곳에 임시 `throw` → 셸 유지 + 경계 화면 · [다시 시도] · 다른 화면 이동 시 초기화 → 되돌림 · 결과만 §7
+- [x] V-6 잔존 Grep: `instanceof ApiError \? \w+\.message` 0(`utils/errMsg.ts` 제외) · `function errMsg` 정의 0(같음) · `fallback=\{null\}` = `NoteFormattingToolbar.tsx` 1곳만 · `refreshStatus.isPending` 0
+- [x] V-7 서버 정리: 임시 서버 PID 종료 + 8765 리스너 부재 확인(§2 J) · 실 `study.db` 크기·수정 시각 무변
+- [x] V-8 `stage-reviewer`(Opus) — 구현 PR마다: 특히 ① 상태 0 `ApiError`가 기존 상태 분기·재시도 판정에 새로 걸리지 않는지 ② 분류표의 `local` 판정이 실제 화면 표시와 맞는지(문구 없는 `onError`를 표시로 치지 않았는지) ③ 토스트가 포커스를 빼앗지 않는지·`role` ④ 경계 `resetKey`·청크 판정·자동 새로고침 0 ⑤ 언마운트 `mutateAsync`가 StrictMode 합성 언마운트에서 거짓 보존을 만들지 않는지 · 지우는 때 3규칙 ⑥ [되살리기]가 체크포인트를 옮기지 않는지 · 불변 규칙 1(실패 표시에 정답·해설 0)
 
 ### 묶음 D — 문서
 
 - [x] D-1 설계 screens §5.19 `[S78]` 신설 + §7 `[S78]` + 포인터(§5.3·§5.5·§5.6·§5.16) + 색인 머리말 Design v2.01(**편성 시 완료 2026-12-12** — v1.98 줄 archive 이동)
-- [ ] D-2 설계 `[S78]`의 "착수 전" → "구현 실측 확정(날짜)" + 편차 기록 + 색인 머리말 다음 판번(완료 시 — 편차 0이어도 판번 · 머리말 회전 의무)
-- [ ] D-3 매뉴얼 `docs/manual/user-manual.html` — 알림(토스트) 1단락 · 저장하지 못한 편집 되살리기 1단락 · 화면 오류 시 [새로고침] 1단락(사용자 표면 변경)
-- [ ] D-4 §7 완료 기록 — B-0 실측표 · 뮤테이션 분류표 · 치환 수(확정) · 엔트리 청크 Δ · 서버 꺼짐 실측 결과 · 서버 정리 기록 · 체크박스 `[x]` 갱신(불변 규칙 10)
+- [x] D-2 설계 `[S78]`의 "착수 전" → "구현 실측 확정(날짜)" + 편차 기록 + 색인 머리말 다음 판번(완료 시 — 편차 0이어도 판번 · 머리말 회전 의무)
+- [x] D-3 매뉴얼 `docs/manual/user-manual.html` — 알림(토스트) 1단락 · 저장하지 못한 편집 되살리기 1단락 · 화면 오류 시 [새로고침] 1단락(사용자 표면 변경)
+- [x] D-4 §7 완료 기록 — B-0 실측표 · 뮤테이션 분류표 · 치환 수(확정) · 엔트리 청크 Δ · 서버 꺼짐 실측 결과 · 서버 정리 기록 · 체크박스 `[x]` 갱신(불변 규칙 10)
 
 ## 4. 이 단계에서 하지 않는 것 (불변 규칙 9 — 이 절이 우선)
 
@@ -217,4 +217,55 @@
 
 ## 7. 완료 기록
 
-(착수 후 추기)
+### 7.1 경위·판정
+
+- **구현 PR 3개**: PR-A+B #206(F-1~F-10 — PR-B 제출 실패 표시는 작아서 합침 · 머지 2026-12-12) · PR-C #207(F-11~F-14 + 머지 전 검토 경미 정리 — errMsg 치환 5곳 추가 · 정지 중 성공 토스트 타이머 재가동 방지 · 문서 [편집 종료] = 언마운트 저장에 위임 · 머지 2026-12-12) · **완료 PR**(이 사이클 · 2026-12-13 — 확정 검토 경미 3건 수정 + 문서). 머지 당시 검토 판정이 이 문서에 기록되지 않아 **발행 전 stage 전체(`6eb8e3b..3935d18`, dist 제외 103파일) 확정 검토**를 다시 받았다.
+- **Opus 확정 검토(2026-12-13)**: **조건부 통과 — 치명 0 · 중요 0 · 경미 4**. V-8 ①~⑥ 전부 통과(⑤는 코드상 — 두 표면 모두 `!dirtyRef.current` 조기 반환으로 StrictMode 합성 언마운트 거짓 보존 0). 경미 처분:
+  1. 지우는 때 ③("이미 반영됨" 조용한 삭제) 비교가 표 열 정렬 사이드카를 보지 않음 → 정렬만 바꾼 보존본이 재진입 시 지워질 수 있음 — **수정**(`unsavedEdits.ts` `sidecarsEqual` · 노트·문서 ③ 판정에 사이드카 비교 추가 · 애매하면 "다르다" = 보존 유지 · 기존 equal 함수 무변).
+  2. 문서 상세 보기 모드 1줄이 [편집 종료] 직후 실패분을 놓침(닫힘 렌더의 동기 읽기가 비동기 보존보다 먼저) — **실측으로도 재현** → **수정**(보존본 쓰기·삭제 시 같은 탭 이벤트 `studyhub:unsaved-changed` · 상세 화면 구독 재읽기). 수정 뒤 실측: 서버 끈 채 [편집 종료] 직후 1줄 즉시 표시.
+  3. 폴링을 별도 인스턴스로 떼면서 수동 [다시 확인]과 폴링이 겹칠 수 있음 — **수정**(세 버튼 `disabled`·"확인 중…" = `refreshStatus.isPending || pollStatus.isPending`).
+  4. V-6 문구 "`refreshStatus.isPending` 0"이 글자 그대로는 미충족 — **기록만**: 남은 8곳(`EngineSelect.tsx` 2 · `LlmEngineSection.tsx` 6)은 렌더 중 버튼 표시용(기준선부터 존재) · §2 H가 겨눈 interval 콜백 안 사용 = 0(`inFlightRef`만 읽음) → 충족 판정.
+- **수정분 재검토(Opus · 2026-12-13): 통과 — 치명 0 · 중요 0 · 경미 1**(수동 [다시 확인] 비행 중에도 다음 폴링 tick이 나가던 남은 방향 → 수동 호출도 `inFlightRef`를 올리고 `onSettled`에서 내리도록 **수정** — ref 단일 진실). 이벤트 순환·이중 읽기 0 · `parts.sidecar === undefined` 분기 타당 · 회귀 0 판정.
+
+### 7.2 B-0·B-1 (착수 실측 · 기준선)
+
+- B-0은 PR-A 구현 중 코드 실측으로 이행(ⓑ 라우트 전수 → 조회 실패 무표시 보강 = `/print` · `/settings` · `/suggestions` 빈 상태 오표시 · `/docs/:id` 404 외 오류 분기 · ⓓ 성공 흔적 없는 동작 = **0건 → `toast.success` 호출 0** · ⓕ 전제 3건 일치). **ⓐ 서버 꺼짐 "현행 기준선"은 구현 전에 기록되지 않았다** — 종전 동작은 §1 코드 실측(무표시·영어 원문·빈 화면)이 근거이고, 완료 실측 V-4(7.4)로 갈음한다.
+- B-1 기준선(main `6eb8e3b`): typecheck 0 · `lint:ci` 상한 21 · verify 13 · 엔트리 청크 1,587,758 B · invariant PASS · 전체 테스트 1737 passed.
+
+### 7.3 확정 수치
+
+- **뮤테이션 분류(재집계 2026-12-13 — `api/*.ts`·`editor2/api/*.ts` Grep · 분류표 정본 = 각 훅의 `meta`)**: `useMutation` **87** = `local` **68** · `background` **1** · 혼합(선택 인자 `errorSurface`) **7** · 기본(토스트) **11**(PR-A 본문 "89 · 기본 13"은 집계 방식 차이 — 이 줄이 확정). 학습 루프 기본 분류 `errorTitle` 필수분 충족(`useSrsAnswer` "판정을 저장하지 못했습니다" · 북마크 "북마크를 저장하지 못했습니다" 등).
+- **오류 문구 1곳**: 치환 **58**(PR-A 53 = 헬퍼 41 + 인라인 12 · PR-C 검토 정리 +5) · 제외 2(`ThemeCustomSection` → `themeErrMsg` · `ImageCropDialog` 무변). 잔존 Grep(V-6): `instanceof ApiError ? x.message` 0 · `function errMsg` 0(둘 다 `utils/errMsg.ts` 제외) · `fallback={null}` = `NoteFormattingToolbar.tsx:579` 1곳 · `QueryCache.onError` 0(`getQueryCache()` 조회 1은 무관).
+- **엔트리 청크(R37)**: 1,587,758(기준선) → PR-A 1,594,573(**+6,815** — 앱 셸 신설분: 토스트·경계·`queryClient`) → PR-C 1,410,820(**−183,753** — 지연 import 분리 · 초기 로드 목록에 `preload-helper` 1 추가 · 나머지 동일) → 완료 PR 1,411,499(+679) = **순감 −176,259 B**.
+- 게이트(완료 PR): typecheck 0 · `lint:ci` 경고 21(상한 무변) · verify **14/14**(s78 포함) · `build` · `source-hash --check` 최신 · invariant **PASS**(기준선 무갱신) · 전체 테스트 **1737 passed · 실패 0** · 백엔드 diff 0 · `package.json`·lock diff 0.
+
+### 7.4 서버 꺼짐·예외 주입 실측(V-4·V-5 — 2026-12-13 · 임시 서버 8765 · 사본 DB(실 DB 읽기 전용 백업 API 복사) · Playwright · PC 1280 + 390)
+
+| 경로 | 결과 |
+|---|---|
+| ⓐ 퀴즈 답 선택(서버 꺼짐) | 보기 아래 `role=alert` "답안을 제출하지 못했습니다 — 서버에 연결할 수 없습니다 — PC에서 서버가 켜져 있는지 확인해 주세요." + "같은 보기를 다시 누르면 다시 제출합니다" · 토스트 0 · 재선택 = 재제출 시도 |
+| ⓐ 학습 문제 카드(`/study/18`) | 같은 줄 · 재기동 뒤 같은 보기 재선택 → "정답입니다" + 해설 · 실패 줄 소멸 |
+| ⓑ 북마크 토글 2회 | 토스트 **1개**(중복 합치기) "북마크를 저장하지 못했습니다" + 상세 1줄 · 하단 24px 가운데 · `z-index 60` · 포커스는 누른 버튼 그대로 |
+| ⓑ 플래시카드 판정 | **실화면 재현 불가**(사본 DB 오늘 플래시카드 0 · 복습 큐 문제형은 `attempts` 경로) — 같은 기본 토스트 경로를 북마크로 실측 + `useSrsAnswer` `errorTitle` 코드 확인 · s78 ⓓ |
+| ⓒ 노트 편집 → 이동 | 토스트 "노트를 저장하지 못했습니다 / 편집 내용은 이 브라우저에 보관했습니다 — 다시 열면 되살릴 수 있습니다" · 키 `studyhub.note.unsaved.21`(`{v:1,savedAt,payload}`) → 재기동 · 재진입 → 띠(저장 시각) → [되살리기] → 본문 복귀 · 자동 저장 "저장됨" · 서버 반영 · 키 삭제 |
+| ⓓ 문서 편집 → [편집 종료] | 토스트 "문서를 저장하지 못했습니다 …" · 키 생성 · (수정 전) 보기 모드 1줄 미표시 → 경미 2 수정 뒤 즉시 표시 · 재진입 1줄 → [편집 열기] → 띠 → [되살리기] → 자동 저장 · 서버 반영 · 키 삭제 · [버리기] → 확인창 → 띠·키·1줄 소멸 |
+| ⓔ 처음 여는 lazy 화면(`/notes`) | 경계 화면 "화면 파일을 받지 못했습니다" · [새로고침] · [홈으로] · [다시 시도] 없음 · 셸 유지 · 홈 이동 시 경계 해제 · 재기동 뒤 재로드로 회복 |
+| ⓕ 정적 화면 이동(오답노트·설정·홈) | 화면 안 한국어 오류 1줄(무표시 0) |
+| ⓖ 모달 열린 채 실패 | 퀴즈 [종료] 확인창 위에서 토스트 중심 hit-test = 토스트(가림막 위) · [알림 닫기] → 토스트만 닫힘 · 모달 유지 |
+| ⓗ 390px | 토스트 하단 779 / 하단 탭 상단 787 = **8px 위** · 폭 366(좌우 12px) · 가림 0 · 성공 토스트 4초·호버 정지 = 호출처 0건이라 실화면 대상 없음 → s78 ⓒ(가짜 타이머) |
+| V-5 렌더 예외(`/print` 쿼리 조건부 임시 `throw` · 되돌림 완료) | 셸 유지 + "화면을 표시하지 못했습니다" · [다시 시도]·[새로고침]·[홈으로] · 접힌 "자세히" = 메시지 1줄 · 계속 던지면 [다시 시도] 뒤에도 경계 유지 · 원인 제거 뒤 회복 · 다른 화면 이동 시 초기화 |
+
+- 실측 중 관찰(정상): 편집 중 페이지 재로드 뒤 재진입 시 크래시 복구 다이얼로그가 띠보다 먼저 뜸(§2 G 우선순위 그대로).
+
+### 7.5 서버 정리(V-7)
+
+- 임시 서버는 띄운 PID만 종료(8회 기동·종료) · 마지막 종료 뒤 8765 리스너 **0** · 실 `study.db` 크기 991,232 B · 수정 시각 2026-12-08 22:50:08 **무변**(사본은 워크트리 안 · 워크트리와 함께 삭제).
+
+### 7.6 범위 밖 발견(`/backlog` 등재 — FB-63)
+
+- ⓐ (검토 · stage-78 이전부터) 자동 저장이 진행 중(`dirty=false · inFlight=true`)일 때 화면을 떠나면 그 저장이 실패해도 언마운트 저장이 돌지 않고 호출별 콜백도 구독자가 없어 불리지 않으며 훅이 `local`이라 토스트도 0 — 편집분·스냅샷이 함께 사라지는 조용한 손실(노트·문서 두 표면).
+- ⓑ (실측 · stage-78 이전부터) 문서 상세에서 백그라운드 재조회가 실패하면(예: 서버 꺼짐 중 북마크 실패 → 롤백 재조회) `docQuery.isError || !doc` 분기가 이미 받은 문서 화면 전체를 오류 1줄로 바꾼다(stage-78은 문구만 404/그 밖으로 분기).
+
+### 7.7 사용자 확인(발행 뒤 확인 — 2026-12-08 상시 위임 관례)
+
+- ⑨ 폰 실기기: 실패 토스트가 하단 탭 막대 위에 보이고(홈 인디케이터·탭 가림 0) 성공 토스트가 약 4초 뒤 사라짐(현재 성공 토스트 호출처 0 — 실패 토스트 위치 확인으로 충분) · ⑩ PC 사용감(토스트 위치·문구 · 경계 화면 · 되살리기 띠) · 사후 확인 6건(§2 C·D·E·F·G·H 위임 판정 — 이견 시 해당 규약만 교체). **발행 시점 모두 미실시.**

@@ -84,6 +84,7 @@ export function saveUnsaved(
   if (serialized.length > UNSAVED_MAX_CHARS) return 'too_large'
   try {
     window.localStorage.setItem(unsavedStorageKey(surface, id), serialized)
+    notifyUnsavedChanged(surface, id)
     return 'ok'
   } catch {
     return 'failed'
@@ -92,6 +93,40 @@ export function saveUnsaved(
 
 export function clearUnsaved(surface: UnsavedSurface, id: number): void {
   removeKey(unsavedStorageKey(surface, id))
+  notifyUnsavedChanged(surface, id)
+}
+
+/** 같은 탭 구독자(문서 상세 보기 모드의 "저장하지 못한 편집" 1줄)에게 보존본 변화를 알린다. */
+export const UNSAVED_CHANGED_EVENT = 'studyhub:unsaved-changed'
+
+function notifyUnsavedChanged(surface: UnsavedSurface, id: number): void {
+  try {
+    window.dispatchEvent(new window.CustomEvent(UNSAVED_CHANGED_EVENT, { detail: { surface, id } }))
+  } catch {
+    // 알림 실패는 보존 동작에 영향 없다 — 구독자는 다음 진입에서 다시 읽는다.
+  }
+}
+
+function stableStringify(value: unknown): string {
+  return JSON.stringify(value, (_k, v: unknown) => {
+    if (v !== null && typeof v === 'object' && !Array.isArray(v)) {
+      const o = v as Record<string, unknown>
+      return Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]))
+    }
+    return v
+  })
+}
+
+/**
+ * 블록 밖 사이드카(표 열 정렬 `table:align` 등) 동등 — 지우는 때 ③("이미 반영됨") 판정 전용.
+ * 키 순서 무관 비교 · 애매하면(직렬화 예외) "다르다" = 보존 유지.
+ */
+export function sidecarsEqual(a: unknown, b: unknown): boolean {
+  try {
+    return stableStringify(a ?? {}) === stableStringify(b ?? {})
+  } catch {
+    return false
+  }
 }
 
 /** 언마운트 저장 실패 토스트 문구(§2 G — 표면 2 × 보관 성패 2). */

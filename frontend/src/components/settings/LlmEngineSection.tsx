@@ -397,8 +397,21 @@ function CliDiagnosis({ engine }: { engine: LlmEngineStatus }) {
   const refreshStatus = useRefreshLlmStatus()
   // 로그인 대기 폴링 전용 인스턴스 — 사람이 누르지 않는 자동 반복이라 실패 토스트 0(다음 주기가 재시도).
   const pollStatus = useRefreshLlmStatus({ errorSurface: 'background' })
+  // 수동 [다시 확인]과 폴링이 동시 비행하지 않게(응답 역전 방지) 두 요청 모두를 "확인 중"으로 본다.
+  const statusBusy = refreshStatus.isPending || pollStatus.isPending
   // 폴링 겹침 가드(stage-78 §2 H) — setInterval 콜백이 읽는 값이 효과 실행 렌더에 고정되지 않게 ref로 둔다.
+  // 수동 [다시 확인]도 같은 ref를 올리고 내린다(단일 진실) — 수동 비행 중에는 폴링 tick도 건너뛴다.
   const inFlightRef = useRef(false)
+  function refreshManual(options?: Parameters<typeof refreshStatus.mutate>[1]) {
+    inFlightRef.current = true
+    refreshStatus.mutate(undefined, {
+      ...options,
+      onSettled: (...args) => {
+        inFlightRef.current = false
+        options?.onSettled?.(...args)
+      },
+    })
+  }
   const installEngine = useInstallEngine()
   const startLogin = useStartCliLogin()
 
@@ -474,7 +487,7 @@ function CliDiagnosis({ engine }: { engine: LlmEngineStatus }) {
     setInstallError(null)
     installEngine.mutate(engine.id, {
       onSuccess: () => {
-        refreshStatus.mutate(undefined, {
+        refreshManual({
           onSuccess: (fresh) => {
             const freshEngine = fresh.engines.find((e) => e.id === engine.id)
             if (!freshEngine?.logged_in) {
@@ -493,7 +506,7 @@ function CliDiagnosis({ engine }: { engine: LlmEngineStatus }) {
     startLogin.mutate(engine.id, {
       onSuccess: (data) => {
         if (data.status === 'already_logged_in') {
-          refreshStatus.mutate()
+          refreshManual()
           return
         }
         if (data.status === 'in_progress') {
@@ -509,7 +522,7 @@ function CliDiagnosis({ engine }: { engine: LlmEngineStatus }) {
         if (e instanceof ApiError && e.status === 422 && isNotInstalledReason(e.detail)) {
           setLoginActive(false)
           setLoginError('설치가 확인되지 않았습니다 — 먼저 설치를 진행해 주세요.')
-          refreshStatus.mutate()
+          refreshManual()
           return
         }
         setLoginError(errMsg(e, '로그인 시작에 실패했습니다.'))
@@ -537,15 +550,15 @@ function CliDiagnosis({ engine }: { engine: LlmEngineStatus }) {
             <p className="font-medium text-warning">미로그인</p>
             <button
               type="button"
-              onClick={() => refreshStatus.mutate()}
-              disabled={refreshStatus.isPending}
+              onClick={() => refreshManual()}
+              disabled={statusBusy}
               className="mt-2 rounded border border-border px-2 py-1 text-xs text-primary hover:bg-surface disabled:opacity-50"
             >
-              {refreshStatus.isPending ? '확인 중…' : '다시 확인'}
+              {statusBusy ? '확인 중…' : '다시 확인'}
             </button>
           </div>
         ) : (
-          <DoneStep engine={engine} refreshStatus={refreshStatus} />
+          <DoneStep engine={engine} onRefresh={refreshManual} statusBusy={statusBusy} />
         )}
         {privacyNotice}
       </div>
@@ -636,11 +649,11 @@ function CliDiagnosis({ engine }: { engine: LlmEngineStatus }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => refreshStatus.mutate()}
-                  disabled={refreshStatus.isPending}
+                  onClick={() => refreshManual()}
+                  disabled={statusBusy}
                   className="rounded border border-border px-2 py-1 text-xs text-primary hover:bg-surface disabled:opacity-50"
                 >
-                  {refreshStatus.isPending ? '확인 중…' : '다시 확인'}
+                  {statusBusy ? '확인 중…' : '다시 확인'}
                 </button>
               </div>
             </>
@@ -677,7 +690,7 @@ function CliDiagnosis({ engine }: { engine: LlmEngineStatus }) {
         </div>
       )}
 
-      {step === 'done' && <DoneStep engine={engine} refreshStatus={refreshStatus} />}
+      {step === 'done' && <DoneStep engine={engine} onRefresh={refreshManual} statusBusy={statusBusy} />}
 
       {privacyNotice}
     </div>
@@ -687,10 +700,12 @@ function CliDiagnosis({ engine }: { engine: LlmEngineStatus }) {
 // 완료 단계 — 설치·CLI 진단 모두 정상. installable:false 폴백 분기와도 공유.
 function DoneStep({
   engine,
-  refreshStatus,
+  onRefresh,
+  statusBusy,
 }: {
   engine: LlmEngineStatus
-  refreshStatus: ReturnType<typeof useRefreshLlmStatus>
+  onRefresh: () => void
+  statusBusy: boolean
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -702,11 +717,11 @@ function DoneStep({
       </div>
       <button
         type="button"
-        onClick={() => refreshStatus.mutate()}
-        disabled={refreshStatus.isPending}
+        onClick={() => onRefresh()}
+        disabled={statusBusy}
         className="rounded border border-border px-2 py-1 text-xs text-primary hover:bg-surface disabled:opacity-50"
       >
-        {refreshStatus.isPending ? '확인 중…' : '다시 확인'}
+        {statusBusy ? '확인 중…' : '다시 확인'}
       </button>
     </div>
   )

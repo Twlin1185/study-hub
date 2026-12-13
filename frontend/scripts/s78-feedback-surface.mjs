@@ -366,6 +366,16 @@ const click = (el) => act(() => el.click())
   ue.clearUnsaved('note', 11)
   ok('ⓔ clearUnsaved → 없음', ue.readUnsaved('note', 11) === null)
 
+  // 같은 탭 변화 이벤트(문서 상세 보기 모드 1줄 재읽기용) — 쓰기·삭제 각 1회
+  const evts = []
+  const onEvt = (e) => evts.push(e.detail)
+  window.addEventListener('studyhub:unsaved-changed', onEvt)
+  ue.saveUnsaved('doc', 21, { title: 'e' })
+  ok('ⓔ 쓰기 → unsaved-changed 1회(doc/21)', evts.length === 1 && evts[0].surface === 'doc' && evts[0].id === 21)
+  ue.clearUnsaved('doc', 21)
+  ok('ⓔ 삭제 → unsaved-changed 추가 1회', evts.length === 2 && evts[1].surface === 'doc' && evts[1].id === 21)
+  window.removeEventListener('studyhub:unsaved-changed', onEvt)
+
   // 실패 토스트 문구 4종(§2 G)
   const t1 = ue.unmountFailureToast('note', 'ok')
   const t2 = ue.unmountFailureToast('doc', 'ok')
