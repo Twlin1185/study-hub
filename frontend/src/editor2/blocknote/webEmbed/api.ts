@@ -5,7 +5,8 @@
 // snake_case 응답 필드를 직접 다루지 않는다).
 //
 // DB 쓰기 0·파일 쓰기 0(§4.30 ①) — 이 호출은 순수 조회이고, 캐시는 호출자가 블록 prop에 담는다.
-import { api, ApiError } from '../../../api/client'
+import { api } from '../../../api/client'
+import { errMsg } from '../../../utils/errMsg'
 
 export interface WebEmbedPreview {
   url: string
@@ -47,6 +48,5 @@ export async function fetchWebEmbedPreview(url: string): Promise<WebEmbedPreview
 
 /** 실패 사유의 한국어 문구(§3 규약 — 서버 message를 그대로 우선하고, 못 읽으면 일반 문구로 대체). */
 export function webEmbedFetchErrorMessage(error: unknown): string {
-  if (error instanceof ApiError) return error.message
-  return '메타 정보를 가져오지 못했습니다(오프라인이거나 응답이 없습니다).'
+  return errMsg(error, '메타 정보를 가져오지 못했습니다(오프라인이거나 응답이 없습니다).')
 }

@@ -53,6 +53,16 @@ import {
   type NoteSnapshot,
 } from '../lib/noteSessionSnapshot'
 import { errMsg } from '../../utils/errMsg'
+import {
+  clearUnsaved,
+  isBlockDocumentLike,
+  readUnsaved,
+  sendUnmountSave,
+  type UnsavedEntry,
+} from '../lib/unsavedEdits'
+import UnsavedEditsBanner from '../lib/UnsavedEditsBanner'
+import { toast } from '../../stores/toast'
+import type { BlockDocument } from '../schema/blocks'
 
 /** 규약 C — 유휴 1.5초 · 최대 대기 10초. */
 const IDLE_MS = 1500
@@ -63,6 +73,38 @@ const RETRY_MS = 5000
 const EMPTY_BLOCKS: BnBlock[] = [{ type: 'paragraph', content: [] }]
 
 type SaveState = 'clean' | 'dirty' | 'saving' | 'error'
+
+/** 편집기에 되돌려 적용할 조각 — 크래시 복구·[취소](전부)와 [되살리기](보존 패치에 있는 필드만)가 공유. */
+interface NoteApplyParts {
+  title?: string
+  blocks?: BnBlock[]
+  sidecar?: AdapterSidecar
+}
+
+/**
+ * 이탈 저장 보존본(§2 G — 보낸 PATCH 본문) → 스냅샷 형태 조각. 블록은 명시 저장 성공 시 체크포인트
+ * 재커밋과 **같은 함수**(`toBlockNoteBlocks` — 아래 `saveNow` 명시 분기)로 되읽는다. 형태가 어긋나거나
+ * 어댑터가 미지원을 보고하면 `unsupported > 0`(적용 0 · 보존본 유지).
+ */
+function notePartsFromPayload(payload: Record<string, unknown>): { parts: NoteApplyParts; unsupported: number } {
+  const parts: NoteApplyParts = {}
+  if (payload.title !== undefined) {
+    if (typeof payload.title !== 'string') return { parts: {}, unsupported: 1 }
+    parts.title = payload.title
+  }
+  if (payload.content_blocks !== undefined) {
+    if (!isBlockDocumentLike(payload.content_blocks)) return { parts: {}, unsupported: 1 }
+    try {
+      const reloaded = toBlockNoteBlocks(payload.content_blocks as BlockDocument)
+      if (reloaded.unsupported.length > 0) return { parts: {}, unsupported: reloaded.unsupported.length }
+      parts.blocks = reloaded.blocks
+      parts.sidecar = reloaded.sidecar
+    } catch {
+      return { parts: {}, unsupported: 1 }
+    }
+  }
+  return { parts, unsupported: 0 }
+}
 
 export default function NoteEditPage() {
   const params = useParams()
@@ -80,7 +122,7 @@ export default function NoteEditPage() {
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-3 p-4">
         <p className="text-sm text-wrong">
-          {noteQuery.error instanceof Error ? noteQuery.error.message : '노트를 불러오지 못했습니다'}
+          {errMsg(noteQuery.error, '노트를 불러오지 못했습니다')}
         </p>
         <Link to="/notes" className="text-sm text-accent">
           ← 목록으로
@@ -242,6 +284,31 @@ function EditableNote({
   // (실제 이탈이든 StrictMode 합성 이탈이든 동일 — 결정 전 이탈은 "아직 미해결"이라 보존이 맞다).
   const recoveryPendingRef = useRef(false)
 
+  // 이탈 저장 실패 보존본(stage-78 §2 G) — **마운트 1회 읽기**. 보존본 내용이 지금 서버 내용과
+  // 같으면(이미 반영됨) 띠를 띄우지 않고 아래 마운트 이펙트가 조용히 지운다(지우는 때 ③).
+  const [unsavedInit] = useState(() => {
+    const entry = readUnsaved('note', note.id)
+    if (!entry) return { entry: null as UnsavedEntry | null, applied: false }
+    const { parts, unsupported } = notePartsFromPayload(entry.payload)
+    const applied =
+      unsupported === 0 &&
+      noteSnapshotsEqual(
+        { title: parts.title ?? note.title, blocks: parts.blocks ?? initialBlocks, sidecar: {} },
+        { title: note.title, blocks: initialBlocks },
+      )
+    return { entry, applied }
+  })
+  const [unsaved, setUnsaved] = useState<UnsavedEntry | null>(unsavedInit.applied ? null : unsavedInit.entry)
+  const [unsavedError, setUnsavedError] = useState<string | null>(null)
+  // [되살리기]를 적용했다 — 그 **뒤에 보낸** 저장이 처음 성공하면 보존본을 지운다(지우는 때 ②).
+  // 보낼 때 이 값을 캡처한다(되살리기 전에 이미 비행 중이던 저장의 성공으로 지우지 않게).
+  const revivedRef = useRef(false)
+  useEffect(() => {
+    if (unsavedInit.applied) clearUnsaved('note', note.id)
+    // 마운트 1회 — 판정은 위 초기값에서 끝났다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // 검토 경미 B — `clearTimers()`는 자동저장(`saveNow` 서두)에서도 불린다. `cancelRetryTimer`를
   // 여기서 함께 지우면, 조합 중 [취소] 확인 후 재시도를 기다리는 동안 자동저장(특히 maxTimer
   // 10초 만기)이 발사돼 `saveNow`가 `clearTimers()`를 부르는 순간 재시도 타이머가 지워지고
@@ -336,6 +403,8 @@ function EditableNote({
       dirtyRef.current = false
       inFlight.current = true
       setState('saving')
+      // 지우는 때 ② — [되살리기] 뒤에 보낸 저장인지(보낼 때 캡처).
+      const clearsUnsaved = revivedRef.current
       updateNote.mutate(
         { id: note.id, title: titleRef.current, ...body },
         {
@@ -344,6 +413,10 @@ function EditableNote({
             setSavedAt(new Date())
             setErrorMessage(null)
             setState(dirtyRef.current ? 'dirty' : 'clean')
+            if (clearsUnsaved) {
+              revivedRef.current = false
+              clearUnsaved('note', note.id)
+            }
             if (opts?.explicit) {
               // 검토 중요 2 — 여기서 `asAdapterBlocks(editor.document)`(실 편집기 스키마 산출물)를
               // 그대로 체크포인트에 쓰면 재진입 로드분(`toBlockNoteBlocks`)과 구조가 달라(모든
@@ -438,12 +511,18 @@ function EditableNote({
       if (dirtyRef.current) {
         syncTableAlignIntoSidecar(editor, sidecarRef.current)
         const doc = fromBlockNoteBlocks(asAdapterBlocks(editor.document), sidecarRef.current)
-        updateNote.mutate({
-          id: note.id,
-          title: titleRef.current,
-          content_blocks: doc,
-          content: blocksToMarkdown(doc),
-        })
+        const payload = { title: titleRef.current, content_blocks: doc, content: blocksToMarkdown(doc) }
+        // stage-78 §2 G — `mutate`의 호출별 콜백은 이미 언마운트된 화면이라 불리지 않는다(구독자 0).
+        // `mutateAsync`의 약속은 구독자 없이도 거절되므로 실패를 잡아 보존 + 실패 토스트.
+        // StrictMode(dev) 합성 언마운트는 마운트 직후라 `dirtyRef`가 아직 false — 이 분기에 오지 않는다
+        // (거짓 보존 0). 보존 실패든 성공이든 아래 스냅샷 삭제 순서는 종전 그대로다.
+        void sendUnmountSave(
+          'note',
+          note.id,
+          payload,
+          () => updateNote.mutateAsync({ id: note.id, ...payload }),
+          { notify: toast.error, clearOnSuccess: revivedRef.current },
+        )
       }
       // 규약 E — 명시 버튼 없는 정상 이탈(목록 이동 등)도 "유지 확정"으로 간주해 스냅샷을
       // 지운다(자동 저장이 이미 서버에 반영했다). 지우지 않으면 다음 진입에서 거짓 복구
@@ -489,6 +568,29 @@ function EditableNote({
    * BlockNote 인스턴스의 블록뿐**이다 — 제목은 별도의 `titleHistory`(전용 undo 스택, 위 U-2
    * 주석 참조)를 쓰므로 본문 Ctrl+Z가 제목을 되돌리지 않는다.
    */
+  /**
+   * 복귀 적용 — 크래시 복구 "원본으로 되돌리기"·[취소](`performCancel` — 스냅샷 전부)와
+   * [되살리기](stage-78 — 보존 패치에 **있는 필드만**)가 같은 함수를 쓴다. 블록 교체는
+   * `editor.replaceBlocks`(= `transact` 단일 undo 단계 — 아래 `performCancel` JSDoc). 적용 뒤
+   * dirty — 저장은 호출부 몫(취소 = 명시 저장 · 되살리기 = 자동 저장).
+   */
+  const applyToEditor = useCallback(
+    (parts: NoteApplyParts) => {
+      if (parts.blocks) {
+        editor.replaceBlocks(editor.document, asEditorBlocks(parts.blocks.length > 0 ? parts.blocks : EMPTY_BLOCKS))
+        sidecarRef.current = { ...(parts.sidecar ?? {}) }
+      }
+      if (parts.title !== undefined) {
+        setTitle(parts.title)
+        titleRef.current = parts.title
+      }
+      dirtyRef.current = true
+      setState('dirty')
+      setChangedFromSnapshot(true)
+    },
+    [editor],
+  )
+
   const performCancel = useCallback(() => {
     if (composingRef.current) {
       // 검토 경미 4 — 추적 가능한 ref에 재시도 타이머를 담아 언마운트 cleanup이 정리할 수
@@ -501,17 +603,37 @@ function EditableNote({
     cancelRetryTimer.current = null
     const snap = liveSnapshotRef.current
     if (!snap) return
-    editor.replaceBlocks(editor.document, asEditorBlocks(snap.blocks.length > 0 ? snap.blocks : EMPTY_BLOCKS))
-    sidecarRef.current = { ...snap.sidecar }
-    setTitle(snap.title)
-    titleRef.current = snap.title
-    dirtyRef.current = true
-    setState('dirty')
-    setChangedFromSnapshot(true)
+    applyToEditor({ title: snap.title, blocks: snap.blocks, sidecar: snap.sidecar })
     // 명시 저장(규약 B — 상시 [저장]과 같은 flush)으로 복귀분을 즉시 서버에 반영하고,
     // 성공하면 체크포인트도 이 복귀 시점으로 다시 잡는다(commitLiveSnapshot).
     saveNow({ explicit: true })
-  }, [editor, saveNow])
+  }, [applyToEditor, saveNow])
+
+  /**
+   * [되살리기](stage-78 §2 G) — 보존 패치 → 스냅샷 형태 변환 → 복귀 적용(`applyToEditor`) → dirty →
+   * **자동 저장**(`saveNow()` — 명시 아님: 체크포인트 무이동 → [취소]는 여전히 진입 시점 서버
+   * 내용으로 돌아간다 = 되살리기의 탈출구). 보존본은 이 뒤 첫 저장 성공에서 지운다(지우는 때 ②).
+   */
+  const reviveUnsaved = () => {
+    if (!unsaved) return
+    const { parts, unsupported } = notePartsFromPayload(unsaved.payload)
+    if (unsupported > 0) {
+      setUnsavedError('되살릴 수 없는 형식입니다')
+      return
+    }
+    applyToEditor(parts)
+    revivedRef.current = true
+    setUnsaved(null)
+    setUnsavedError(null)
+    saveNow()
+  }
+
+  /** [버리기] 확정(지우는 때 ①). */
+  const discardUnsaved = () => {
+    clearUnsaved('note', note.id)
+    setUnsaved(null)
+    setUnsavedError(null)
+  }
 
   const saveDisabled = state === 'clean' || state === 'saving'
   // 규약 C — 변경분(체크포인트 대비)이 없으면 비활성. 규약 E 상한 — 스냅샷 확보 실패 시 비활성.
@@ -530,6 +652,17 @@ function EditableNote({
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-4">
+      {/* stage-78 §2 G — 이탈 저장 실패 복구 안내. 크래시 복구 다이얼로그가 함께면 다이얼로그가
+          먼저다(모달이 위를 덮고, 띠 버튼은 결정이 날 때까지 비활성). */}
+      {unsaved && (
+        <UnsavedEditsBanner
+          savedAt={unsaved.savedAt}
+          errorMessage={unsavedError}
+          disabled={recoveryPrompt !== null}
+          onRevive={reviveUnsaved}
+          onDiscard={discardUnsaved}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <input
           ref={titleHistory.inputRef}

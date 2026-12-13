@@ -24,6 +24,8 @@ export const useToastStore = create<ToastStore>(() => ({ toasts: [] }))
 let seq = 0
 // 타이머는 저장소 모듈이 쥔다(컴포넌트 재렌더와 무관 — 정지·재개가 재렌더를 일으키지 않게).
 const timers = new Map<number, ReturnType<typeof setTimeout>>()
+// 포인터·포커스가 올라 있는(정지 중인) 항목 — 같은 성공이 다시 들어와도 정지를 풀지 않게.
+const held = new Set<number>()
 
 function clearTimer(id: number) {
   const t = timers.get(id)
@@ -46,22 +48,26 @@ function armTimer(id: number) {
 
 export function dismissToast(id: number) {
   clearTimer(id)
+  held.delete(id)
   useToastStore.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }))
 }
 
 /** 전부 비운다(검증·초기화용). */
 export function clearToasts() {
   for (const id of Array.from(timers.keys())) clearTimer(id)
+  held.clear()
   useToastStore.setState({ toasts: [] })
 }
 
 /** 포인터·포커스가 올라 있는 동안 자동 소멸 정지. */
 export function holdToast(id: number) {
+  held.add(id)
   clearTimer(id)
 }
 
 /** 벗어났다 — 성공 항목이면 4초를 새로 센다(실패는 자동 소멸 0). */
 export function releaseToast(id: number) {
+  held.delete(id)
   const t = useToastStore.getState().toasts.find((x) => x.id === id)
   if (t?.kind === 'success') armTimer(id)
 }
@@ -70,8 +76,9 @@ function push(kind: ToastKind, message: string, detail?: string) {
   const state = useToastStore.getState()
   const same = state.toasts.find((t) => t.kind === kind && t.message === message && t.detail === detail)
   if (same) {
-    // 중복 합치기 — 새로 쌓지 않는다(성공이면 타이머만 다시 센다).
-    if (kind === 'success') armTimer(same.id)
+    // 중복 합치기 — 새로 쌓지 않는다(성공이면 타이머만 다시 센다 — 단 정지 중이면 정지 유지:
+    // 포인터·포커스가 올라 있는 동안 사라지면 안 된다. 벗어날 때 release가 4초를 새로 센다).
+    if (kind === 'success' && !held.has(same.id)) armTimer(same.id)
     return same.id
   }
   const id = ++seq
@@ -82,7 +89,8 @@ function push(kind: ToastKind, message: string, detail?: string) {
     const older = next.slice(0, -1)
     const victim = older.find((t) => t.kind === 'success') ?? older[0]
     clearTimer(victim.id)
-    next = next.filter((t) => t.id !== victim.id)
+    held.delete(victim.id)
+    next =next.filter((t) => t.id !== victim.id)
   }
   useToastStore.setState({ toasts: next })
   if (kind === 'success') armTimer(id)

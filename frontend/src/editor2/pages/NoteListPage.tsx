@@ -142,7 +142,7 @@ export default function NoteListPage() {
       {notice && <p className="text-sm text-muted">{notice}</p>}
       {notesQuery.isError && (
         <p className="text-sm text-wrong">
-          {notesQuery.error instanceof Error ? notesQuery.error.message : '목록을 불러오지 못했습니다'}
+          {errMsg(notesQuery.error, '목록을 불러오지 못했습니다')}
         </p>
       )}
 
