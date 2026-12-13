@@ -3,7 +3,7 @@ name: stage-plan
 description: >
   잔여 등록부(backlog.md)의 항목을 골라 새 stage 지시서를 편성하는 워크플로. 사용법:
   /stage-plan <ID…|설명> (예: /stage-plan FB-14 FB-20). "무엇을 할지"를 확정하고 stage-{n} 문서·
-  설계 계약·stage-index 행·등록부 상태까지 plan-architect(Fable)가 한 번에 만든다. 코드 0 —
+  설계 계약·stage-index 행·등록부 상태까지 plan-architect(세션 모델 상속)가 한 번에 만든다. 코드 0 —
   구현은 /stage-implement.
 ---
 
@@ -28,7 +28,7 @@ stage 문서는 "할 일을 정한 뒤" 쓰는 산출물이다. 이 스킬이 �
    사용자 확정 대상 = 무엇을 만들지·어떻게 동작할지(UX·데이터·범위)뿐.
 4. 번호 = `stage-index.md` 마지막 행 + 1. 파일명 `docs/01-plan/stage-<n>-<slug>.plan.md`.
 
-## 1. plan-architect 위임 (모델 = 세션 상속 · Fable)
+## 1. plan-architect 위임 (모델 = 세션 기본 모델 상속 — D-V5)
 프롬프트에 **발췌를 직접 담아** 전달(문서 통째 재읽기 금지 — 토큰 규약 5):
 - 편성 대상 backlog 행 원문 + 각 출처 행 원문(별지 §13 FB 행 / §10 D 행 / 마스터 §15 R 행 — Grep 후 그 줄만).
 - 번호·파일명·버전 영향 판정 초안(핵심/사소 — CHANGELOG 머리 규약 ③ 기준)과 근거.
