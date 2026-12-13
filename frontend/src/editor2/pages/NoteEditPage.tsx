@@ -58,6 +58,7 @@ import {
   isBlockDocumentLike,
   readUnsaved,
   sendUnmountSave,
+  sidecarsEqual,
   type UnsavedEntry,
 } from '../lib/unsavedEdits'
 import UnsavedEditsBanner from '../lib/UnsavedEditsBanner'
@@ -295,7 +296,9 @@ function EditableNote({
       noteSnapshotsEqual(
         { title: parts.title ?? note.title, blocks: parts.blocks ?? initialBlocks, sidecar: {} },
         { title: note.title, blocks: initialBlocks },
-      )
+      ) &&
+      // 표 열 정렬 등은 블록 밖 사이드카에만 있다 — 보존 패치에 블록이 있었다면 사이드카도 같아야 "이미 반영됨".
+      (parts.sidecar === undefined || sidecarsEqual(parts.sidecar, sidecar))
     return { entry, applied }
   })
   const [unsaved, setUnsaved] = useState<UnsavedEntry | null>(unsavedInit.applied ? null : unsavedInit.entry)
