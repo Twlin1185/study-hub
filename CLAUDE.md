@@ -38,11 +38,13 @@
 
 | 작업 | 담당 | 모델 |
 |---|---|---|
-| 계획·설계·아키텍처 결정 · `/stage-plan` 편성 · `/backlog` 등재 | 메인 대화 또는 `plan-architect` | **Fable**(소진 시 Opus · 에이전트 미지정=세션 상속) |
-| `/stage-implement`·`/stage-status` 오케스트레이션 | 메인 대화 | **Opus 이하**(분배·중계·집계는 기계적) |
+| 계획·설계·아키텍처 결정 · `/stage-plan` 편성 · `/backlog` 등재 | 메인 대화 또는 `plan-architect` | **세션 기본 모델 상속**(Fable 기본이면 Fable · Opus 기본이면 Opus · Fable 소진 시 `model: opus` 재실행) |
+| `/stage-implement`·`/stage-status` 오케스트레이션 | 메인 대화 | **세션 기본 모델 그대로**(별도 전환 안 함) |
 | 백엔드/프론트 구현 | `backend-dev` / `frontend-dev` | **Sonnet**(sm2·import_service·학습모드 UX만 opus 승격) |
 | 단계 검토·코드 리뷰 | `stage-reviewer` | **Opus 고정** |
 | 브라우저 재현·UI 디버깅 | `browser-debugger` | **Sonnet** |
+
+기본 모델 전환(`/model`·설정)은 사용자 몫 — 문서·에이전트 정의에 모델 이름을 박지 않는다(구현·검토 에이전트 고정만 예외 · D-V5 2026-12-14).
 
 스킬: `/backlog` · `/stage-status` · `/stage-plan` · `/stage-implement` · `/stage-review` · `/browser-debug`.
 

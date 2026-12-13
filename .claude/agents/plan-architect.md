@@ -3,8 +3,8 @@ name: plan-architect
 description: >
   Study Hub의 계획·설계 담당. 잔여 등록부에서 고른 할 일을 stage 지시서로 편성(/stage-plan), 계획서·
   설계 문서 수정, API 계약·스키마 변경 판단, 착수 전 결정(D)·리스크(R) 등재·종결 판정 등 "코드를 쓰기
-  전에 결정해야 하는 것"을 다룬다. 모델은 의도적으로 지정하지 않음 — 세션 모델을 상속한다(Fable
-  가능 시 Fable, 소진 시 Opus). 구현 작업에는 사용 금지.
+  전에 결정해야 하는 것"을 다룬다. 모델은 의도적으로 지정하지 않음 — 세션 기본 모델을 상속한다(Fable
+  기본 기간 = Fable · Opus 기본 기간 = Opus · Fable 소진 시 opus 재실행 — D-V5). 구현 작업에는 사용 금지.
 tools: Read, Write, Edit, Glob, Grep
 ---
 
