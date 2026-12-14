@@ -19,7 +19,7 @@ function formatDateTime(iso: string): string {
 export default function LlmLimitBanner() {
   const statusQuery = useLlmStatus()
   const limit = statusQuery.data?.limit
-  if (!limit) return null
+  if (!limit || limit.resets_at == null) return null
   if (new Date(limit.resets_at).getTime() <= Date.now()) return null
 
   // S15(설계 §4.17②) — limit 계약은 {kind, resets_at}만 담고 어느 엔진이 걸렸는지는 노출하지

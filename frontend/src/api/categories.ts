@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from './client'
-import type { CategoryDeleteResult, CategoryNode } from './types'
+import type { CategoryDeleteResult, CategoryNode, CategoryNodePipeline } from './types'
 
 // 삭제 실패 폴백 문구 — 규약 G "폴백 1곳" 단일 출처. 서버 에러(ApiError)는 그대로 message를 쓰고,
 // 그 외(네트워크 오류 등)만 이 문구로 정규화한다 — 페이지 3곳은 e.message만 그대로 전달하면 된다.
@@ -24,7 +24,7 @@ export function useCategoryTree() {
 export function useCategoryTreePipeline() {
   return useQuery({
     queryKey: categoryKeys.treePipeline,
-    queryFn: () => api.get<CategoryNode[]>('/categories/tree?pipeline=1'),
+    queryFn: () => api.get<CategoryNodePipeline[]>('/categories/tree?pipeline=1'),
   })
 }
 

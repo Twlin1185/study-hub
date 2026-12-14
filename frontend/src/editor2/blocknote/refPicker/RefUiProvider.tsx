@@ -86,7 +86,7 @@ export default function RefUiProvider({
         const byNo = new Map(items.map((item) => [item.doc_no, item]))
         for (const docNo of batch) {
           // 응답에 빠진 대상은 "찾지 못함"으로 확정한다 — 영원히 pending으로 남기지 않는다.
-          cacheRef.current.set(docNo, byNo.get(docNo) ?? { doc_no: docNo, found: false })
+          cacheRef.current.set(docNo, byNo.get(docNo) ?? { doc_no: docNo, found: false, title: null, type: null, content: null, is_active: null, id: null })
           pendingRef.current.delete(docNo)
         }
         setVersion((v) => v + 1)

@@ -10,3 +10,7 @@ frontend/dist/** -text
 
 # 프롬프트 골든 스냅숏은 바이트 그대로 — 개행 변환이 끼면 바이트 비교가 OS마다 달라진다 (stage-68)
 backend/tests/prompt_snapshots/** -text
+
+# OpenAPI 스냅숏·생성 타입도 바이트 그대로 — windows 잡의 autocrlf가 바이트 비교를 깨지 않게 (stage-77)
+frontend/openapi.json -text
+frontend/src/api/schema.gen.ts -text

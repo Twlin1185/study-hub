@@ -5,23 +5,16 @@
 // 이 모듈은 TanStack Query를 쓰지 않는다: 설계 §4.19가 "열람 컴포넌트 수명 동안의 메모리 캐시,
 // 전역 영속 캐시 금지"를 확정했기 때문이다(캐시는 components/markdown/embedResolver.ts).
 import { api } from './client'
-import type { DocumentType } from './types'
+import type { components, DocumentType } from './types'
 
 // 요청 상한 — 중복 제거 후 50개 (§4.19 ③). 초과분은 여러 배치로 나눠 보낸다.
 export const RESOLVE_EMBEDS_MAX = 50
 
-export interface EmbedResolveItem {
-  doc_no: string
-  found: boolean
-  // found=false면 아래 필드는 생략/null. 삭제 문서(is_active=false)는 title만 오고 content=null.
-  title?: string | null
-  type?: DocumentType | null
-  content?: string | null
-  is_active?: boolean | null
-  // 문서 내부 PK — [원문 열기]·링크 칩이 /docs/{id}로 직행하는 내비게이션 키.
-  // 설계 §4.19 ③ 보완 확정(2026-08-02): **found=true면 항상 제공**(삭제 문서 포함).
-  id?: number | null
-}
+// 생성 별칭(stage-77 F-12) — 서버 응답 계약 그대로, type만 DocumentType으로 좁힌다(ⓓ · DRIFT-47).
+// found=false면 title·type·content·is_active·id는 null. 삭제 문서(is_active=false)는 title만 오고 content=null.
+// 문서 내부 PK(id)는 found=true면 항상 제공(설계 §4.19 ③ 보완, 2026-08-02 — 삭제 문서 포함).
+export type EmbedResolveItem = Omit<components['schemas']['EmbedResolveItem'], 'type'> & { type: DocumentType | null } // DRIFT-47 ⓓ
+
 
 interface ResolveEmbedsResponse {
   items: EmbedResolveItem[]

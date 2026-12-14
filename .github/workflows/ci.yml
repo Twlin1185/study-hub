@@ -60,6 +60,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: npm ci
         run: npm ci
+      - name: API 타입 신선도
+        run: npm run gen:api:check
       - name: typecheck
         run: npm run typecheck
       - name: lint

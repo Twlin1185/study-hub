@@ -78,7 +78,7 @@ export class EmbedResolver {
       for (const docNo of batch) {
         const item = byNo.get(docNo)
         // 응답에 빠진 doc_no는 부재로 간주(배치 부분 성공 — §4.19 ③).
-        this.entries.set(docNo, { status: 'ready', item: item ?? { doc_no: docNo, found: false } })
+        this.entries.set(docNo, { status: 'ready', item: item ?? { doc_no: docNo, found: false, title: null, type: null, content: null, is_active: null, id: null } })
       }
     } catch (e) {
       const message = errMsg(e, '임베드를 불러오지 못했습니다.')
