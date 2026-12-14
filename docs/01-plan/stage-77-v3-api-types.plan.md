@@ -1,6 +1,6 @@
 # Stage 77 — V3-13 API 타입 생성: OpenAPI 스냅숏 · `schema.gen.ts` · `types.ts` 생성 타입 재수출 · CI 신선도 검사 (v2.0.x · 사소)
 
-> 상태: **착수(2026-12-14) · §2 H 게이트 미통과 → 편성 재판정(2026-12-14 — 생성기 = 저장소 자체 변환 스크립트 `gen-api.mjs` · 신규 의존 0 · 교체 = §2 C 생성 방식 · §2 E ③ 재수출 1줄 · §2 H 전면 · §3 F-1~F-3 · DoD 7 · §6 ①②⑤ — 그 밖 규약(§2 A·B·D·F·G·I·J 생성 사슬·스냅숏·CI 배치·DRIFT 규칙) 무변)**. 착수 실측: `openapi-typescript` 7.13.0(latest)·7.0.0-rc.1(next) 모두 `peerDependencies` `typescript ^5.x`(meta 없음) ↔ 저장소 `typescript` 6.0.3(`~6.0.2`) → `npm install -D -E openapi-typescript@7.13.0 --dry-run` = **ERESOLVE**(§2 H ② 중단 조건) · 구현 산출 0(재판정 뒤 PR-A부터) · **추가 판정(2026-12-14 PR-B 구현 뒤)**: 스냅숏에 `-Input/-Output` 분리 0 · 응답 스키마도 기본값 필드를 선택으로 기술(§2 B 전제 정정) → 생성기 **응답 전용 필수화 규칙**(§2 C) + 전제 고정 테스트 T-2 + F-1b·F-2b 추가(백엔드 앱 코드 0 · 의존 0 무변) | 편성 2026-12-11 · 번호 77(stage-index 마지막 = 76) · 기준 = main(v2.09.5 발행 뒤) · 선행 = V3-02(충족 — stage-66) · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 무접촉) · **사용자 확정 대기 0** — §2는 전부 위임 판정을 근거와 함께 확정(이견이 오면 해당 규약만 교체) · **사후 확인 3건**(§2 B 산출물 위치·정규화 · §2 D CI 배치 · §2 H 생성기 자체 구현(의존 0 — 2026-12-14 재판정) — stage-72·73 "권고안 확정(사후 확인)" 관례) · 사용자 확인 항목 0(화면 변화 0).
+> 상태: **구현·검토 완료(2026-12-14) · v2.10.2 발행 대기 · PR #220** — 권고 분할(PR-A·B·C1~C4) 대신 한 PR(§7.1) · 편성 재판정 2건(§2 H 생성기 = 자체 변환 `gen-api.mjs` · 신규 의존 0 — `openapi-typescript` TS6 peer ERESOLVE / §2 C 응답 전용 필수화 — `-Output` 분리 전제 실측 불일치) · Opus 검토 2회(A+B 조건부 — 중요 1·경미 4 전부 반영 · C 통과 — 경미 3) · **G3 충족** · 드러난 드리프트 47건 처분 완료(§7.5) · 범위 밖 등재 FB-66·FB-67 · 사용자 확인 0 · 사후 확인 3건(§2 B·D·H — 발행 뒤) | 편성 2026-12-11 · 번호 77(stage-index 마지막 = 76) · 기준 = main(v2.09.5 발행 뒤) · 선행 = V3-02(충족 — stage-66) · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 무접촉) · **사용자 확정 대기 0** — §2는 전부 위임 판정을 근거와 함께 확정(이견이 오면 해당 규약만 교체) · **사후 확인 3건**(§2 B 산출물 위치·정규화 · §2 D CI 배치 · §2 H 생성기 자체 구현(의존 0 — 2026-12-14 재판정) — stage-72·73 "권고안 확정(사후 확인)" 관례) · 사용자 확인 항목 0(화면 변화 0).
 > **버전 영향: 사소**(CHANGELOG 머리 규약 ③ — "다듬기·운영 정비"): 개발 도구·타입 정비. 새 기능 표면 0 · DDL 0 · 엔드포인트 0 · **요청·응답 바이트 0**(백엔드 앱 코드 diff 0 — §2 G) · settings 키 0 · 화면 0 · **신규 의존 0**(생성기 = 자체 스크립트 · `node:` 내장 모듈만 — 2026-12-14 재판정 · 편성 당시 "개발 의존 1(`openapi-typescript`)"은 TS6 peer 충돌로 기각 — §2 H). `v3.plan.md` V3-13 "(사소 · 계약 무변)"과 일치. → 산출 버전 = 규약 ② PP+1 = **v2.10.2 예정**(2026-12-14 정정 — 편성 시 "v2.09.6 예정"이었으나 stage-78이 v2.10.1로 먼저 발행 · 완료 순서로 확정). 마스터 §14 M 행 · §5 F 행 **추가 없음**(사소) · R 신설 0(R40 감시 행에 실측 추기만 — §6).
 > 생성 경위: `backlog.md` §1 **V3-P4**(정본 `v3.plan.md` §4 P4 **V3-13** — 게이트 **G3** · §6 감사 발견 "`api/types.ts` 수기 1,925줄") + **FB-49 개명 재론**(별지 `editor-v2.plan.md` §13 — "개명 = V3-13 재론" · 판정 = **하지 않음** — §2 J). 사용자 편성 확정 2026-12-11(범위 = V3-13 단독 · 편성만 — 구현은 새 세션). 같은 행의 V3-12(선행 V3-09 미충족)·V3-14(FB-34 흡수)는 이 stage가 아니다.
 > 정본 포인터: 설계 색인 §3 `[S77]`(프론트 API 타입 = OpenAPI 생성물 — 이 문서 §2의 요약) · 설계 §3 에러 포맷·페이지네이션(생성물 밖 — §2 E) · `v3.plan.md` §2 G3 행(판정 방법) · CI 규약 = `.github/workflows/ci.yml` 머리 주석(stage-66 — 잡 id 불변 · paths 필터·조건부 skip 금지) · 라이선스 = 별지 D10 · R40(허용 = MPL·MIT·Apache-2.0·BSD · ISC 계열은 stage-31 전수 검사 전례로 허용) · R37(번들 기준선) · 불변 규칙 1(quiz/session 정답·해설 0 — 생성 타입으로도 단언)·5(생성 파일 색상 검사)·7·8(에러 포맷 §3)·9·10 · **서버 구동 0**(OpenAPI = 파이썬 import로 덤프).
@@ -163,16 +163,16 @@
 
 ### 묶음 B — 백엔드(backend-dev · PR-A)
 
-- [ ] B-0 착수 재측정: 라우트 수·`response_model` 없는 라우트 목록(§1 대비 변동 시 §2 A 규칙으로 재분류 → §7) · 직렬화 옵션(`response_model_exclude`·`exclude_none`)·`Any` 필드 지점 재Grep
-- [ ] B-1 `backend/openapi_export.py` 신설 — `SNAPSHOT_PATH` · `canonical_openapi(app)`(deep copy → `description`·`summary` 주석 키 제거(`properties` 맵 안 제외) → `json.dumps(ensure_ascii=False, indent=2, sort_keys=True)` + `"\n"`) · 모듈 docstring 1단락(`[S77]` · 정규화 근거 1줄 · "앱은 import하지 않음")
-- [ ] B-2 `backend/scripts/dump_openapi.py` 신설 — `sys.path` 자기 보정(`recompute_embeds.py:16` 전례) · `from main import app` · UTF-8·`newline="\n"` 기록 · 1줄 요약 출력 · docstring에 실행 명령 2종(임베디드·일반)
-- [ ] B-3 `frontend/openapi.json` 최초 덤프·커밋
-- [ ] B-4 `.gitattributes`에 2줄(`frontend/openapi.json -text` · `frontend/src/api/schema.gen.ts -text`) + 주석 1줄(§2 B)
+- [x] B-0 착수 재측정: 라우트 수·`response_model` 없는 라우트 목록(§1 대비 변동 시 §2 A 규칙으로 재분류 → §7) · 직렬화 옵션(`response_model_exclude`·`exclude_none`)·`Any` 필드 지점 재Grep(→ 누락 12 — `get_tree` 1 추가 · §7.3)
+- [x] B-1 `backend/openapi_export.py` 신설 — `SNAPSHOT_PATH` · `canonical_openapi(app)`(deep copy → `description`·`summary` 주석 키 제거(`properties` 맵 안 제외) → `json.dumps(ensure_ascii=False, indent=2, sort_keys=True)` + `"\n"`) · 모듈 docstring 1단락(`[S77]` · 정규화 근거 1줄 · "앱은 import하지 않음")
+- [x] B-2 `backend/scripts/dump_openapi.py` 신설 — `sys.path` 자기 보정(`recompute_embeds.py:16` 전례) · `from main import app` · UTF-8·`newline="\n"` 기록 · 1줄 요약 출력 · docstring에 실행 명령 2종(임베디드·일반)
+- [x] B-3 `frontend/openapi.json` 최초 덤프·커밋
+- [x] B-4 `.gitattributes`에 2줄(`frontend/openapi.json -text` · `frontend/src/api/schema.gen.ts -text`) + 주석 1줄(§2 B)
 
 ### 묶음 T — 테스트(backend-dev · PR-A)
 
-- [ ] T-1 `backend/tests/test_openapi_contract.py` 신설: ① `test_s77_openapi_snapshot_is_current` — `canonical_openapi(app)` == `SNAPSHOT_PATH` 내용(CRLF→LF 정규화) · 실패 메시지에 재생성 명령 2단(덤프 → `npm run gen:api`) ② `test_s77_json_routes_declare_response_model` — `app.routes`의 `APIRoute` 중 `include_in_schema`: `response_model is None`이면 `status_code == 204` 또는 엔드포인트 이름 ∈ `{"export_stats", "download_preview_json"}` · 허용 목록 2개가 실제로 존재(목록 낡음 방지) ③ `test_s77_session_schemas_have_no_answer_fields` — 스냅숏에서 `GET`/`POST /api/quiz/session`·`/api/exam/session`(실제 경로는 B-0에서 확인) 200 응답 스키마를 `$ref`로 따라가 속성 이름에 `correct_answer`·`explanation` 0(불변 규칙 1) ④ `test_s77_snapshot_has_no_doc_keys` — 스냅숏에 주석 키 `description`·`summary` 0(`properties` 맵의 필드 이름은 제외) · `canonical_openapi` 호출 뒤 `app.openapi()` 원본에는 `description`이 남아 있음(deep copy 확인)
-- [ ] T-2 (2026-12-14 추가 판정 — 응답 전용 필수화 규칙의 전제 고정 · F-1b와 같은 PR · 테스트 파일만 — 앱 코드 0) `backend/tests/test_openapi_contract.py`에 `test_s77_response_fields_always_serialized` 추가: ① `app.routes`의 `APIRoute`(`include_in_schema`) 중 `response_model_include`·`response_model_exclude`가 비어 있지 않거나 `response_model_exclude_unset`·`response_model_exclude_defaults`·`response_model_exclude_none`이 참인 라우트의 엔드포인트 이름 집합 == 허용 목록 3(`documents.py:86`·`srs.py:30`·`stats.py:27`의 함수 이름 — 구현 시 확인) · 허용 목록 3개 실재 ② `backend/schemas/**/*.py` 원문에 `exclude=True`·`model_serializer`·`field_serializer`·`exclude_if` 0(주석 줄 제외) ③ `backend/routers/**/*.py` 원문에 `JSONResponse` 0(에러 핸들러는 `main.py` — 범위 밖) · 실패 메시지 = "응답 전용 필수화 전제(§2 C) 변경 — 허용 목록·`types.ts` ⓕ overlay를 같은 PR에서 갱신"
+- [x] T-1 (구현 편차 2 — §7.3: ② 허용 목록 = 함수 이름 2개 → `(method, path)` 3쌍(파일·CSV 2 + `responses=` 문서화 `get_tree` 1) · ③ 금지 속성 = `correct_answer` → 런타임 스모크와 같은 `{answer, explanation, explanation_extra}` + 접두 `answer`·`explanation`(검토 중요-1)) `backend/tests/test_openapi_contract.py` 신설: ① `test_s77_openapi_snapshot_is_current` — `canonical_openapi(app)` == `SNAPSHOT_PATH` 내용(CRLF→LF 정규화) · 실패 메시지에 재생성 명령 2단(덤프 → `npm run gen:api`) ② `test_s77_json_routes_declare_response_model` — `app.routes`의 `APIRoute` 중 `include_in_schema`: `response_model is None`이면 `status_code == 204` 또는 엔드포인트 이름 ∈ `{"export_stats", "download_preview_json"}` · 허용 목록 2개가 실제로 존재(목록 낡음 방지) ③ `test_s77_session_schemas_have_no_answer_fields` — 스냅숏에서 `GET`/`POST /api/quiz/session`·`/api/exam/session`(실제 경로는 B-0에서 확인) 200 응답 스키마를 `$ref`로 따라가 속성 이름에 `correct_answer`·`explanation` 0(불변 규칙 1) ④ `test_s77_snapshot_has_no_doc_keys` — 스냅숏에 주석 키 `description`·`summary` 0(`properties` 맵의 필드 이름은 제외) · `canonical_openapi` 호출 뒤 `app.openapi()` 원본에는 `description`이 남아 있음(deep copy 확인)
+- [x] T-2 (2026-12-14 추가 판정 — 응답 전용 필수화 규칙의 전제 고정 · F-1b와 같은 PR · 테스트 파일만 — 앱 코드 0) `backend/tests/test_openapi_contract.py`에 `test_s77_response_fields_always_serialized` 추가: ① `app.routes`의 `APIRoute`(`include_in_schema`) 중 `response_model_include`·`response_model_exclude`가 비어 있지 않거나 `response_model_exclude_unset`·`response_model_exclude_defaults`·`response_model_exclude_none`이 참인 라우트의 엔드포인트 이름 집합 == 허용 목록 3(`documents.py:86`·`srs.py:30`·`stats.py:27`의 함수 이름 — 구현 시 확인) · 허용 목록 3개 실재 ② `backend/schemas/**/*.py` 원문에 `exclude=True`·`model_serializer`·`field_serializer`·`exclude_if` 0(주석 줄 제외) ③ `backend/routers/**/*.py` 원문에 `JSONResponse` 0(에러 핸들러는 `main.py` — 범위 밖) · 실패 메시지 = "응답 전용 필수화 전제(§2 C) 변경 — 허용 목록·`types.ts` ⓕ overlay를 같은 PR에서 갱신"
 
 ### 묶음 F — 프론트(frontend-dev · PR-B → PR-C1~C4)
 
@@ -198,25 +198,25 @@
 - [x] F-11 C2 학습 계열 · C3 반입 계열 · C4 개선·나머지 — F-10과 같은 절차(영역별 DRIFT 표)
 - [x] F-12 `api/*.ts` 응답 모양 2건(`CreateDocumentResult` · `EmbedResolveItem`) 별칭화 또는 유지 사유 기록(§2 E)
 - [x] F-13 C4 끝: `types.ts`에서 수기 정의 전부 제거 확인(V-7) · 남은 프론트 전용 타입은 `clientTypes.ts`에만
-- [ ] F-14 각 PR-C마다 `npm run build` + dist 커밋 · `dist/assets` 변경 시 사유(§2 I) · 엔트리 청크 Δ 기록
+- [x] F-14 (PR-C 1개로 합침 — §7.1 · PR-B 0 B · PR-C +116 B 사유 §7.5) 각 PR-C마다 `npm run build` + dist 커밋 · `dist/assets` 변경 시 사유(§2 I) · 엔트리 청크 Δ 기록
 
 ### 묶음 V — 검증
 
-- [ ] V-1 기준선(변경 전 main): `run-tests.ps1 -Full` 통과·실패 수 · `npm run typecheck` 0 · `lint:ci` 경고 수 · `verify` · `build` 엔트리 청크 바이트(R37) · `invariant-scan.ps1` PASS
-- [ ] V-2 덤프 결정성·무접촉: 덤프 2회 연속 → 바이트 동일 · 실 `study.db`(+`-wal`·`-shm`) 크기·수정 시각 무변 · 저장소 루트 새 디렉터리 0 · 출력 = `frontend/openapi.json` 1파일
-- [ ] V-3 응답 바이트 무변 증명(§2 G): 백엔드 앱 코드 경로 diff 0 · `backend/main.py`·`routers`·`services`에서 `openapi_export` 참조 Grep 0
-- [ ] V-4 음성 확인(로컬 · 되돌림 필수): ⓐ 임시로 응답 스키마 1필드 추가 → T-1 ① 실패 + 재생성 명령 출력 확인 → 되돌림 ⓑ 임시로 `openapi.json` 1바이트 변경 → `gen:api:check` exit 1 → 되돌림 ⓒ 라우터 docstring 1줄 임시 수정 → 덤프 결과 무변(§2 B 정규화) → 되돌림 · 셋 다 §7에 결과만
-- [ ] V-5 생성 결정성: `npm run gen:api` 2회 → `git status` 무변 · `gen:api:check` exit 0
-- [ ] V-6 PR마다 `npm run typecheck` · `lint:ci`(경고 ≤ 기준선) · `verify` · `node scripts/source-hash.mjs --check`(빌드 커밋 뒤) · `build` 통과
-- [ ] V-7 **G3 기계 검사**(C4 끝): `types.ts`에서 Grep 0 — `^export interface` · `^export type \w+(<[^>]*>)? = \{` · `^export (const|function|enum|class) ` · `HTTPValidationError|ValidationError`(`src` 전체 — `schema.gen.ts`만 제외) · 모든 `export type X =` 줄이 `components[`·`paths[`·`operations[`·`Omit<`·`Pick<`·`Partial<`·`Required<`·`NonNullable<` 또는 `types.ts` 안 다른 별칭 이름의 색인 접근(`Y['field']`)으로 시작하거나 `export type {` 재수출 · overlay 줄 수 = §7 DRIFT 표의 ⓓⓔⓕ 건수 · 필드 추가 overlay 0
-- [ ] V-8 `run-tests.ps1 -Full` 통과(V-1 대비 새 실패 0 · 증가 = 신규 테스트 수) · `invariant-scan.ps1` **PASS**(생성 파일 신규 위반 0 — §2 I)
-- [ ] V-9 `stage-reviewer`(Opus) — 구현 PR마다: 특히 ① 정규화가 `properties` 안 필드 이름을 지우지 않는지 · deep copy ② 규칙 테스트 허용 목록이 좁은지 ③ CI step 위치·잡 무변 ④ 의존 diff 0(§2 H) · 생성기 화이트리스트가 §2 C 표와 1:1인지(표 밖 키워드를 조용히 무시하는 분기 0 · `properties` 맵 키 오판 0) ⑤ DRIFT 처분이 §2 F 표를 벗어나지 않는지(특히 ⓐ의 "분기만 남기기"가 동작 무변인지 · `as`·`!` 단언 0) ⑥ `dist/assets` 변경 사유 ⑦ 응답 전용 필수화의 도달 계산이 중첩 `$ref`·path item `parameters`·비-200 응답을 빠짐없이 닫는지 · 양쪽 도달을 응답 전용으로 오분류 0 · T-2 허용 목록 3개가 좁은지
+- [x] V-1 기준선(변경 전 main): `run-tests.ps1 -Full` 통과·실패 수 · `npm run typecheck` 0 · `lint:ci` 경고 수 · `verify` · `build` 엔트리 청크 바이트(R37) · `invariant-scan.ps1` PASS
+- [x] V-2 덤프 결정성·무접촉: 덤프 2회 연속 → 바이트 동일 · 실 `study.db`(+`-wal`·`-shm`) 크기·수정 시각 무변 · 저장소 루트 새 디렉터리 0 · 출력 = `frontend/openapi.json` 1파일
+- [x] V-3 응답 바이트 무변 증명(§2 G): 백엔드 앱 코드 경로 diff 0 · `backend/main.py`·`routers`·`services`에서 `openapi_export` 참조 Grep 0
+- [x] V-4 음성 확인(로컬 · 되돌림 필수): ⓐ 임시로 응답 스키마 1필드 추가 → T-1 ① 실패 + 재생성 명령 출력 확인 → 되돌림 ⓑ 임시로 `openapi.json`의 형 1곳 변경(2026-12-14 정정 — 종전 "1바이트 변경": 주석 키워드 `title`만 바꾸면 생성물 무변이라 exit 0 · 그 경우는 링크 1 T-1 ①이 잡음 · §7.6) → `gen:api:check` exit 1 → 되돌림 ⓒ 라우터 docstring 1줄 임시 수정 → 덤프 결과 무변(§2 B 정규화) → 되돌림 · 셋 다 §7에 결과만
+- [x] V-5 생성 결정성: `npm run gen:api` 2회 → `git status` 무변 · `gen:api:check` exit 0
+- [x] V-6 PR마다 `npm run typecheck` · `lint:ci`(경고 ≤ 기준선) · `verify` · `node scripts/source-hash.mjs --check`(빌드 커밋 뒤) · `build` 통과
+- [x] V-7 **G3 기계 검사**(C4 끝): `types.ts`에서 Grep 0 — `^export interface` · `^export type \w+(<[^>]*>)? = \{` · `^export (const|function|enum|class) ` · `HTTPValidationError|ValidationError`(`src` 전체 — `schema.gen.ts`만 제외) · 모든 `export type X =` 줄이 `components[`·`paths[`·`operations[`·`Omit<`·`Pick<`·`Partial<`·`Required<`·`NonNullable<` 또는 `types.ts` 안 다른 별칭 이름의 색인 접근(`Y['field']`)으로 시작하거나 `export type {` 재수출 · overlay 줄 수 = §7 DRIFT 표의 ⓓⓔⓕ 건수 · 필드 추가 overlay 0
+- [x] V-8 `run-tests.ps1 -Full` 통과(V-1 대비 새 실패 0 · 증가 = 신규 테스트 수) · `invariant-scan.ps1` **PASS**(생성 파일 신규 위반 0 — §2 I)
+- [x] V-9 (한 PR이라 묶음별 2회 — A+B · C · §7.7) `stage-reviewer`(Opus) — 구현 PR마다: 특히 ① 정규화가 `properties` 안 필드 이름을 지우지 않는지 · deep copy ② 규칙 테스트 허용 목록이 좁은지 ③ CI step 위치·잡 무변 ④ 의존 diff 0(§2 H) · 생성기 화이트리스트가 §2 C 표와 1:1인지(표 밖 키워드를 조용히 무시하는 분기 0 · `properties` 맵 키 오판 0) ⑤ DRIFT 처분이 §2 F 표를 벗어나지 않는지(특히 ⓐ의 "분기만 남기기"가 동작 무변인지 · `as`·`!` 단언 0) ⑥ `dist/assets` 변경 사유 ⑦ 응답 전용 필수화의 도달 계산이 중첩 `$ref`·path item `parameters`·비-200 응답을 빠짐없이 닫는지 · 양쪽 도달을 응답 전용으로 오분류 0 · T-2 허용 목록 3개가 좁은지
 
 ### 묶음 D — 문서
 
 - [x] D-1 설계 색인 §3 `[S77]` 1항 + 머리말 Design v2.00(**편성 시 완료 2026-12-11** — v1.97 줄 archive 이동)
-- [ ] D-2 설계 `[S77]`의 "착수 전" → "구현 실측 확정(날짜)" + 편차 기록 + 머리말 다음 판번(완료 시 — 편차 0이어도 판번 올림 · 머리말 회전 의무)
-- [ ] D-3 §7 완료 기록 — DRIFT 표(영역별) · 의존 게이트 결과(새 lock 항목 0) · 생성기 지원 키워드 집합(§2 C 표 대비 편차) · 음성 확인 결과 · 엔트리 청크 Δ · 백엔드 결함 의심(있으면) · 체크박스 `[x]` 갱신(불변 규칙 10)
+- [x] D-2 (Design v2.03 · v2.00 줄 archive 이동) 설계 `[S77]`의 "착수 전" → "구현 실측 확정(날짜)" + 편차 기록 + 머리말 다음 판번(완료 시 — 편차 0이어도 판번 올림 · 머리말 회전 의무)
+- [x] D-3 §7 완료 기록 — DRIFT 표(영역별) · 의존 게이트 결과(새 lock 항목 0) · 생성기 지원 키워드 집합(§2 C 표 대비 편차) · 음성 확인 결과 · 엔트리 청크 Δ · 백엔드 결함 의심(있으면) · 체크박스 `[x]` 갱신(불변 규칙 10)
 
 ## 4. 이 단계에서 하지 않는 것 (불변 규칙 9 — 이 절이 우선)
 
@@ -262,4 +262,156 @@
 
 ## 7. 완료 기록
 
-(착수 후 추기)
+### 7.1 경위·PR 구성 (2026-12-14)
+
+- **PR 구성 편차**: §3 권고는 PR-A·B·C1~C4 분할이었으나 **한 PR #220**으로 합쳤다. 커밋 = `75a1c47`(편성 재판정 문서 — §2 H 생성기) · `91c7eee`(PR-A 스냅숏 + 규칙 테스트) · `fd81799`(PR-B 생성기·`schema.gen.ts`·CI step + T-2·F-1b·F-2b · 응답 전용 필수화 추가 판정 문서) · `bfdceb1`(PR-C — C1~C4 합침 · DRIFT 표는 영역별 §7.5) · `bef0422`(A+B 검토 반영) · 완료 문서 커밋(이 절). 검토는 묶음별 2회(A+B · C — §7.7).
+- **편성 재판정 1(§2 H)**: `openapi-typescript` 7.13.0(latest)·7.0.0-rc.1(next) 모두 peer `typescript ^5.x` ↔ 저장소 6.0.3 → dry-run ERESOLVE → 자체 생성기(신규 의존 0). 대안 표 = §2 H.
+- **편성 재판정 2(§2 C 응답 전용 필수화)**: §2 B의 "`-Output` 분리 스키마" 전제가 실측과 불일치(분리 0) → 생성기가 응답 전용 스키마의 전 속성을 필수로 출력 · 전제 고정 = T-2.
+
+### 7.2 기준선 (V-1 — main `68471af`)
+
+pytest **1737 passed** · 실패 0 · typecheck 0 · lint 경고 21(상한 21) · verify 14/14 · 엔트리 청크 `index-Dpfd0sr1.js` **1,411,499 B** · invariant PASS.
+
+### 7.3 백엔드 (PR-A — B·T)
+
+- **B-0 재측정**: APIRoute 144 · 스키마 포함 140 · `response_model` 없음 **12** = 204 9 + 파일·CSV 2 + **`GET /api/categories/tree` `get_tree` 1**(§1 누락 — `responses={200: Union}`으로만 문서화). 모델을 붙이면 직렬화 경로가 바뀌어 §4(백엔드 앱 코드 0)와 충돌 → **보강하지 않고** 허용 목록 `DOCUMENTED_VIA_RESPONSES`에 둔다(검토자 수용 — pydantic 객체 반환이라 전 필드 직렬화 · 런타임 키 집합 일치 실측). JSON 라우트 보강 대상 = 0(§2 A 판정 유지).
+- `Any` 필드 추가 지점(§1 9필드 외): `schemas/document.py` 77·78·100·101(`Optional[Any]`) · `note.py` 17·23. 직렬화 옵션 3곳 = §1과 일치.
+- FastAPI 0.139.2는 `include_router`를 `_IncludedRouter`로 지연 래핑 → 테스트가 `original_router`를 재귀로 펼친다(len > 100 가드 · 연산 140 = 라우트 140).
+- **테스트** `tests/test_openapi_contract.py` `test_s77_` 5건(T-1 ①~④ + T-2) · `-Full` **1742 passed**(+5) · 실패 0.
+  - 허용 목록 = **`(method, path)` 쌍**(A+B 검토 경미-3 — 함수 이름 대조에서 변경) · T-1 ② = 파일·CSV 2 + `responses=` 문서화 1.
+  - T-1 ③ 금지 규칙 = 런타임 스모크와 같은 `{answer, explanation, explanation_extra}` + 접두 `answer`·`explanation`(A+B 검토 **중요-1** — 지시서 원문의 `correct_answer`는 이 앱에 없는 이름이라 정답 쪽 단언이 공허했음).
+  - T-2 허용 목록 = `/api/documents/batch`·`/api/srs/summary`·`/api/stats/heatmap` + 라우터 직접 응답 2(`stats.py` `Response` · `imports.py` `FileResponse`).
+
+### 7.4 생성 파이프라인 (PR-B — F-1~F-8 · F-1b · F-2b)
+
+- **응답 전용 필수화 실측**: 스키마 전체 248 · 응답 도달 189 · 요청 도달 61 · 양쪽 2(`CertSource`·`ExamCut`) · **응답 전용 187** · 미도달 0 · 필수화 속성 **363**(106 스키마) · 선택 속성 488 → 125. 편성 기대(185 · 360 · 미도달 2)와의 차이 = 422 응답의 `HTTPValidationError`·`ValidationError`(속성 `detail`·`ctx`·`input`) — 규칙대로 모든 상태 코드를 응답 루트로 친 결과이며 무해(V-7에서 사용 금지).
+- **지원 키워드**: §2 C 표 무변(행 추가 0 — 실 스냅숏 exit 3 0). 가산 = 환경변수 `GEN_API_INPUT`·`GEN_API_OUTPUT`(지시서 밖 — 테스트용) · path item `$ref`·비객체 연산 값 = exit 3(A+B 검토 경미-2) · 정션 경로 실행 시 무동작 통과 → realpath 비교(경미-1 · 재확인 = 실제 검사 수행).
+- 생성기 단위 테스트 `s77-gen-api.mjs` **76 단언**(`verify` 15/15에 편입).
+- `schema.gen.ts`: 1,580줄 · export 1(`export interface components`) · enum·런타임 0.
+- **의존 게이트(F-3)**: `package.json` = scripts 2줄만 · lock 무변 · **새 lock 항목 0** · import = `node:`만.
+
+### 7.5 `types.ts` 교체 (PR-C — F-9~F-14) · DRIFT 표
+
+**영역별 건수**(`types.ts` 줄·사용처 수정이 있는 DRIFT 번호 기준 · 다중 분류는 각 칸에 1씩):
+
+| 영역 | 번호 수 | ⓓ | ⓔ | ⓕ | ⓒ | ⓐ | ⓑ | ⓖ |
+|---|---|---|---|---|---|---|---|---|
+| C1 | 9 | 6 | 2 | 1 | 0 | 0 | 0 | 1 |
+| C2 | 18 | 11 | 0 | 2 | 2 | 1 | 0 | 3 |
+| C3 | 14 | 11 | 1 | 0 | 4 | 0 | 0 | 0 |
+| C4 | 6 | 4 | 1 | 0 | 0 | 0 | 1 | 0 |
+| **계** | **47** | **32** | **4** | **3** | **6** | **1** | **1** | **4** |
+
+(ⓒ 계 = 6 — C 검토 경미-② 정정(종전 집계 5). 처분 없는 건 0.)
+
+**전수 필드 차이**(자동 비교 — 수기 interface vs 생성 스키마 · 필드 단위):
+
+| 영역 | A 수기에만 | B 생성에만 | C 선택·null 차이 | T 타입 표기 차이(유니온 포함) |
+|---|---|---|---|---|
+| C1 | 2 | 7 | 4 | 17 |
+| C2 | 2 | 3 | 11 | 48 |
+| C3 | 0 | 5 | 58 | 85 |
+| C4 | 0 | 22 | 20 | 34 |
+
+(B = 생성이 더 많은 필드 → 채택(사용처 수정 0). T 중 유니온 이름 vs 리터럴 동일 집합은 별칭 파생으로 소멸 · `string` vs 유니온만 ⓓ 덧씌움.)
+
+**C1 문서 계열**
+
+| 번호 | 타입 | 필드 | 분류 | 처분 | 사용처 수정 |
+|---|---|---|---|---|---|
+| DRIFT-1 | CategoryTreeResponse | - | ⓖ | alias | - (미사용 타입 — 응답은 배열이라 형을 바로잡음) |
+| DRIFT-2 | DocumentListItem | type | ⓓ | overlay | - |
+| DRIFT-3 | RelatedDocument | type,relation | ⓓ | overlay | - |
+| DRIFT-4 | DocumentStyle | font,size,bg | ⓓ | overlay | - |
+| DRIFT-5 | DocumentDetail | type,style,relations | ⓓⓔ | overlay | - |
+| DRIFT-6 | DocumentBulkResult | action | ⓓ | overlay | - |
+| DRIFT-28 | DocumentBatchResponse | content_blocks,explanation_blocks,blocks_version | ⓕ | overlay | - |
+| DRIFT-46 | CategoryNodePipeline | children,stage_progress | ⓔ | overlay | api/categories.ts · utils/tree.ts(findCategory 제네릭) · pages/Exam.tsx · pages/CurriculumDetail.tsx |
+| DRIFT-47 | EmbedResolveItem (api/embeds.ts) | type | ⓓ | overlay(embeds.ts) | components/markdown/embedResolver.ts · editor2/blocknote/refPicker/RefUiProvider.tsx(미발견 폴백 객체에 null 필드 명시 — ⓒ) |
+
+**C2 학습 계열**
+
+| 번호 | 타입 | 필드 | 분류 | 처분 | 사용처 수정 |
+|---|---|---|---|---|---|
+| DRIFT-10 | StudyTrackItem | type,status | ⓓ | overlay | - |
+| DRIFT-11 | StudyTrackResponse | items | ⓓ | overlay | - |
+| DRIFT-12 | QuizSessionRequest | types | ⓖ | alias | pages/CurriculumDetail.tsx · pages/Study.tsx · api/clientTypes.ts(QuizTypeFilter) |
+| DRIFT-13 | QuizQuestion | type | ⓓ | overlay | - |
+| DRIFT-14 | QuizSessionResponse | items | ⓓ | overlay | - |
+| DRIFT-15 | AttemptResponse | answer | ⓒ | alias | pages/Study.tsx(WrongEntry.answer: string \| null) |
+| DRIFT-16 | ExamCut | subject_min,pass_avg | ⓒ | alias | pages/ExamRun.tsx(`subject_min ?? 40`) |
+| DRIFT-17 | ExamSubjectSession | items | ⓓ | overlay | - |
+| DRIFT-18 | ExamSessionResponse | subjects | ⓓ | overlay | - |
+| DRIFT-19 | ExamResultItem | - | ⓖ | alias | pages/ExamRun.tsx(`basis` → `'basis' in result`) |
+| DRIFT-20 | ExamSubmitResponse | - | ⓖ | alias | pages/ExamRun.tsx |
+| DRIFT-21 | AppliedExamBasisDoc | type | ⓓ | overlay | - |
+| DRIFT-22 | SrsQueueItem | type | ⓓ | overlay | - |
+| DRIFT-23 | SrsSummaryResponse | dday_boost | ⓕ | overlay | - |
+| DRIFT-24 | ReviewNoteDocument | type | ⓓⓐ | overlay | components/print/WrongNotePrintView.tsx(`content`는 계약에 없음 → `content={null}`, 종전과 같은 "내용 없음" 렌더 — **백엔드 결함 의심 → FB-66**) |
+| DRIFT-25 | ReviewNote | wrong_reason,document | ⓓ | overlay | - |
+| DRIFT-26 | HeatmapEntry | goal_met | ⓕ | overlay | - |
+| DRIFT-27 | WeaknessItem | type | ⓓ | overlay | - |
+
+**C3 반입 계열**
+
+| 번호 | 타입 | 필드 | 분류 | 처분 | 사용처 수정 |
+|---|---|---|---|---|---|
+| DRIFT-7 | ImportItem | type,status,warnings | ⓓⓒ | overlay | pages/import/PreviewStep.tsx(type null 방어) |
+| DRIFT-8 | ImportExamContext | kind,needs | ⓓ | overlay | - |
+| DRIFT-9 | ImportPreviewResponse | items,exam_context | ⓓ | overlay | - |
+| DRIFT-31 | LlmEngineStatus | id | ⓓ | overlay | - |
+| DRIFT-32 | LlmLimitInfo | kind,resets_at | ⓒ | alias | components/LlmLimitBanner.tsx · components/settings/LlmEngineSection.tsx |
+| DRIFT-33 | LlmStatusResponse | priority,engines | ⓓ | overlay | - |
+| DRIFT-34 | ConvertJobStartResponse | run_id | ⓒ | alias | components/FetchImportWizard.tsx(`run_id ?? undefined`) |
+| DRIFT-37 | FetchAdapter | id | ⓓ | overlay | - |
+| DRIFT-38 | FetchCertSource | adapter | ⓓ | overlay | - |
+| DRIFT-39 | FetchCertResult | sources | ⓓ | overlay | - |
+| DRIFT-40 | FetchExamItem | adapter,also_on | ⓓ | overlay | - |
+| DRIFT-41 | LlmJobItem | kind,ref | ⓓⓔ | overlay | - |
+| DRIFT-42 | LlmJobsResponse | items | ⓓ | overlay | - |
+| DRIFT-43 | SplitStartResponse | run_id | ⓒ | alias | components/SplitImportWizard.tsx(`run_id ?? undefined`) |
+
+**C4 개선·나머지**
+
+| 번호 | 타입 | 필드 | 분류 | 처분 | 사용처 수정 |
+|---|---|---|---|---|---|
+| DRIFT-29 | SearchResultItem | type | ⓓ | overlay | - |
+| DRIFT-30 | TagRule | mode | ⓓ | overlay | - |
+| DRIFT-35 | ImproveCaseOrigin | origin | ⓑ | alias | components/improve/labels.ts(ORIGIN_LABEL → Partial) |
+| DRIFT-36 | ImproveProposalDetail | payload | ⓔ | overlay | - |
+| DRIFT-44 | TitleCleanupGroup | kind,needs | ⓓ | overlay | - |
+| DRIFT-45 | TitleCleanupPreview | groups | ⓓ | overlay | - |
+
+- **export**: 273 전부 유지 + 신설 2 — `CategoryNodePipeline`(`GET /categories/tree`의 pipeline 모양 · `CategoryNode`에 `stage_progress`를 덧붙이면 금지된 필드 추가 overlay라 유일 경로 · 사용처 4) · `components` 재수출(§2 E 허용).
+- **V-7**: 위반 0. **허용 형식 편차 수용 2**: ② 같은 파일 별칭 배열 `Alias[]` 4줄(`SrsTodayResponse`·`FetchAdaptersResponse`·`FetchCertsResponse`·`FetchExamsResponse` — 원소가 overlay 별칭) ③ 생성 유니온 2줄(`ExamSubmitResponse` = `ExamSubmitReport | AppliedExamSubmitReport` · `ExamResultItem` 동형 — 수기 1타입이 두 응답을 겸했음 · DRIFT-19·20).
+- **overlay 줄 수**: 36(`types.ts` 35 + `api/embeds.ts` 1 = DRIFT-47) + DRIFT-28(`Omit`만) = **37 = ⓓⓔⓕ 번호 37**(분류 태그 합 39 = ⓓⓔ 겸 2건 DRIFT-5·41 — 세는 기준 = 번호). **필드 추가 overlay 0**(검토자 기계 확인 — 모든 `& {}` 키 ⊆ `Omit` 키 ⊆ 생성 스키마).
+- **F-12**: `EmbedResolveItem` → 별칭(DRIFT-47) · `CreateDocumentResult` **유지** — `POST /documents` + `POST …/links`를 잇는 클라이언트 합성 `{document, linkError?}`(대응 스키마 없음).
+- ⓑ인데 사용처를 고친 1건: `components/improve/labels.ts` `ORIGIN_LABEL` → `Partial<Record>`(생성 계약에 `split_analyze_job` 추가 · 호출부 3곳이 이미 `?? c.origin` 폴백 · 타입만).
+- **런타임 수정 사용처**(전부 값이 있을 때 동작 동일 — 검토자 확인 · 신규 `as`·`!` 0): FetchImportWizard·SplitImportWizard `run_id ?? undefined`(받는 쪽 `!= null` 판정) · LlmLimitBanner `resets_at == null` return(종전 `new Date(null)` → epoch → 같은 결과) · LlmEngineSection `limit.kind`·PreviewStep `item.type` null 방어(종전도 미렌더) · ExamRun `subject_min ?? 40`(백엔드 int=40 null 불가 · 공용 스키마라 선택) + `'basis' in result`(`AppliedExamResultItem.basis`는 `default_factory` list라 항상 키 존재 · 일반 응답엔 없음 → 종전 `!= null`과 동치) · Study `WrongEntry.answer` 넓힘(타입만) · CurriculumDetail·Study `QuizTypeFilter`(clientTypes ①) · WrongNotePrintView `content={null}`(MarkdownView `!content` → undefined와 동일 렌더) · embedResolver·`editor2/blocknote/refPicker/RefUiProvider.tsx` 폴백 객체 null 필드 명시(§4 제외 대상 `editor2/api/**`가 아닌 소비처 — tsc 요구). 화면 문구·분기 변경 = 0(잠복 결함 정리 없음).
+- **ⓕ 정확성**: batch = `Omit` 3필드. `exclude_none`은 중첩에도 재귀로 걸리지만 실제로 걸리는 nullable 필드는 `SrsSummary.dday_boost`(하위 `DDayBoostOut` 6필드 non-null)·`HeatmapItem.goal_met` 각 1개뿐 · 두 스키마는 재사용 0이라 overlay 2건으로 닫힌다.
+- **불변 규칙 1**: Quiz/Exam 세션 생성 타입에 answer·explanation 계열 0 · overlay 재부착 0.
+- **ⓓ 유니온 표본 대조**(검토자): DocumentType · LlmJobKind(10) · ImproveCaseOrigin · AnyRelationType · ImportItemWarning(10) · LlmEngineId(3) · FetchAdapterId · ImportItemStatus — 빠진 값 0.
+- **엔트리 청크(R37)**: PR-B **0 B**(`dist`는 `.source-hash`만) · PR-C **+116 B**(`index-RAN_uctm.js` 1,411,615 B — 위 런타임 최소 방어) · lazy 청크 48개는 import 경로 해시만 변경.
+
+### 7.6 검증 (V-2~V-8)
+
+- **V-2**: 덤프 2회 sha256 동일(`c77affa5…bb217`) · 370,309 B · paths 123 · schemas 248 · 실 `study.db`(`-wal`·`-shm`) 무변 · 산출 1파일 · OS 경로 문자열 0.
+- **V-3**: 백엔드 앱 코드 경로 diff 0 · `openapi_export` 앱 참조 0.
+- **V-4**: ⓐ 스키마 필드 임시 추가 → T-1 ① 실패 + 재생성 명령 출력 → 되돌림 ⓑ `openapi.json`의 `"type"` 1곳 형 변경 → `gen:api:check` exit 1 → 되돌림(`title`만 바꾸면 exit 0 — 주석 키워드 · 링크 1 T-1 ①이 잡음 → 체크리스트 문구 "1바이트 변경"을 "형 변경"으로 정정) · exit 2 = `GEN_API_INPUT` 환경변수로 확인 ⓒ docstring 수정 → 덤프 무변.
+- **V-5**: `gen:api` 2회 무변 · `gen:api:check` exit 0.
+- **V-6·V-8**: lint 21(무증가) · typecheck 0 · verify 15/15 · invariant PASS(생성 파일 신규 위반 0) · `-Full` 1742 passed · CI #220(`fd81799` head) `backend`·`frontend` green — 최종 head 재확인은 메인 세션.
+
+### 7.7 검토 판정 (V-9 — Opus · 묶음별 2회)
+
+- **A+B**: 조건부 — 중요 1(T-1 ③ 공허) + 경미 4(정션 실행 · path item `$ref` · 함수 이름 대조 · T-2 원문 검사 좁음) → **전부 반영**(`bef0422`). 문서 결함 5(체크박스 · §7 · 허용 목록 개수 · index 상태 · V-4 ⓑ 문구) → 이 완료 문서에서 정리.
+- **C**: **통과**(치명·중요 0) · 경미 3 — ① §7 미기록 → 이 절 ② ⓒ 건수 5 → 6 정정 → §7.5 ③ `pages/ExamRun.tsx:472` `cut.subject_min ?? 40`이 `stores/examSession.ts:30` `DEFAULT_CUT`과 상수 중복(런타임 영향 0) → **미처분 · FB-67 (g) 등재**.
+
+### 7.8 범위 밖 발견 → `/backlog` 등재
+
+- **FB-66**(결함) 오답노트 인쇄 뷰 문항 본문이 항상 "내용 없음" — `ReviewNoteDocSummary`에 `content` 없음(stage-77 이전부터 · 생성 타입이 드러냄 · 코드 확인만 — 런타임 실측 안 함).
+- **FB-67**(계약 정비 후보) (a) `str` → `Literal` 승격 후보 (b) 요청·응답 공용 스키마의 응답 쪽 선택 기술 (c) `get_tree` `response_model` 없음 (d) settings `Dict[str, Any]`·`Any` 구체화 (e) 프론트 `T | null` 과잉 방어 정리 (f) improve origin `split_analyze_job` 라벨 없음 (g) `ExamRun` `?? 40` 상수 중복 — 정본 = 별지 §13 FB-67 행.
+
+### 7.9 사후 확인·참고
+
+- **사후 확인 3건**(위임 판정 · 이견 시 해당 규약만 교체): §2 B 산출물 위치·정규화 · §2 D CI 배치 · §2 H 생성기 자체 구현(의존 0). 화면 변화 0 → 사용자 확인 항목 없음.
+- 참고: 검토 중 재빌드 시 lazy 청크 2개 해시가 커밋본과 달랐다(엔트리 크기 동일 · 원인 미확인 · CI 신선도는 소스 해시 기준이라 무영향).

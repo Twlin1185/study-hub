@@ -3,6 +3,10 @@
 > `docs/02-design/study-app.design.md` 머리말에서 2026-08-31 stage-44 문서 체계 재편으로 이동한 **원문 보존본**이다(내용 이동만 — 재작성·요약 없음, 이관 시점 Design v1.51 기준). 현행 상태 줄(v1.51)과 최근 3건(v1.50~v1.48)은 원 문서 머리말에 잔류하며, 이후 이력이 밀려나면 이 파일 맨 위에 이어 붙인다(신 → 구 순서 유지).
 > 이 파일은 **문서 자체의 판 이력**이다 — 앱 릴리스 이력은 `docs/03-release/`가 정본.
 
+## v2.00 (2026-12-14 이관 — stage-77 완료 반영(Design v2.03) 시 머리말 회전 · 원문 이동만)
+
+> (v2.00: v1.99 다음 판번(자리올림일 뿐 내용상 큰 개정 아님) — v1.99 대비: **색인 §3 `[S77]` 1항 신설(stage-77 편성 — V3-13 API 타입 생성 · V3 게이트 G3, 2026-12-11 — 문서만 · 코드 0 · **착수 전** · 사용자 확정 대기 0(지시서 §2 = 위임 판정 · 사후 확인 3건 — 산출물 위치·정규화 · CI 배치 · 신규 개발 의존) · 실측 재개정은 완료 시 다음 판번)**: ① 프론트 API 타입 = OpenAPI 생성물 — 사슬 `response_model` → `app.openapi()` 정규화 스냅숏 `frontend/openapi.json`(서버 구동 0 · 주석 키 제거) → `npm run gen:api` → `src/api/schema.gen.ts` → `api/types.ts` = 별칭·재수출만(프론트 전용 = `api/clientTypes.ts`) ② JSON 본문 라우트의 `response_model` 의무(예외 = 204 · 파일·CSV 직접 반환 2 · 스키마 밖 4 — 테스트가 강제) ③ CI = `backend` 잡 pytest(스냅숏 일치) + `frontend` 잡 step "API 타입 신선도"(잡 id 무변) ④ 에러 봉투·페이지 봉투는 생성물 밖(이 절이 정본 — OpenAPI의 기본 422 스키마는 실제와 다름) ⑤ 백엔드 스키마를 바꾸는 PR의 의무 절차. api·screens 무변. **DDL 0 · 엔드포인트 0 · 요청·응답 바이트 0 · 화면 0 · 신규 개발 의존 1(`openapi-typescript` — 번들 0 B) · 버전 영향 사소(v2.09.6 예정).** 규약·근거 정본 = `stage-77-v3-api-types.plan.md` §2.)
+
 ## v1.99 (2026-12-13 이관 — stage-78 완료 반영(Design v2.02) 시 머리말 회전 · 원문 이동만)
 
 > (v1.99: v1.98 대비: **api `[S76]` 4곳(§4.3 · §4.4 · §4.9 · §4.27 ⑥) + 색인 §3 `[S76]` 1줄의 "착수 전" → "구현 실측 확정(2026-12-12)"(stage-76 FB-61 ⓐ~ⓔ · FB-62 ⓐⓑ 구현·검토 반영 — 문서만 · **계약 무변** · Opus 검토 통과 — 치명 0 · 중요 0 · 경미 2(테스트 보강 — 반영) → v2.09.5)**: ① 규약 = 구현 그대로(편차 0) — 검색 토큰 = 순서 보존 중복 제거 뒤 앞 64개(MATCH·LIKE·스니펫 같은 목록) · 변환·분할 JSON 분기 깨진·빈·비 UTF-8 본문 = 422 `bad_body` · 이미지 업로드 multipart 구문 오류·boundary 누락 = 422 `bad_body`(비 multipart 행 무변) · 삭제 문서 학습 이벤트 = 404 쓰기 0 ② 실측 보강 — 구문 오류의 실제 예외 = python-multipart `MultipartParseError`(`FormParserError` 하위) · boundary 누락 = starlette `MultiPartException` ③ FB-62 ⓐⓑ = 내부 정비(설계 무변) · screens 무변 · 범위 밖 새 발견 0.)
