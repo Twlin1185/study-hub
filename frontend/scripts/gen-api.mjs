@@ -11,7 +11,7 @@
 // 오역하지 않고 즉시 실패한다. 입력 범위 = `components.schemas`만. 테스트 = scripts/s77-gen-api.mjs.
 // 응답 전용 = 전 속성 필수 — FastAPI가 `response_model` 전 필드를 직렬화 · 예외 ⓕ는 `types.ts` overlay(지시서 §2 C).
 // 경로 재지정(테스트용): 환경변수 GEN_API_INPUT · GEN_API_OUTPUT.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -234,9 +234,11 @@ export function classify(spec, names) {
     if (!isPlainObject(item)) fail(ip, 'path item 이 객체가 아님')
     for (const [k, v] of Object.entries(item)) {
       const kp = `${ip}/${esc(k)}`
-      if (k === 'parameters') collectRefs(v, kp, names, reqRoots)
+      if (k === '$ref') fail(kp, 'path item 수준 $ref 는 미지원 (도달 판정 불가)')
+      else if (k === 'parameters') collectRefs(v, kp, names, reqRoots)
       else if (!HTTP_METHODS.has(k)) noRefs(v, kp, names)
-      else if (isPlainObject(v)) {
+      else if (!isPlainObject(v)) fail(kp, 'HTTP 메서드 연산이 객체가 아님')
+      else {
         for (const [ok, ov] of Object.entries(v)) {
           const op = `${kp}/${esc(ok)}`
           if (ok === 'responses') collectRefs(ov, op, names, resRoots)
@@ -274,6 +276,16 @@ export function generateSchemaTs(spec) {
   return `${out.join('\n')}\n`
 }
 
+// 정션·심볼릭 링크 경로로 실행해도 같은 파일이면 진입(argv[1] 은 링크 경로 · import.meta.url 은 realpath)
+function isDirectRun() {
+  if (!process.argv[1]) return false
+  try {
+    return realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url))
+  } catch {
+    return false
+  }
+}
+
 function main() {
   const mode = process.argv[2] ?? '--write'
   if (mode !== '--write' && mode !== '--check') {
@@ -307,6 +319,6 @@ function main() {
   return 1
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isDirectRun()) {
   process.exitCode = main()
 }

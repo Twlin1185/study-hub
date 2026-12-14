@@ -207,6 +207,10 @@ n++
   assert.throws(() => gen(S, { '/x': { get: resp('Nope') } }), /\/paths\//)
   assert.throws(() => gen(S, { '/x': { get: { callbacks: { cb: { schema: ref('A') } } } } }), /\/paths\/.*callbacks/)
   n += 3
+  // path item 수준 $ref · 비객체 연산 값 = throw
+  assert.throws(() => gen(S, { '/x': { $ref: '#/components/schemas/A' } }), /\/paths\/~1x\/\$ref/)
+  assert.throws(() => gen(S, { '/x': { get: 'oops' } }), /\/paths\/~1x\/get/)
+  n += 2
   out = gen(S, { '/x': { get: { responses: { 200: { examples: { e: { value: 1 } }, content: { j: { schema: ref('A'), examples: { k: 1 } } } } } } } })
   assert.ok(body(out, 'A').includes('a: string;'))
   n++
