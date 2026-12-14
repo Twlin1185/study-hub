@@ -186,7 +186,7 @@ export default function FetchImportWizard({
         onSuccess: (data) => {
           setJobId(data.job_id)
           setSubStep('execute')
-          onRunStarted?.(data.run_id)
+          onRunStarted?.(data.run_id ?? undefined)
         },
       },
     )

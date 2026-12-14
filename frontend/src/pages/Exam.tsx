@@ -4,7 +4,7 @@ import { useCategoryTreePipeline } from '../api/categories'
 import { useCreateExamSession } from '../api/exam'
 import { useExamSessionStore } from '../stores/examSession'
 import { findCategory } from '../utils/tree'
-import type { CategoryNode, ExamOrder, ExamSessionRequest } from '../api/types'
+import type { CategoryNodePipeline, ExamOrder, ExamSessionRequest } from '../api/types'
 import QuizExamTabs from '../components/QuizExamTabs'
 import AppliedExamPanel from '../components/AppliedExamPanel'
 import { errMsg } from '../utils/errMsg'
@@ -19,7 +19,7 @@ const ORDER_OPTIONS: { value: ExamOrder; label: string }[] = [
 // 문제가 있는 과목이 0문항으로 오판되거나(회차/챕터 트리에서 기능이 막힘), 반대로 개념만 있는
 // 노드가 N문항으로 보였다가 세션 생성 422로 이어진다. tree?pipeline=1(S9 F37, 커리큘럼 §5.4가
 // 이미 사용 중)의 stage_progress.{question,past_question}.total(서브트리 포함 집계)로 판정한다.
-function subjectExamCount(node: CategoryNode): number {
+function subjectExamCount(node: CategoryNodePipeline): number {
   const sp = node.stage_progress
   if (!sp) return 0
   return (sp.question?.total ?? 0) + (sp.past_question?.total ?? 0)
@@ -40,7 +40,7 @@ function ExamNodeTree({
   selectedId,
   onSelect,
 }: {
-  nodes: CategoryNode[]
+  nodes: CategoryNodePipeline[]
   selectedId: number | null
   onSelect: (id: number) => void
 }) {
@@ -59,7 +59,7 @@ function ExamNodeItem({
   selectedId,
   onSelect,
 }: {
-  node: CategoryNode
+  node: CategoryNodePipeline
   depth: number
   selectedId: number | null
   onSelect: (id: number) => void

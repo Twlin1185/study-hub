@@ -294,7 +294,7 @@ function ItemRow({ item, state, onUpdateDecision }: ItemRowProps) {
         <StatusBadge status={item.status} />
         <StageBadges item={item} />
         <span className="rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
-          {TYPE_LABEL[item.type] ?? item.type}
+          {item.type != null ? (TYPE_LABEL[item.type] ?? item.type) : ''}
         </span>
         <span className="min-w-0 break-words text-sm font-medium text-primary">
           #{item.index} {effectiveTitle}

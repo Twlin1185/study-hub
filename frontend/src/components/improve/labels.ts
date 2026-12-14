@@ -3,7 +3,8 @@ import type { ImproveCaseOrigin, ImproveProposalKind, ImproveRegressionOutcome }
 // 설계 §4.22 — 반입 개선 루프 전용 라벨·색 매핑(공용). 색상은 전부 토큰 클래스만 사용한다
 // (불변 규칙 5) — 여기서 하드코딩 색상 값을 두지 않는다.
 
-export const ORIGIN_LABEL: Record<ImproveCaseOrigin, string> = {
+// 생성 계약에만 있는 origin(split_analyze_job)은 라벨 미정 — 호출부가 원문 id로 폴백한다(`?? c.origin`).
+export const ORIGIN_LABEL: Partial<Record<ImproveCaseOrigin, string>> = {
   convert_job: '변환 실패',
   fetch_job: '수집 실패',
   gate: '신뢰 게이트 탈락',

@@ -216,7 +216,7 @@ export default function LlmEngineSection() {
 function LimitBanner({ limit }: { limit: LlmLimitInfo }) {
   return (
     <p className="mb-3 rounded border border-warning bg-accent-soft px-2 py-1 text-xs text-primary">
-      {LIMIT_KIND_LABEL[limit.kind] ?? limit.kind} 한도 초과 — {formatDateTime(limit.resets_at)} 리셋 예정
+      {limit.kind != null ? (LIMIT_KIND_LABEL[limit.kind] ?? limit.kind) : ''} 한도 초과 — {formatDateTime(limit.resets_at)} 리셋 예정
     </p>
   )
 }

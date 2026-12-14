@@ -12,7 +12,8 @@ import { useCategoryStats } from '../api/stats'
 import { useDocuments } from '../api/documents'
 import { useCreateQuizSession } from '../api/quiz'
 import { useQuizSessionStore } from '../stores/quizSession'
-import type { CategoryNode, CategoryStageProgress, DocumentType, StageCount } from '../api/types'
+import type { QuizTypeFilter } from '../api/clientTypes'
+import type { CategoryNode, CategoryNodePipeline, CategoryStageProgress, DocumentType, StageCount } from '../api/types'
 import { findCategory } from '../utils/tree'
 import CategoryFormModal from '../components/CategoryFormModal'
 import MoveCategoryModal from '../components/MoveCategoryModal'
@@ -78,7 +79,7 @@ export default function CurriculumDetailPage() {
   // categoryId → stage_progress 맵(파이프라인 트리에서).
   const stageMap = useMemo(() => {
     const map = new Map<number, CategoryStageProgress>()
-    function walk(list: CategoryNode[]) {
+    function walk(list: CategoryNodePipeline[]) {
       for (const n of list) {
         if (n.stage_progress) map.set(n.id, n.stage_progress)
         walk(n.children)
@@ -108,7 +109,7 @@ export default function CurriculumDetailPage() {
   }
 
   // [문제]/[기출] 직접 진입 — quiz/session{types} (하위 포함) 생성 후 런 화면으로 (설계 §5.4).
-  function startTypedQuiz(catId: number, types: DocumentType[]) {
+  function startTypedQuiz(catId: number, types: QuizTypeFilter) {
     setQuizError(null)
     createSession.mutate(
       { category_id: catId, mode: 'sequential', count: 200, types },
@@ -393,7 +394,7 @@ interface AccordionSectionProps {
   editMode: boolean
   stageMap: Map<number, CategoryStageProgress>
   onStudy: (node: CategoryNode) => void
-  onQuiz: (categoryId: number, types: DocumentType[]) => void
+  onQuiz: (categoryId: number, types: QuizTypeFilter) => void
   onAddDoc: (node: CategoryNode, type: DocumentType) => void
   onEditDoc: (documentId: number) => void
   onAddChild: (node: CategoryNode) => void
@@ -478,7 +479,7 @@ function NodeStageRow({
   node: CategoryNode
   sp: CategoryStageProgress | null
   onStudy: (node: CategoryNode) => void
-  onQuiz: (categoryId: number, types: DocumentType[]) => void
+  onQuiz: (categoryId: number, types: QuizTypeFilter) => void
 }) {
   if (!sp) {
     return (

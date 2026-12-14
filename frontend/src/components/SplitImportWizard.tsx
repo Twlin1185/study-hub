@@ -157,7 +157,7 @@ export default function SplitImportWizard({
     setStep(shouldAutoAdvance(data) ? 'chunks' : 'analyze')
     // 재진입 앵커(사용자 실사용 피드백 반영) — split_id를 확보한 즉시 호출부에 알려 too_large
     // 항목을 "분할 진행 중"으로 전환한다(위저드를 닫아도 이 id로 이어서 열 수 있게).
-    onSplitStarted?.(data.split_id, data.run_id)
+    onSplitStarted?.(data.split_id, data.run_id ?? undefined)
   }
 
   // 진입 시 원본이 이미 있으면(too_large [분할 반입]) 곧바로 분할 시작을 시도한다 — 재마운트당

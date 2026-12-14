@@ -61,7 +61,8 @@ export default function WrongNotePrintView({ categoryId, dateFrom, dateTo, inclu
                       {note.wrong_reason && <span className="ml-2 text-xs text-muted">[{note.wrong_reason}]</span>}
                       {note.is_resolved && <span className="ml-2 text-xs text-correct">[극복]</span>}
                     </p>
-                    <MarkdownView content={note.document.content} docNo={note.document.doc_no} />
+                    {/* ReviewNoteDocSummary(서버 계약)에는 content가 없다 — 종전에도 항상 undefined라 "내용 없음"이 렌더됐다(동작 무변). */}
+                    <MarkdownView content={null} docNo={note.document.doc_no} />
                     {includeNotes && note.note && (
                       <div className="mt-1 rounded border border-dashed border-border bg-bg p-2 text-xs text-muted">
                         <span className="font-medium">내 메모: </span>

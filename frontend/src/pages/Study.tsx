@@ -20,6 +20,7 @@ import ReportErrorButton from '../components/ReportErrorButton'
 import SubmitErrorNotice from '../components/SubmitErrorNotice'
 import { Button, Card, Icon, PageContainer, Skeleton } from '../components/ui'
 import { CIRCLED_DIGITS, formatAnswer } from '../utils/answerFormat'
+import type { QuizTypeFilter } from '../api/clientTypes'
 import type {
   AttemptResponse,
   CategoryStageProgress,
@@ -558,7 +559,7 @@ interface WrongEntry {
   document_id: number
   title: string
   my_answer: string
-  answer: string
+  answer: string | null
 }
 
 interface StageResult {
@@ -890,7 +891,7 @@ function QuizStage({
   onExit,
 }: {
   categoryId: number
-  types: DocumentType[]
+  types: QuizTypeFilter
   heading: string
   onComplete: (result: StageResult) => void
   onEmpty: () => void

@@ -469,7 +469,7 @@ export default function ExamRunPage() {
 
 function SubjectScoreBar({ subject, cut }: { subject: ExamSubjectReport; cut: ExamCut }) {
   const pct = Math.max(0, Math.min(100, subject.score))
-  const cutPct = Math.max(0, Math.min(100, cut.subject_min))
+  const cutPct = Math.max(0, Math.min(100, cut.subject_min ?? 40))
   return (
     <div className="rounded-lg border border-border bg-surface p-3">
       <div className="mb-1.5 flex items-center justify-between gap-2 text-sm">
@@ -590,7 +590,7 @@ function ResultRow({
             />
           </div>
           {/* S19(§4.21) — 생성 문항 사후 검토 방어선: 근거 문서 링크 + 오류 신고(F30 재사용). */}
-          {result.basis && result.basis.length > 0 && (
+          {'basis' in result && result.basis.length > 0 && (
             <div className="mt-3 border-t border-border pt-3">
               <p className="mb-1.5 text-xs font-semibold text-muted">근거 문서</p>
               <div className="flex flex-wrap gap-1.5">
@@ -606,7 +606,7 @@ function ResultRow({
               </div>
             </div>
           )}
-          {result.basis != null && (
+          {'basis' in result && (
             <div className="mt-3">
               <ReportErrorButton documentId={result.document_id} variant="inline" />
             </div>

@@ -15,7 +15,8 @@ export function flattenCategories(nodes: CategoryNode[], depth = 0): FlatCategor
   return out
 }
 
-export function findCategory(nodes: CategoryNode[], id: number): CategoryNode | null {
+// 제네릭 — 파이프라인 트리(CategoryNodePipeline)도 같은 함수로 찾되 stage_progress 모양을 보존한다.
+export function findCategory<T extends { id: number; children: T[] }>(nodes: T[], id: number): T | null {
   for (const node of nodes) {
     if (node.id === id) return node
     const found = findCategory(node.children, id)

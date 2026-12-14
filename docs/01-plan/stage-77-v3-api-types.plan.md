@@ -193,11 +193,11 @@
 
 **PR-C1~C4 — `types.ts` 교체**
 
-- [ ] F-9 `src/api/clientTypes.ts` 신설(§2 E — 분류 ①~④ 머리 주석) · `types.ts` 머리에 `import type { components } from './schema.gen'` + 규약 주석 3줄(재수출만 · 허용 형식 · DRIFT 번호 = 지시서 §7)
-- [ ] F-10 C1 문서 계열 교체(§2 E 순서) → `npm run typecheck` 오류 = DRIFT 목록 → §2 F 처분 → §7 표
-- [ ] F-11 C2 학습 계열 · C3 반입 계열 · C4 개선·나머지 — F-10과 같은 절차(영역별 DRIFT 표)
-- [ ] F-12 `api/*.ts` 응답 모양 2건(`CreateDocumentResult` · `EmbedResolveItem`) 별칭화 또는 유지 사유 기록(§2 E)
-- [ ] F-13 C4 끝: `types.ts`에서 수기 정의 전부 제거 확인(V-7) · 남은 프론트 전용 타입은 `clientTypes.ts`에만
+- [x] F-9 `src/api/clientTypes.ts` 신설(§2 E — 분류 ①~④ 머리 주석) · `types.ts` 머리에 `import type { components } from './schema.gen'` + 규약 주석 3줄(재수출만 · 허용 형식 · DRIFT 번호 = 지시서 §7)
+- [x] F-10 C1 문서 계열 교체(§2 E 순서) → `npm run typecheck` 오류 = DRIFT 목록 → §2 F 처분 → §7 표
+- [x] F-11 C2 학습 계열 · C3 반입 계열 · C4 개선·나머지 — F-10과 같은 절차(영역별 DRIFT 표)
+- [x] F-12 `api/*.ts` 응답 모양 2건(`CreateDocumentResult` · `EmbedResolveItem`) 별칭화 또는 유지 사유 기록(§2 E)
+- [x] F-13 C4 끝: `types.ts`에서 수기 정의 전부 제거 확인(V-7) · 남은 프론트 전용 타입은 `clientTypes.ts`에만
 - [ ] F-14 각 PR-C마다 `npm run build` + dist 커밋 · `dist/assets` 변경 시 사유(§2 I) · 엔트리 청크 Δ 기록
 
 ### 묶음 V — 검증
