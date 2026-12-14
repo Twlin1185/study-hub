@@ -11,6 +11,8 @@
     "lint:ci": "oxlint --max-warnings 21",
     "typecheck": "tsc -b",
     "verify": "node scripts/verify.mjs",
+    "gen:api": "node scripts/gen-api.mjs --write",
+    "gen:api:check": "node scripts/gen-api.mjs --check",
     "preview": "vite preview"
   },
   "dependencies": {

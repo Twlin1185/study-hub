@@ -124,3 +124,40 @@ def test_s77_snapshot_has_no_doc_keys():
     assert '"description"' in before  # 원본에는 주석 키가 있어야 한다
     canonical_openapi(app)
     assert json.dumps(app.openapi(), sort_keys=True) == before  # deep copy — 원본 캐시 오염 0
+
+
+# --- T-2: 응답 전용 스키마는 모든 속성이 항상 직렬화된다는 전제 고정 -------------------------
+SERIALIZATION_OPTION_ALLOWLIST = {"get_documents_batch", "get_summary", "get_heatmap"}
+PREMISE_MSG = "응답 전용 필수화 전제(§2 C) 변경 — 허용 목록·`types.ts` ⓕ overlay를 같은 PR에서 갱신"
+
+
+def _code_lines(path):
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.lstrip().startswith("#"):
+            yield line
+
+
+def test_s77_response_fields_always_serialized():
+    from pathlib import Path
+
+    routes = [r for r in _api_routes(app.routes) if r.include_in_schema]
+    found = {
+        r.endpoint.__name__
+        for r in routes
+        if r.response_model_include
+        or r.response_model_exclude
+        or r.response_model_exclude_unset
+        or r.response_model_exclude_defaults
+        or r.response_model_exclude_none
+    }
+    assert found == SERIALIZATION_OPTION_ALLOWLIST, PREMISE_MSG
+    assert SERIALIZATION_OPTION_ALLOWLIST <= {r.endpoint.__name__ for r in routes}, PREMISE_MSG
+
+    backend = Path(__file__).resolve().parent.parent
+    banned = ("exclude=True", "model_serializer", "field_serializer", "exclude_if")
+    for path in (backend / "schemas").rglob("*.py"):
+        for line in _code_lines(path):
+            assert not any(b in line for b in banned), f"{path.name}: {line.strip()} — {PREMISE_MSG}"
+    for path in (backend / "routers").rglob("*.py"):
+        for line in _code_lines(path):
+            assert "JSONResponse" not in line, f"{path.name}: {line.strip()} — {PREMISE_MSG}"
