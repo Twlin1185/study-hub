@@ -1,7 +1,7 @@
 # Stage 77 — V3-13 API 타입 생성: OpenAPI 스냅숏 · `schema.gen.ts` · `types.ts` 생성 타입 재수출 · CI 신선도 검사 (v2.0.x · 사소)
 
-> 상태: **착수 전**(편성 2026-12-11 · 번호 77(stage-index 마지막 = 76) · 기준 = main(v2.09.5 발행 뒤) · 선행 = V3-02(충족 — stage-66) · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 무접촉)) · **사용자 확정 대기 0** — §2는 전부 위임 판정을 근거와 함께 확정(이견이 오면 해당 규약만 교체) · **사후 확인 3건**(§2 B 산출물 위치·정규화 · §2 D CI 배치 · §2 H 신규 개발 의존 1 — stage-72·73 "권고안 확정(사후 확인)" 관례) · 사용자 확인 항목 0(화면 변화 0).
-> **버전 영향: 사소**(CHANGELOG 머리 규약 ③ — "다듬기·운영 정비"): 개발 도구·타입 정비. 새 기능 표면 0 · DDL 0 · 엔드포인트 0 · **요청·응답 바이트 0**(백엔드 앱 코드 diff 0 — §2 G) · settings 키 0 · 화면 0 · 신규 의존 = 개발 의존 1(`openapi-typescript` — 번들 0 B). `v3.plan.md` V3-13 "(사소 · 계약 무변)"과 일치. → 산출 버전 = 규약 ② PP+1 = **v2.09.6 예정**(완료 순서로 확정). 마스터 §14 M 행 · §5 F 행 **추가 없음**(사소) · R 신설 0(R40 감시 행에 실측 추기만 — §6).
+> 상태: **착수(2026-12-14) · §2 H 게이트 미통과 → 편성 재판정(2026-12-14 — 생성기 = 저장소 자체 변환 스크립트 `gen-api.mjs` · 신규 의존 0 · 교체 = §2 C 생성 방식 · §2 E ③ 재수출 1줄 · §2 H 전면 · §3 F-1~F-3 · DoD 7 · §6 ①②⑤ — 그 밖 규약(§2 A·B·D·F·G·I·J 생성 사슬·스냅숏·CI 배치·DRIFT 규칙) 무변)**. 착수 실측: `openapi-typescript` 7.13.0(latest)·7.0.0-rc.1(next) 모두 `peerDependencies` `typescript ^5.x`(meta 없음) ↔ 저장소 `typescript` 6.0.3(`~6.0.2`) → `npm install -D -E openapi-typescript@7.13.0 --dry-run` = **ERESOLVE**(§2 H ② 중단 조건) · 구현 산출 0(재판정 뒤 PR-A부터) | 편성 2026-12-11 · 번호 77(stage-index 마지막 = 76) · 기준 = main(v2.09.5 발행 뒤) · 선행 = V3-02(충족 — stage-66) · 진행 중 stage 0(stage-54 캡처는 착수 전 보류 그대로 — 무접촉) · **사용자 확정 대기 0** — §2는 전부 위임 판정을 근거와 함께 확정(이견이 오면 해당 규약만 교체) · **사후 확인 3건**(§2 B 산출물 위치·정규화 · §2 D CI 배치 · §2 H 생성기 자체 구현(의존 0 — 2026-12-14 재판정) — stage-72·73 "권고안 확정(사후 확인)" 관례) · 사용자 확인 항목 0(화면 변화 0).
+> **버전 영향: 사소**(CHANGELOG 머리 규약 ③ — "다듬기·운영 정비"): 개발 도구·타입 정비. 새 기능 표면 0 · DDL 0 · 엔드포인트 0 · **요청·응답 바이트 0**(백엔드 앱 코드 diff 0 — §2 G) · settings 키 0 · 화면 0 · **신규 의존 0**(생성기 = 자체 스크립트 · `node:` 내장 모듈만 — 2026-12-14 재판정 · 편성 당시 "개발 의존 1(`openapi-typescript`)"은 TS6 peer 충돌로 기각 — §2 H). `v3.plan.md` V3-13 "(사소 · 계약 무변)"과 일치. → 산출 버전 = 규약 ② PP+1 = **v2.10.2 예정**(2026-12-14 정정 — 편성 시 "v2.09.6 예정"이었으나 stage-78이 v2.10.1로 먼저 발행 · 완료 순서로 확정). 마스터 §14 M 행 · §5 F 행 **추가 없음**(사소) · R 신설 0(R40 감시 행에 실측 추기만 — §6).
 > 생성 경위: `backlog.md` §1 **V3-P4**(정본 `v3.plan.md` §4 P4 **V3-13** — 게이트 **G3** · §6 감사 발견 "`api/types.ts` 수기 1,925줄") + **FB-49 개명 재론**(별지 `editor-v2.plan.md` §13 — "개명 = V3-13 재론" · 판정 = **하지 않음** — §2 J). 사용자 편성 확정 2026-12-11(범위 = V3-13 단독 · 편성만 — 구현은 새 세션). 같은 행의 V3-12(선행 V3-09 미충족)·V3-14(FB-34 흡수)는 이 stage가 아니다.
 > 정본 포인터: 설계 색인 §3 `[S77]`(프론트 API 타입 = OpenAPI 생성물 — 이 문서 §2의 요약) · 설계 §3 에러 포맷·페이지네이션(생성물 밖 — §2 E) · `v3.plan.md` §2 G3 행(판정 방법) · CI 규약 = `.github/workflows/ci.yml` 머리 주석(stage-66 — 잡 id 불변 · paths 필터·조건부 skip 금지) · 라이선스 = 별지 D10 · R40(허용 = MPL·MIT·Apache-2.0·BSD · ISC 계열은 stage-31 전수 검사 전례로 허용) · R37(번들 기준선) · 불변 규칙 1(quiz/session 정답·해설 0 — 생성 타입으로도 단언)·5(생성 파일 색상 검사)·7·8(에러 포맷 §3)·9·10 · **서버 구동 0**(OpenAPI = 파이썬 import로 덤프).
 
@@ -10,14 +10,14 @@
 | 대상 ID(등록부/출처) | 성격 | 요지 | 현행 코드 실측(Grep 근거) |
 |---|---|---|---|
 | **V3-13 ①**(backlog §1 V3-P4 · `v3.plan.md` V3-13 단계 ①) | 판정 + 규칙 테스트 | `response_model` 누락 라우트 보강 | 라우터 데코레이터 **140**(26파일 — `documents.py` 27 · `improve.py` 13 · `imports.py`·`llm.py` 10 …) + `main.py` 4(`:286` `/api/app-version` · `:305` `/manual` · `:327` `/images/…` · `:430` SPA — 전부 `include_in_schema=False`). `response_model` 없음 **11** = **204 9**(`documents.py:156` `delete_document` · `:185` `remove_link` · `:200` `remove_relation` · `:315` `delete_explanation_extra` · `llm.py:55` `remove_api_key` · `tag_rules.py:62` · `improve.py:58` `delete_case` · `study.py:21` `post_event` · `tags.py:43`) + **파일·CSV 직접 반환 2**(`stats.py:59-71` `export_stats` → `Response(text/csv)` · `imports.py:106-111` `download_preview_json` → `FileResponse`) → **JSON 본문 라우트 중 누락 0**(계획서 "129/134"는 작성 시점 값). 느슨한 모델: `settings.py:15`·`:20` `response_model=Dict[str, Any]` |
-| **V3-13 ②**(같음 · 단계 ②) | 신설(개발 도구) | OpenAPI → `api/schema.gen.ts` 생성(`npm run gen:api`) | `backend/main.py:94` `FastAPI(title="Study Hub API", lifespan=_lifespan)`(openapi 비활성화 0 · lifespan은 import만으로 돌지 않음) · import 시점 부수 효과 = `_warn_if_frontend_stale()` 출력(`:422`) · `/assets` 마운트(`:424-428` — 스키마 밖) · `database.py:17` 엔진 생성(연결은 지연 — import만으로 DB 접속 0). 저장소에 OpenAPI 덤프·생성 스크립트 **0** · `frontend/package.json:6-15` scripts에 `gen:api` 없음 · devDependencies(`:43-60`)에 `openapi-typescript` 없음 · `typescript` `~6.0.2`(`:55` — 생성기 peer 범위 확인 필요 · §2 H) · FastAPI `0.139.2`·pydantic `2.13.4` 고정(`backend/requirements.txt:17`·`:34`) |
+| **V3-13 ②**(같음 · 단계 ②) | 신설(개발 도구) | OpenAPI → `api/schema.gen.ts` 생성(`npm run gen:api`) | `backend/main.py:94` `FastAPI(title="Study Hub API", lifespan=_lifespan)`(openapi 비활성화 0 · lifespan은 import만으로 돌지 않음) · import 시점 부수 효과 = `_warn_if_frontend_stale()` 출력(`:422`) · `/assets` 마운트(`:424-428` — 스키마 밖) · `database.py:17` 엔진 생성(연결은 지연 — import만으로 DB 접속 0). 저장소에 OpenAPI 덤프·생성 스크립트 **0** · `frontend/package.json:6-15` scripts에 `gen:api` 없음 · devDependencies(`:43-60`)에 `openapi-typescript` 없음 · `typescript` `~6.0.2`(`:55` — 생성기 peer 범위 확인 필요 · §2 H → **착수 실측 2026-12-14: `openapi-typescript` peer `^5.x` = ERESOLVE → 자체 생성기로 재판정**) · 앱 OpenAPI 실측(재판정 시 import 덤프): `openapi` 3.1.0 · paths 123 · `components.schemas` 248 · 사용 키워드 = §2 C 지원 표 그대로(`allOf`·`oneOf`·`discriminator`·`prefixItems`·`-Input/-Output` 분리·3.0식 `nullable` **0**) · FastAPI `0.139.2`·pydantic `2.13.4` 고정(`backend/requirements.txt:17`·`:34`) |
 | **V3-13 ③**(같음 · 단계 ③) | 교체(타입만) | `types.ts`를 생성 타입 별칭으로(documents → quiz/exam → import → improve 순) | `frontend/src/api/types.ts` **2,097줄** · `export type|interface` **273** · `import … from '…/types'` **120파일**(api 모듈 30 · 컴포넌트·페이지·스토어·유틸 90 — 이름·경로 유지 시 무접촉). 다른 api 모듈의 export 17(`categories.ts:31·46·62·78` `*Input` · `client.ts:4` `ApiErrorBody` · `:26` `Paginated<T>` · `convert.ts:28`·`:102` · `documents.ts:53·64·98·160`(`:64` `CreateDocumentResult` = 응답 모양) · `embeds.ts:13` `EmbedResolveItem`(응답 모양) · `import.ts:13` · `split.ts:21` · `study.ts:7` · `trash.ts:15`). api 밖 응답 타입: `editor2/api/documents.ts`(5)·`editor2/api/notes.ts`(6)·`editor2/blocknote/webEmbed/api.ts`(2) · 인라인 제네릭 `hooks/useAppUpdate.ts:70`·`pages/Settings.tsx:500`(`/api/app-version` — 스키마 밖 라우트). 컴파일 제약: `tsconfig.app.json:14` `verbatimModuleSyntax` · `:23` `erasableSyntaxOnly`(생성물에 enum 금지) · `:26` `include: ["src"]` |
 | **V3-13 ④**(같음 · 단계 ④) | CI step 가산 | "생성 결과 = 커밋본" 검사 | `.github/workflows/ci.yml:21-41` `backend`(windows · python 3.12 · `:36-38` `python -m pytest -q`) · `:43-73` `frontend`(ubuntu · Node 24 · npm ci → typecheck → lint:ci → verify → `source-hash --check` → build) · 머리 주석 `:2-3`(잡 id = 필수 체크 이름 · paths 필터·skip 금지) |
 | 드리프트 위험 지점(편성 실측 — §2 F) | 정합 | OpenAPI가 실제 응답 바이트보다 넓게 기술하는 곳 · 백엔드가 `Any`로 내보내는 곳 · 별칭 직렬화 | **직렬화 옵션 3**: `documents.py:86` `response_model_exclude={"__all__": {content_blocks, explanation_blocks, blocks_version}}`(문서 batch) · `srs.py:30` · `stats.py:27` `response_model_exclude_none=True`(필드 생략 — OpenAPI는 `X \| null`로 기술) · **`Any` 필드 9**: `schemas/document.py:184-185` · `import_runs.py:97`·`:133` · `improve.py:59`·`:132`·`:140` · `llm.py:116` · `note.py:30` + settings 2라우트 · **별칭**: `schemas/dashboard.py:29` `continue` · `title_cleanup.py:16`·`:24` `from`(기본 `by_alias` — OpenAPI도 별칭 이름) · 에러 봉투: `schemas/common.py:11-18`(`ErrorResponse` — 라우트에 미연결 · OpenAPI 422 = FastAPI 기본 `HTTPValidationError`로 실제와 다름) · `Page[T]` `:21-25` |
 | **FB-49**(backlog §2 · 별지 §13 — "개명 = V3-13 재론") | 판정만 | fetch 계열 `exam_ref`(게시물 키) 개명 여부 | fetch `exam_ref`는 **API 요청·응답 필드**: `schemas/fetch.py:51`(회차 목록 응답) · `:76`(수집 시작 요청) · 프론트 `components/FetchImportWizard.tsx:181`(요청 조립) · `pages/import/ImportPage.tsx:284`([다시 시도] — `summary_json.fetch_request.exam_ref` 읽기) · `api/types.ts:1631`·`:1654` → 개명 = 계약 변경 → **하지 않음**(§2 J) |
 | dist·번들(§2 I) | 영향 확인 | 타입만 바뀌어도 dist 재빌드가 필요한지 | `frontend/scripts/source-hash.mjs:23-34` 입력 = `src/**`·`public/**` + `package.json`·`package-lock.json`·설정 7 → `src/api/*.ts`·`package.json` 변경 = 해시 변경 → CI `dist 신선도`(`ci.yml:70-71`)가 재빌드·커밋을 요구 · `frontend/openapi.json`(§2 B 위치)은 입력 밖 · `.gitattributes:11-12`(골든 스냅숏 `-text` 전례 — stage-68) · invariant `hardcoded-color` Roots `frontend/src`(`scripts/invariant-scan.ps1:69-77` · 주석 제외) · oxlint `ignorePatterns: ["dist/**"]`(`.oxlintrc.json:4`) · `lint:ci` `--max-warnings 21` |
 
-**DDL 0 · 엔드포인트 0 · 요청·응답 바이트 0 · settings 키 0 · 화면 0 · 신규 의존 = 개발 의존 1.** 예상 diff: 백엔드 = 신설 `openapi_export.py`·`scripts/dump_openapi.py`·`tests/test_openapi_contract.py`(앱 코드 — `main.py`·`routers/`·`schemas/`·`services/`·`models.py`·`alembic/` — **0**) · 프론트 = 신설 `openapi.json`·`scripts/gen-api.mjs`·`src/api/schema.gen.ts`·`src/api/clientTypes.ts` + `src/api/types.ts`(재작성) + `package.json`·`package-lock.json` + tsc가 요구하는 사용처 최소 수정 + `dist/`(재빌드) · `.github/workflows/ci.yml`(step 1) · `.gitattributes`(2줄).
+**DDL 0 · 엔드포인트 0 · 요청·응답 바이트 0 · settings 키 0 · 화면 0 · 신규 의존 0(2026-12-14 재판정 — §2 H).** 예상 diff: 백엔드 = 신설 `openapi_export.py`·`scripts/dump_openapi.py`·`tests/test_openapi_contract.py`(앱 코드 — `main.py`·`routers/`·`schemas/`·`services/`·`models.py`·`alembic/` — **0**) · 프론트 = 신설 `openapi.json`·`scripts/gen-api.mjs`·`scripts/s77-gen-api.mjs`(변환 테스트)·`src/api/schema.gen.ts`·`src/api/clientTypes.ts` + `src/api/types.ts`(재작성) + `package.json`(scripts 2줄만 — 의존 항목 무변) · `scripts/verify.mjs`(목록 1줄) · `package-lock.json` **무변** + tsc가 요구하는 사용처 최소 수정 + `dist/`(재빌드) · `.github/workflows/ci.yml`(step 1) · `.gitattributes`(2줄).
 
 ## 2. 확정 규약 (착수 전 결정 — 이 문서가 정본 · 사용자 확정 대기 0)
 
@@ -44,7 +44,25 @@
 ### C. 생성 파이프라인 — 2단(파이썬 덤프 / Node 생성) · `npm run gen:api`(위임 판정)
 
 - **2단으로 나눈다** — `gen:api`는 파이썬을 부르지 않는다. 근거: ① CI `frontend` 잡(ubuntu)에 파이썬·백엔드 의존이 없다 ② 로컬은 임베디드 파이썬(`python -m` 제약 · 경로 고정) — Node 스크립트가 파이썬 위치를 추측하면 OS별 분기가 생긴다 ③ 스냅숏이 사슬의 중간 커밋물이라 두 링크를 각자의 잡이 독립 검사할 수 있다(§2 D).
-- `frontend/scripts/gen-api.mjs`(신설 · `source-hash.mjs`처럼 모드 인자): `--write`(기본) = `openapi.json` → `src/api/schema.gen.ts` 기록 · `--check` = 메모리에서 생성해 커밋본과 비교(LF 정규화) → exit **0 일치 / 1 불일치(재생성 필요 — 명령 안내 1줄) / 2 입력 없음**. 생성은 `openapi-typescript`의 **Node API 또는 CLI**(착수 시 설치 버전 문서로 확정 — 어느 쪽이든 `--write`·`--check`가 같은 함수로 같은 바이트를 낸다). 생성 옵션 = 기본값(**`enum` 출력 옵션 금지** — `erasableSyntaxOnly` · 런타임 코드 0) · 출력 머리에 2줄 배너 고정: "생성물 — 수기 수정 금지 · 갱신 = `python backend/scripts/dump_openapi.py` → `npm run gen:api`(설계 §3 `[S77]`)".
+- `frontend/scripts/gen-api.mjs`(신설 · `source-hash.mjs`처럼 모드 인자): `--write`(기본) = `openapi.json` → `src/api/schema.gen.ts` 기록 · `--check` = 메모리에서 생성해 커밋본과 비교(LF 정규화) → exit **0 일치 / 1 불일치(재생성 필요 — 명령 안내 1줄) / 2 입력 없음 / 3 미지원 구성(생성 불가 — 두 모드 공통 · 메시지 = JSON 포인터 경로 + 키워드)**. 출력 머리에 2줄 배너 고정: "생성물 — 수기 수정 금지 · 갱신 = `python backend/scripts/dump_openapi.py` → `npm run gen:api`(설계 §3 `[S77]`)".
+- **생성 방식 = 저장소 자체 변환(2026-12-14 재판정 — §2 H)**: `gen-api.mjs`가 순수 함수 `generateSchemaTs(spec) → string`을 export하고(테스트가 import — §3 F-2) CLI는 직접 실행일 때만 돈다(`process.argv[1]` 대조). `--write`·`--check`는 같은 함수로 같은 바이트를 낸다. import = `node:` 내장 모듈만(npm 의존 0). **입력 범위 = `components.schemas`만**(그 밖 `paths`·연산은 읽지 않음 — 요청 본문 모델도 FastAPI가 `components.schemas`에 싣는다(multipart = `Body_*`) · 쿼리 묶음은 `clientTypes.ts` ①). `spec.openapi`가 `3.1.`로 시작하지 않으면 exit 3(3.0식 `nullable` 의미 차이 차단).
+  - **출력 모양(§2 E 허용 형식이 그대로 쓰이게)**: `export interface components { schemas: { <Name>: <타입>; … }; }` **1개만** export(`paths`·`operations`·`$defs`·`webhooks` 미출력) → `types.ts`는 `components['schemas']['X']`로 색인. 런타임 export·`enum`·`declare`·`namespace` 0(`erasableSyntaxOnly`). 형식 = 들여쓰기 4칸 · 멤버 끝 `;` · LF · 끝 개행 1 · 스키마 이름·속성 이름은 **코드 유닛 순 정렬**(스냅숏 `sort_keys`와 같음 — 입력 순서에 기대지 않는 이중 안전) · `anyOf`·`enum` 원소는 입력 순서 유지 · 이름 = `^[A-Za-z_$][A-Za-z0-9_$]*$`면 그대로, 아니면 `JSON.stringify` 따옴표(예약어 `from`·`continue`도 TS 속성 이름으로 유효 — 그대로).
+  - **지원 키워드 = 화이트리스트(앱 실측 집합 — §1 V3-13 ②)**:
+
+    | 키워드 | 변환 |
+    |---|---|
+    | `$ref` | `#/components/schemas/<Name>`만 · 대상 존재 필수 → `components["schemas"]["<Name>"]` |
+    | `type` | `string` → `string` · `integer`·`number` → `number` · `boolean` → `boolean` · `null` → `null` · `object`·`array` → 아래 · 배열 표기(`["string","null"]`) → 각 변환의 유니온 |
+    | `enum` · `const` | 값의 리터럴 유니온 / 리터럴(`JSON.stringify` — 문자열·수·불리언·`null`) · 같은 층의 `type`보다 우선 |
+    | `anyOf` | 원소 변환의 유니온(`A \| B` — 배열 원소 안에선 `(A \| B)[]`로 괄호) |
+    | `properties` · `required` | `{ name: T; opt?: T; }` — `required`에 있으면 필수, 없으면 `?:` · `required`에 `properties` 밖 이름 = exit 3 |
+    | `additionalProperties` | `properties` 없을 때: 스키마 → `{ [key: string]: T; }` · `true`·`{}`·미기재 → `{ [key: string]: unknown; }` · `false` → `Record<string, never>` / `properties`와 함께: `false`·미기재 = 속성만 · `true`·`{}` = 속성 + `[key: string]: unknown;` · **비어 있지 않은 스키마 = exit 3**(인덱스 시그니처 호환 문제 — 실측 0) |
+    | `items` | `T[]` · `type: array`에 `items` 없음 = `unknown[]` |
+    | 주석·검증 키워드(무시) | `title` · `description` · `default` · `format` · `maxLength` · `minLength` · `minItems` · `maxItems`(튜플화 0) · `minimum` · `maximum` · `contentMediaType`(→ `string` 그대로) — 필수 여부는 **`required` 배열로만** 판정(`default`로 필수화하지 않음 — 정본 = `response_model` 직렬화 스키마) |
+    | 형을 정하는 키워드가 없는 스키마 | `unknown`(백엔드 `Any` = `{}`·`{title}`) |
+
+  - **미지원 = 실패(조용한 오역 차단)**: 위 표 밖 키워드(예: `allOf`·`oneOf`·`not`·`discriminator`·`prefixItems`·`patternProperties`·`if`/`then`/`else`·`nullable`·`$defs`·`readOnly`·`writeOnly`·`pattern`·`examples`)를 **한 번이라도** 만나면 exit 3 · 외부·비-schemas `$ref` = exit 3 · 같은 층에 형을 정하는 키워드가 충돌 = exit 3 — `$ref`·`anyOf`가 서로 또는 `type`·`properties`·`items`·`additionalProperties`·`enum`·`const`와 공존 · `enum`과 `const` 공존 · `properties`·`additionalProperties`가 `type: object` 아닌 층에 · `items`가 `type: array` 아닌 층에(주석 키워드 공존은 허용 · **`enum`/`const` + `type`은 정상** — pydantic `Literal`·`Enum`의 기본 출력 · 리터럴이 우선하고 값 형이 `type`과 어긋나면 exit 3). **`properties` 맵 안의 키는 필드 이름이지 키워드가 아니다**(§2 B 정규화와 같은 원칙 — 필드 이름 `description`·`items` 등을 키워드로 오판 금지). 백엔드가 새 구성을 쓰기 시작하면 = 그 PR에서 표 1행 + 변환 + `s77` 테스트 가산(§4 — 선제 지원 0).
+  - **PR-B에서 실 스냅숏이 exit 3을 내면**(편성 실측의 빈틈): 그 구성의 TS 의미가 하나로 정해지면(예: 표에 없는 주석·검증 키워드 = 무시 쪽) 이 표에 1행 추가 + `s77` 테스트 + §7 기록으로 진행 · 의미가 둘 이상 갈리거나(합성 `allOf`·`oneOf` 등) 출력 형식을 바꿔야 하면 **구현 중단 → 메인 세션 보고**.
 - `package.json` scripts: `"gen:api": "node scripts/gen-api.mjs --write"` · `"gen:api:check": "node scripts/gen-api.mjs --check"`.
 - **백엔드 스키마를 바꾸는 PR의 의무 절차**(설계 §3 `[S77]` 명기): 덤프 → `npm run gen:api` → `npm run typecheck`(오류 = 프론트 사용처 정합) → `src/` 변경이므로 `npm run build` + dist 커밋. 주석만 고친 PR은 스냅숏 무변(§2 B 정규화).
 
@@ -61,7 +79,7 @@
 - **`types.ts`에 허용하는 형식(기계 검사 — §3 V-7)**:
   1. 생성 별칭: `export type X = components['schemas']['Y']`(+ 색인 접근 `['field']` · `[number]` · `NonNullable<…>`) — `paths`·`operations` 색인도 허용(요청 본문·쿼리) · 같은 파일 안 다른 별칭의 색인 접근(`export type Y = X['items'][number]`)도 이 형식으로 친다.
   2. 생성 타입 위의 유틸리티 파생: `Omit`·`Pick`·`Partial`·`Required`·`&` — **덧씌우기(overlay) 멤버는 §2 F ⓓⓔⓕ 3종만** · 줄마다 `// DRIFT-<n>` 주석(§7 표 번호와 1:1).
-  3. 재수출: `export type { … } from './clientTypes'` · `export type { components, paths, operations } from './schema.gen'`.
+  3. 재수출: `export type { … } from './clientTypes'` · `export type { components } from './schema.gen'`(2026-12-14 재판정 — 생성물은 `components`만 export · §2 C. 1의 `paths`·`operations` 색인 허용은 해당 없음).
   - **금지**: `export interface` · 생성 타입을 바탕에 두지 않는 객체 리터럴 타입(`export type X = { … }`) · `enum`·`const`·`function`·`class` export · 필드를 **추가**하는 overlay(계약에 없는 필드 = §2 F ⓐ로 해소).
   - `import type`만 쓴다(`verbatimModuleSyntax`).
 - **`api/clientTypes.ts`(신설) = 프론트 전용 타입의 집** — OpenAPI가 기술하지 않는 모양: ① 쿼리 파라미터 묶음·함수 인자 모양 ② UI 파생 유니온·라벨 키 ③ 백엔드 `Any`·`Dict[str, Any]`의 프론트 해석(settings 값 모양 · 잡 `detail`·`payload`·`result` · `content_blocks`) ④ 백엔드가 `str`로 내보내는 필드의 프론트 좁히기 유니온(§2 F ⓓ). `types.ts`는 이것을 재수출만 한다. 각 타입 머리 주석에 분류 ①~④ 1구.
@@ -92,17 +110,30 @@
 - 증명 방식 = **백엔드 앱 코드 diff 0**: `git diff --stat <기준 main> -- backend/main.py backend/routers backend/schemas backend/services backend/models.py backend/database.py backend/exceptions.py backend/alembic` = 0(§3 V-3). 응답을 만드는 코드가 그대로면 응답 바이트도 그대로다. 신설 3파일(`openapi_export.py`·`scripts/dump_openapi.py`·`tests/test_openapi_contract.py`)은 앱이 import하지 않는다(V-3에서 `main.py`·`routers`·`services`의 `openapi_export` 참조 0 Grep).
 - §2 A 재측정에서 보강 대상이 생기면(예외 경로) 그 라우트마다 **보강 전후 TestClient 응답 JSON 동일 단언 테스트**(대표 데이터 1건 이상 · 필드 집합·값)를 같은 PR에 넣는다 — `response_model` 필터링으로 필드가 빠지는 위험 차단.
 
-### H. 신규 개발 의존 `openapi-typescript` — 라이선스·버전 고정(위임 판정 · 사후 확인)
+### H. 생성기 = 저장소 자체 변환 스크립트 · 신규 의존 0(위임 판정 · 사후 확인 — 2026-12-14 재판정)
 
-- **선정**: `openapi-typescript`(MIT — D10 허용 · OpenAPI 3.1 지원 · 타입만 출력). 대안(`openapi-fetch` 등 런타임 클라이언트 · `orval` 등 코드 생성) = 런타임 코드·번들 증가라 기각(§4).
-- **버전 선택 게이트(설치 커밋 전 — §3 F-1)**: ① 최신 안정판 중 **peerDependencies가 설치된 `typescript` `~6.0`을 허용**하는 버전 → `npm install` 경고·`ERESOLVE` 0 ② 없으면 **`--legacy-peer-deps`·`overrides`로 우회하지 않고 구현 중단 → 메인 세션 보고**(편성 재검토 — 대안 생성기 선정은 R40 절차 재실행).
-- **라이선스 전수(R40)**: 설치 전후 `package-lock.json` diff에서 **새로 생긴 `packages` 항목 전부**의 `license` 값을 표로(§7). 허용 집합 = MIT · ISC · BSD-2/3-Clause · 0BSD · Apache-2.0 · MPL-2.0 · 위를 포함한 듀얼(`(MIT OR CC0-1.0)` 등 — stage-31 전수 검사 전례). GPL·LGPL·AGPL·SSPL·`UNLICENSED`·미기재 1건이라도 = 중단·보고.
-- **정확 고정**: `package.json`에 캐럿 없이 정확한 버전(`"openapi-typescript": "x.y.z"` — `npm install -D -E`). 근거: 생성 결과가 커밋본과 바이트 비교되므로 생성기 마이너 갱신이 출력 형식을 바꾸면 CI가 깨진다 · BlockNote 정확 고정(R33) 전례. 생성기 버전 상향 = 재생성 + 재빌드를 같은 PR에.
-- `devDependencies`만(런타임 import 0 — `schema.gen.ts`는 타입만이라 번들 0 B · §2 I).
+- **재판정 경위**: 편성 판정(2026-12-11)은 `openapi-typescript`(MIT) 개발 의존 1 + 버전 게이트 "peer가 `typescript ~6.0`을 허용하는 판이 없으면 우회 없이 중단 → 대안 선정은 R40 절차 재실행"이었다. 착수 실측(2026-12-14): latest 7.13.0(2026-02-11)·next 7.0.0-rc.1 모두 `peerDependencies = { typescript: "^5.x" }`(meta 없음) ↔ 저장소 6.0.3 → `npm install -D -E openapi-typescript@7.13.0 --dry-run` = **ERESOLVE** → 게이트 ② 발동 · 구현 중단 · 이 절을 재작성한다(R40 절차 재실행 결과 = 아래 선정).
+- **선정 = 자체 변환 `frontend/scripts/gen-api.mjs`(§2 C — `node:` 내장만 · 신규 의존 0)**. 근거: ① **R40·D10 — 신규 의존 0**이라 peer 충돌·라이선스 전수·전이 의존 감시가 원천 소멸 ② **출력 형식을 저장소가 소유** — 외부 생성기 버전 갱신이 커밋본 바이트를 바꿔 CI를 깨는 위험 0(편성 판정의 "정확 고정" 근거 자체가 사라짐) ③ **입력이 한 앱의 FastAPI/pydantic 산출물로 고정**되고 실측 키워드가 좁다(§2 C 표 — `allOf`·`oneOf`·`discriminator`·`prefixItems` 0) → 화이트리스트 변환 + 미지원 즉시 실패(exit 3)로 정확성 경계가 명확 ④ 변환 결과의 사용처 정합은 `tsc`가 전수 검증(§2 F)하고 변환 규칙 자체는 `s77` 테스트(§3 F-2)가 고정. 비용 = 생성기 유지보수(백엔드가 새 구성을 쓸 때 표 1행 확장 — §4)·변환 테스트.
+- **기각한 대안(실측 2026-12-14 · npm view)**:
+
+  | 대안 | 기각 사유 |
+  |---|---|
+  | `openapi-typescript` 7.13.0 / 7.0.0-rc.1 | peer `typescript ^5.x` → ERESOLVE(위 경위) |
+  | `--legacy-peer-deps` · `overrides`로 강제 설치 | 편성 게이트 ②가 금지 — peer 계약 위반 상태를 lock에 고정(생성기가 TS 컴파일러 API로 출력하므로 TS6에서의 동작 보증 없음) |
+  | 생성기 TS6 지원 대기 | G3 무기한 정지 |
+  | `typescript` 5로 강등 | 빌드 스택 역행 · 프론트 전체 typecheck 영향 — 타입 생성 도구 하나 때문에 컴파일러를 내리는 것은 비례 위반 |
+  | 생성기 전용 하위 패키지(별도 `package.json` + TS 5) | lock 이중 · CI `npm ci` 2회 · `source-hash` 입력 판단 추가 — 의존 0 대안보다 무겁다 |
+  | `@hey-api/openapi-ts` 0.99.0(MIT · peer `>=5.5.3 \|\| >=6.0.0` 통과) | 1.0 이전(출력 형식 변동 위험 — 커밋본 바이트 비교와 상충) · 직접 의존 10(`@hey-api/*` 5 + `commander`·`get-tsconfig` 등) · 기본이 SDK 런타임 코드 생성(타입만 = 플러그인 설정 필요) |
+  | `swagger-typescript-api` 13.15.0(MIT) | 직접 의존 15+(biome wasm·`c12` 등 무거움) · 클라이언트 코드 생성 중심 |
+  | `@openapi-codegen/typescript` 12.1.0 · `openapi-typescript-codegen` 0.32.0 | fetcher·런타임 클라이언트 생성 계열(handlebars 등) — 편성 판정의 "런타임 코드·번들 증가 = 기각"(§4) 그대로 |
+
+- **의존 게이트(R40 실측 — §3 F-3)**: `package.json` `dependencies`·`devDependencies` diff **0**(scripts 2줄만) · `package-lock.json` diff **0** · `gen-api.mjs`·`s77-gen-api.mjs`의 `import`가 전부 `node:` 접두(Grep). 1건이라도 어긋나면 중단·보고. 라이선스 표 불요(새 lock 항목 0 — §7에 "0" 1줄).
+- **생성기 변경 규율**: `gen-api.mjs` 변환 규칙을 바꾸는 PR = `npm run gen:api` 재생성 + `s77` 테스트 갱신 + (`src/` 변경이므로) `npm run build`·dist 커밋을 같은 PR에.
+- 런타임 import 0(`schema.gen.ts`는 타입만이라 번들 0 B · §2 I) — 편성 판정과 같음.
 
 ### I. dist 신선도 · 번들(R37) · lint · 불변 검사(위임 판정)
 
-- **dist**: `src/api/*.ts`·`package.json`·`package-lock.json` 변경 = 소스 해시 변경 → **프론트 파일을 바꾸는 PR마다 `npm run build` + `frontend/dist` 커밋**(stage-73 F-9 관례 · CI `dist 신선도`). `frontend/openapi.json`만 바뀌는 PR(PR-A)은 해시 입력 밖이라 재빌드 불요.
+- **dist**: `src/api/*.ts`·`package.json`(scripts 2줄 — 의존 항목은 무변 · §2 H) 변경 = 소스 해시 변경 → **프론트 파일을 바꾸는 PR마다 `npm run build` + `frontend/dist` 커밋**(stage-73 F-9 관례 · CI `dist 신선도`). `frontend/openapi.json`만 바뀌는 PR(PR-A)은 해시 입력 밖이라 재빌드 불요.
 - **타입만 바뀐 PR의 기대값**: 타입은 지워지므로 `dist/assets/**` 바이트 **무변**(`.source-hash`만 갱신)이 정상. `assets`가 바뀌면 = 런타임 코드가 바뀐 것(§2 F ⓐⓒⓖ 사용처 수정) → §7에 사유·파일. R37: 엔트리 청크 Δ를 PR마다 기록(타입만 = 0 B 기대 · 기준선 = R37 행 현행값 대비).
 - **lint**: `npm run lint:ci`(최대 경고 21) 경고 수 기준선 대비 무증가. 생성 파일에서 경고가 나면 `.oxlintrc.json` `ignorePatterns`에 `src/api/schema.gen.ts` 1개 추가(생성물 — 수기 수정 금지) · 다른 파일 추가 금지.
 - **불변 검사**: `invariant-scan.ps1` `hardcoded-color`가 `frontend/src`를 훑는다 — 생성 파일에서 신규 위반이 나오면 **기준선 갱신(`-UpdateBaseline`) 금지** · 원인(스키마 `default`의 색 문자열 등)을 §7에 보고하고 메인 세션 판정.
@@ -139,9 +170,11 @@
 
 **PR-B — 생성 파이프라인 + CI**
 
-- [ ] F-1 버전·라이선스 게이트(§2 H): 후보 버전의 `peerDependencies`(typescript `~6.0` 허용) 확인 → 설치 → `package-lock.json` diff의 새 `packages` 항목 license 전수 표(§7) — 허용 집합 밖 1건 또는 peer 충돌 = 중단·보고
-- [ ] F-2 `npm install -D -E openapi-typescript@<x.y.z>`(정확 고정)
-- [ ] F-3 `frontend/scripts/gen-api.mjs` 신설(§2 C — `--write`·`--check` · exit 0/1/2 · 배너 2줄 · LF · enum 옵션 금지 · 머리 주석에 사슬·명령)
+*(2026-12-14 재판정 — F-1~F-3 교체: 외부 생성기 설치 → 자체 변환 · 원 F-1 버전·라이선스 게이트 / F-2 `openapi-typescript` 정확 고정 설치는 폐기)*
+
+- [ ] F-1 `frontend/scripts/gen-api.mjs` 신설(§2 C) — 순수 함수 `export function generateSchemaTs(spec)`(입력 = 파싱된 `openapi.json` 객체 · 출력 = `schema.gen.ts` 전체 문자열 · 미지원 구성 = JSON 포인터 경로·키워드를 담은 `Error` throw) + 직접 실행 시에만 도는 CLI(`--write` 기본 · `--check` · exit 0 일치 / 1 불일치 / 2 입력 없음 / 3 미지원 구성) · 변환 = §2 C 지원 키워드 표 그대로(화이트리스트 밖 = 실패 · `properties` 맵 키는 키워드 검사 대상 아님 · `openapi` 3.1.x 아니면 실패) · 출력 = `export interface components { schemas: {…} }` 1개 · 배너 2줄 · 4칸 들여쓰기 · 이름 코드 유닛 순 정렬 · LF · 끝 개행 1 · `import`는 `node:` 내장만 · 머리 주석에 사슬·명령·"지원 표 정본 = 지시서 §2 C"
+- [ ] F-2 `frontend/scripts/s77-gen-api.mjs` 신설(`node:assert/strict` · 인라인 픽스처 · 의존 0) + `scripts/verify.mjs` `SCRIPTS`에 `'s77-gen-api'` 1줄(머리 주석 개수 갱신 — CI `verify` step이 그대로 돌림 · `ci.yml` 추가 수정 0): ① **지원 변환** — §2 C 표 각 행마다 최소 1건 기대 문자열 단언(`$ref` · `type` 7종 + 배열 표기 · `enum`·`const` 리터럴(따옴표·이스케이프 포함 · `type`과 공존한 pydantic 기본형 포함) · `anyOf` + `null` 유니온 · 배열 안 유니온 괄호 · `required` 유무 → `:`/`?:` · `additionalProperties` 5경우(스키마 · `true` · `{}`/미기재 · `false` · 속성과 `true` 동반) · `items` 없음 → `unknown[]` · 주석 키워드 무시 · 형 키워드 없는 스키마 → `unknown` · 식별자 아닌 이름 따옴표) ② **미지원 = 실패** — `allOf` · `oneOf` · `prefixItems` · `discriminator` · `nullable` 각각 1건이 throw하고 메시지에 JSON 포인터 경로가 담김 · 외부 `$ref`·없는 스키마 `$ref` · `properties`에 없는 `required` 이름 · 같은 층 형 키워드 충돌(`$ref` + `type` · `enum` + `const` 등) · `enum` 값 형 ≠ `type` · `properties` + 비어 있지 않은 `additionalProperties` 스키마 · `openapi: "3.0.3"` 입력 = throw ③ **오판 방지** — 필드 이름이 `allOf`·`description`·`items`인 `properties`는 실패 없이 속성으로 출력 ④ **결정성** — 키 순서를 뒤섞은 같은 스펙 2개 → 출력 바이트 동일 ⑤ **실 스냅숏** — `frontend/openapi.json`·`src/api/schema.gen.ts`가 둘 다 있으면 `generateSchemaTs` throw 0 + 결과 = 커밋된 `src/api/schema.gen.ts`(LF 정규화)
+- [ ] F-3 의존 게이트(§2 H — R40 실측): PR-B diff에서 `package.json` `dependencies`·`devDependencies` 무변 · `package-lock.json` 무변 · `gen-api.mjs`·`s77-gen-api.mjs`의 `import … from` 전부 `node:` 접두(Grep) — 1건이라도 어긋나면 중단·보고 · §7에 "새 lock 항목 0" 1줄
 - [ ] F-4 `package.json` scripts `gen:api` · `gen:api:check`
 - [ ] F-5 `npm run gen:api` → `src/api/schema.gen.ts` 커밋(타입만 — `export (interface|type)`만 · `enum`·런타임 export 0 · Grep 확인)
 - [ ] F-6 `.github/workflows/ci.yml` `frontend` 잡: `npm ci` 뒤 `- name: API 타입 신선도` / `run: npm run gen:api:check`(§2 D — 다른 줄 무변)
@@ -167,13 +200,13 @@
 - [ ] V-6 PR마다 `npm run typecheck` · `lint:ci`(경고 ≤ 기준선) · `verify` · `node scripts/source-hash.mjs --check`(빌드 커밋 뒤) · `build` 통과
 - [ ] V-7 **G3 기계 검사**(C4 끝): `types.ts`에서 Grep 0 — `^export interface` · `^export type \w+(<[^>]*>)? = \{` · `^export (const|function|enum|class) ` · `HTTPValidationError|ValidationError`(`src` 전체 — `schema.gen.ts`만 제외) · 모든 `export type X =` 줄이 `components[`·`paths[`·`operations[`·`Omit<`·`Pick<`·`Partial<`·`Required<`·`NonNullable<` 또는 `types.ts` 안 다른 별칭 이름의 색인 접근(`Y['field']`)으로 시작하거나 `export type {` 재수출 · overlay 줄 수 = §7 DRIFT 표의 ⓓⓔⓕ 건수 · 필드 추가 overlay 0
 - [ ] V-8 `run-tests.ps1 -Full` 통과(V-1 대비 새 실패 0 · 증가 = 신규 테스트 수) · `invariant-scan.ps1` **PASS**(생성 파일 신규 위반 0 — §2 I)
-- [ ] V-9 `stage-reviewer`(Opus) — 구현 PR마다: 특히 ① 정규화가 `properties` 안 필드 이름을 지우지 않는지 · deep copy ② 규칙 테스트 허용 목록이 좁은지 ③ CI step 위치·잡 무변 ④ 라이선스 표 전수 ⑤ DRIFT 처분이 §2 F 표를 벗어나지 않는지(특히 ⓐ의 "분기만 남기기"가 동작 무변인지 · `as`·`!` 단언 0) ⑥ `dist/assets` 변경 사유
+- [ ] V-9 `stage-reviewer`(Opus) — 구현 PR마다: 특히 ① 정규화가 `properties` 안 필드 이름을 지우지 않는지 · deep copy ② 규칙 테스트 허용 목록이 좁은지 ③ CI step 위치·잡 무변 ④ 의존 diff 0(§2 H) · 생성기 화이트리스트가 §2 C 표와 1:1인지(표 밖 키워드를 조용히 무시하는 분기 0 · `properties` 맵 키 오판 0) ⑤ DRIFT 처분이 §2 F 표를 벗어나지 않는지(특히 ⓐ의 "분기만 남기기"가 동작 무변인지 · `as`·`!` 단언 0) ⑥ `dist/assets` 변경 사유
 
 ### 묶음 D — 문서
 
 - [x] D-1 설계 색인 §3 `[S77]` 1항 + 머리말 Design v2.00(**편성 시 완료 2026-12-11** — v1.97 줄 archive 이동)
 - [ ] D-2 설계 `[S77]`의 "착수 전" → "구현 실측 확정(날짜)" + 편차 기록 + 머리말 다음 판번(완료 시 — 편차 0이어도 판번 올림 · 머리말 회전 의무)
-- [ ] D-3 §7 완료 기록 — DRIFT 표(영역별) · 라이선스 표 · 생성기 버전 · 음성 확인 결과 · 엔트리 청크 Δ · 백엔드 결함 의심(있으면) · 체크박스 `[x]` 갱신(불변 규칙 10)
+- [ ] D-3 §7 완료 기록 — DRIFT 표(영역별) · 의존 게이트 결과(새 lock 항목 0) · 생성기 지원 키워드 집합(§2 C 표 대비 편차) · 음성 확인 결과 · 엔트리 청크 Δ · 백엔드 결함 의심(있으면) · 체크박스 `[x]` 갱신(불변 규칙 10)
 
 ## 4. 이 단계에서 하지 않는 것 (불변 규칙 9 — 이 절이 우선)
 
@@ -183,6 +216,7 @@
 - `include_in_schema=False` 4라우트 공개 전환 · `/api/app-version` 인라인 제네릭(`useAppUpdate.ts:70`·`Settings.tsx:500`).
 - `editor2/api/**`(`documents.ts`·`notes.ts`)·`editor2/blocknote/webEmbed/api.ts`의 응답 타입 — **V3-14 "`editor2/api` → `api/`" 이관 때 동승**.
 - `api/*.ts` 입력 묶음 타입 · `client.ts` `Paginated<T>`·`ApiErrorBody`(§2 E — 정본이 설계 §3).
+- 외부 OpenAPI 생성기 의존 도입(`openapi-typescript` 등 — §2 H 재판정) · 생성기의 `paths`·`operations` 출력 · 실측에 없는 키워드(`allOf`·`oneOf` 등)의 선제 지원(백엔드가 쓰기 시작하는 PR에서 §2 C 표 1행 + 테스트로 확장).
 - 런타임 응답 검증(zod 등) · 타입 기반 fetch 클라이언트(`openapi-fetch`) · 호출부 URL·메서드 타입화 · `api/*.ts` 함수 시그니처 재설계.
 - `/docs`·`/openapi.json` 런타임 노출 변경(FastAPI 기본 유지 — 홈 네트워크 전용 R12).
 - 타입 교체가 요구하지 않는 사용처 리팩토링 · 이름 바꾸기 · 파일 이동(가져오는 120파일 경로 무변).
@@ -200,18 +234,18 @@
 4. **G3 — `types.ts` 재수출만**: V-7 Grep 전부 0 · DRIFT 표 처분 누락 0 · 필드 추가 overlay 0 · 불변 규칙 1 단언(T-1 ③).
 5. **계약 무변**: 백엔드 앱 코드 diff 0(V-3) → 요청·응답 바이트 무변 · DDL 0.
 6. typecheck 0 · `lint:ci` 경고 ≤ 기준선 · `verify` · `build` · dist 신선도 · 엔트리 청크 Δ 기록(타입만 PR = 0 B 기대 · 아니면 사유).
-7. 라이선스 표: 새 lock 항목 전부 허용 집합(§2 H) · 생성기 정확 고정.
+7. 의존 0(§2 H — 2026-12-14 재판정): `package.json` 의존 항목·`package-lock.json` diff 0 · 생성기·테스트 import = `node:` 내장만(F-3) · 변환 테스트 `s77-gen-api` 통과(지원 변환·미지원 실패·오판 방지·결정성·실 스냅숏 — F-2 · `verify`에 포함).
 8. `run-tests.ps1 -Full` 통과(V-8) · `invariant-scan.ps1` PASS · CI 2잡(`backend`·`frontend`) green(잡 id 무변).
 
 **사용자 확인**: 없음(화면·동작 변화 0 — §2 F ⓒ 방어 수정이 문구·분기를 바꾼 건이 있으면 §7에 적고 발행 뒤 해당 화면 1회 확인으로 갈음). **사후 확인 3건**(§2 B·D·H 위임 판정 — 이견 시 해당 규약만 교체).
 
 ## 6. 완료 시 절차
 
-1. `docs/03-release/CHANGELOG.md` 1항목 — **v2.09.6(발행 대기)**(완료 시점의 미발행 stage 상황으로 번호 확정 · 규약 ②) — 사용자 말로: "화면 변화 없음 — 서버가 주고받는 데이터 모양에서 화면 쪽 타입을 자동으로 만들고, 둘이 어긋나면 검사가 실패하도록 바꿈(개발 정비) + 드러난 어긋남 n건 정리".
-2. 발행 시(release PR): `VERSION` = `2.09.6` · tag · `CLAUDE.md` 머리 버전 줄 1곳 · 이 문서를 `docs/04-archive/stages/`로 `git mv`(이동만).
+1. `docs/03-release/CHANGELOG.md` 1항목 — **v2.10.2(발행 대기)**(2026-12-14 정정 — v2.10.1 = stage-78 발행분 · 완료 시점의 미발행 stage 상황으로 번호 확정 · 규약 ②) — 사용자 말로: "화면 변화 없음 — 서버가 주고받는 데이터 모양에서 화면 쪽 타입을 자동으로 만들고, 둘이 어긋나면 검사가 실패하도록 바꿈(개발 정비) + 드러난 어긋남 n건 정리".
+2. 발행 시(release PR): `VERSION` = `2.10.2`(완료 순서로 확정) · tag · `CLAUDE.md` 머리 버전 줄 1곳 · 이 문서를 `docs/04-archive/stages/`로 `git mv`(이동만).
 3. `docs/01-plan/stage-index.md` 77행 상태·완료일·산출 버전 갱신.
 4. `docs/01-plan/backlog.md` — **V3-P4 행은 종결하지 않는다**(12·14 잔여): 상태를 `미편성`으로 되돌리고 비고 머리를 "13 완료(stage-77 · 날짜) · 12·14 잔여"로(행의 상태·비고만 — 경과 서사 금지) · FB-49 행 무변(편성 시 판정 추기 완료) · `scripts/backlog-scan.ps1` PASS 확인. 범위 밖 발견(§7 백엔드 결함 의심 · `Literal` 승격 후보 등)은 `/backlog`로 새 FB(이 문서에 구현 추가 금지).
-5. 출처 추기 — `v3.plan.md` V3-13 절 끝 `← 완료(날짜): stage-77` · §2 **G3 행** 담당 단계 칸 끝 `← 날짜 stage-77: **충족**(판정 3항 요지)` · §6 "`api/types.ts` 수기" 행 `← 완료(날짜): stage-77` · 별지 `editor-v2.plan.md` §9 **R40** 행 끝에 `← 실측(stage-77)`: 신규 개발 의존 1 · 새 lock 항목 수 · 라이선스 분포 · GPL 계열 0.
+5. 출처 추기 — `v3.plan.md` V3-13 절 끝 `← 완료(날짜): stage-77` · §2 **G3 행** 담당 단계 칸 끝 `← 날짜 stage-77: **충족**(판정 3항 요지)` · §6 "`api/types.ts` 수기" 행 `← 완료(날짜): stage-77` · 별지 `editor-v2.plan.md` §9 **R40** 행 끝에 `← 실측(stage-77)`: 신규 의존 0 — OpenAPI 타입 생성기 = 자체 변환 스크립트(`openapi-typescript` 7.x는 peer `typescript ^5.x` ↔ 저장소 TS 6 ERESOLVE로 기각 · 대안 생성기는 1.0 이전·전이 의존 다수·런타임 코드 생성으로 기각 — 지시서 §2 H) · 새 lock 항목 0 · GPL 계열 0 · `v3.plan.md` V3-13 "단계" 줄 ②의 "`openapi-typescript`로 … 생성" 구절 뒤에 `← 생성기 = 자체 변환(stage-77 §2 H 재판정 2026-12-14 — TS6 peer 충돌)` 추기(위 V3-13 `← 완료` 추기와 같은 작업 — 편성 재판정 PR에서는 `v3.plan.md` 무접촉).
 6. 설계 = §3 D-2(`[S77]` 실측 확정 + 머리말 판번 · 머리말 회전 의무 — 넘치는 가장 오래된 `(vX.Y: …)` 줄은 `design-changelog.md` 맨 위로 원문 이동) · 마스터 계획 = 무접촉(사소 — §14 M 행 없음 · §15 R 없음).
 7. 매뉴얼 = 무접촉(사용자 표면 0).
 8. 다음 = `backlog.md`에서 고른다(`/stage-status` 뒤 `/stage-plan`) — V3-P4 잔여(V3-12는 V3-09 선행 · V3-14) 또는 V3-P3(결정 D-V1·D-V3 선행).
