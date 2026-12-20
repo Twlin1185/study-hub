@@ -143,9 +143,10 @@ export function unmountFailureToast(
 }
 
 /**
- * 화면을 떠날 때의 마지막 저장(언마운트 정리에서 호출) — `send`는 `mutateAsync`.
+ * 화면을 떠날 때의 저장 1건 판정(`settleLeaveSaves`가 호출) — `send`는 `mutateAsync`(또는 이미
+ * 진행 중인 저장의 약속).
  *
- * 호출별 `mutate` 콜백은 구독자가 사라지면 불리지 않지만(TanStack `hasListeners` 게이트 — 화면이
+ * 호출별 콜백(`onSuccess`·`onError`)은 구독자가 사라지면 불리지 않지만(TanStack `hasListeners` 게이트 — 화면이
  * 이미 언마운트됐다), `mutateAsync`의 약속은 구독자 없이도 거절된다. 그래서 실패를 여기서 잡아
  * ① 보존(`saveUnsaved`) ② 실패 토스트 1건(`notify` — 호출부가 `toast.error`를 넘긴다)을 띄운다.
  * `clearOnSuccess` = [되살리기] 뒤라면 이 저장의 성공이 "첫 저장 성공"(지우는 때 ②)이다.
@@ -175,6 +176,59 @@ export function sendUnmountSave(
       return result
     },
   )
+}
+
+/** 화면 안에서 보낸 저장의 진행 중 기록(stage-79 §2 A-1) — 떠날 때 `settleLeaveSaves`가 이어받는다. */
+export interface InFlightSave {
+  /** 보낸 PATCH 본문(보존본과 같은 모양). */
+  payload: object
+  /** `mutateAsync`가 돌려준 **원본** 약속 — 거절이 보여야 한다(`.catch`를 단 파생 약속이 아니다). */
+  promise: Promise<unknown>
+  /** 보낼 때 캡처 — [되살리기] 뒤에 보낸 저장인가(지우는 때 ②). */
+  clearOnSuccess: boolean
+}
+
+/** 떠나는 순간 만들어 둔 마지막 저장 — `send`는 부를 때 비로소 요청이 나간다. */
+export interface LastSave {
+  payload: object
+  send: () => Promise<unknown>
+  clearOnSuccess: boolean
+}
+
+/**
+ * 화면을 떠날 때의 저장 정리(stage-79 §2 A-2) — 두 편집 표면 공용.
+ *
+ * | 진행 중 | 마지막 | 동작 |
+ * |---|---|---|
+ * | 없음 | 없음 | 아무것도 안 함(`'idle'`) |
+ * | 없음 | 있음 | **동기로** 바로 보냄 — 실패 = 보관 + 토스트 |
+ * | 있음 | 없음 | 새 요청 0 — 진행 중 저장을 이어받아 실패 = 그 저장이 보낸 내용을 보관 + 토스트 |
+ * | 있음 | 있음 | 앞 저장이 끝난 뒤(성공·실패 무관) 보냄 — 마지막 저장의 결과만 판정 |
+ *
+ * 마지막 행: 옛 내용이 새 내용을 덮지 않게 줄을 세운다. 앞 저장의 실패는 마지막 저장이 전체 내용을
+ * 담으므로 알리지 않는다. 앞 저장의 성공으로 보존본을 지우는 일은 마지막 저장을 보내기 **전에**
+ * 끝낸다 — 마지막 저장 실패로 방금 보관한 것을 지우는 순서가 생기지 않는다.
+ */
+export function settleLeaveSaves(
+  surface: UnsavedSurface,
+  id: number,
+  inFlight: InFlightSave | null,
+  last: LastSave | null,
+  notify: (message: string, detail?: string) => unknown,
+): Promise<'idle' | 'saved' | UnsavedWriteResult> {
+  const sendLast = (save: LastSave) =>
+    sendUnmountSave(surface, id, save.payload, save.send, { notify, clearOnSuccess: save.clearOnSuccess })
+
+  if (!inFlight) return last ? sendLast(last) : Promise.resolve('idle' as const)
+  if (!last) return sendLast({ ...inFlight, send: () => inFlight.promise })
+  return inFlight.promise
+    .then(
+      () => {
+        if (inFlight.clearOnSuccess) clearUnsaved(surface, id)
+      },
+      () => undefined,
+    )
+    .then(() => sendLast(last))
 }
 
 /** 보존본 필드 검증(되살리기 전) — 블록 문서 모양(`{ blocks: [] }`)인지. 아니면 "되살릴 수 없는 형식". */

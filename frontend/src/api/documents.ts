@@ -296,11 +296,25 @@ export function useBulkDocuments() {
 
 // ---- 다건 조회 (설계 §4.2, 인쇄 뷰용) ----
 
+// stage-79 §2 D — ids는 URL에 실리고 서버는 문서마다 상세 조회를 하므로 200건씩 나눠 차례로(동시 1) 조회해
+// 합친다. 중복 제거·오름차순. 0건이면 요청 0 · 200건 이하면 요청 1회(종전과 같음) · 중간 청크 실패 = 전체 실패.
+export const DOCUMENTS_BATCH_CHUNK = 200
+
+export async function fetchDocumentsBatch(ids: number[]): Promise<DocumentBatchResponse> {
+  const unique = [...new Set(ids)].sort((a, b) => a - b)
+  const out: DocumentBatchResponse = []
+  for (let i = 0; i < unique.length; i += DOCUMENTS_BATCH_CHUNK) {
+    const chunk = unique.slice(i, i + DOCUMENTS_BATCH_CHUNK)
+    out.push(...(await api.get<DocumentBatchResponse>(`/documents/batch?ids=${chunk.join(',')}`)))
+  }
+  return out
+}
+
 export function useDocumentsBatch(ids: number[]) {
   const key = [...ids].sort((a, b) => a - b).join(',')
   return useQuery({
     queryKey: ['documents', 'batch', key],
-    queryFn: () => api.get<DocumentBatchResponse>(`/documents/batch?ids=${key}`),
+    queryFn: () => fetchDocumentsBatch(ids),
     enabled: ids.length > 0,
   })
 }

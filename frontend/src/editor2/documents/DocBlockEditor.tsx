@@ -39,8 +39,10 @@ import {
   clearUnsaved,
   isBlockDocumentLike,
   readUnsaved,
-  sendUnmountSave,
+  settleLeaveSaves,
   sidecarsEqual,
+  type InFlightSave,
+  type LastSave,
   type UnsavedEntry,
 } from '../lib/unsavedEdits'
 import UnsavedEditsBanner from '../lib/UnsavedEditsBanner'
@@ -247,7 +249,11 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
   // 검토 경미 4 — [취소]가 IME 조합 중이라 재시도로 미룬 타이머. 추적하지 않으면 언마운트
   // 뒤에도 살아남아 죽은 편집기에 restore·PATCH를 뒤늦게 쏘는 경로가 열린다.
   const cancelRetryTimer = useRef<number | null>(null)
-  const inFlight = useRef(false)
+  // 진행 중 저장의 기록(stage-79 §2 A) — 떠날 때 이 약속을 이어받아 실패를 잡는다.
+  const inFlight = useRef<InFlightSave | null>(null)
+  // 표면을 떠났는가 — 레이아웃 정리와 구독 해제(passive) 사이에 온 응답의 콜백이 죽은 편집기에
+  // 재시도 타이머를 걸지 않게 한다.
+  const leftRef = useRef(false)
   const convertedRef = useRef(converted)
   // 검토 경미 3 — React StrictMode(dev) 이중 마운트 방어(노트 표면과 동일 — `NoteEditPage.tsx`
   // 참조). 크래시 복구 결정이 나기 전에는 언마운트 정리가 스냅샷을 지우지 않게 막는다.
@@ -460,18 +466,20 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
       // 검토 경미 ⑤ — 체크포인트는 **이 저장이 실제로 실어 보낸 폼 값**이어야 한다.
       // `formRef.current`를 `onSuccess`(응답 도착 시점)에서 다시 읽으면, 요청이 비행 중인 동안
       // 사용자가 폼(제목·보기·정답·난이도)을 더 고친 경우 그 나중 값 — 즉 **이 요청으로 저장된
-      // 적 없는 값** — 이 체크포인트가 되어 버린다. `mutate` 호출 **전**에 지역 상수로 캡처해
+      // 적 없는 값** — 이 체크포인트가 되어 버린다. `mutateAsync` 호출 **전**에 지역 상수로 캡처해
       // 클로저에 담아 둔다.
       const form = formRef.current
       if (patch.content != null) setProjection(patch.content)
       dirtyRef.current = false
-      inFlight.current = true
       setState('saving')
       // 지우는 때 ② — [되살리기] 뒤에 보낸 저장인지(보낼 때 캡처).
       const clearsUnsaved = revivedRef.current
-      updateDocument.mutate(patch, {
+      // `mutateAsync` — 호출별 콜백은 `mutate`와 같고(같은 observer 메서드), 약속은 표면이 사라진 뒤에도
+      // 결과를 알려 준다(stage-79 §2 A). 떠난 뒤의 콜백은 바로 끝낸다 — 결과는 이탈 정리가 이어받는다.
+      const promise = updateDocument.mutateAsync(patch, {
         onSuccess: () => {
-          inFlight.current = false
+          if (leftRef.current) return
+          inFlight.current = null
           setSavedAt(new Date())
           setErrorMessage(null)
           setState(dirtyRef.current ? 'dirty' : 'clean')
@@ -519,7 +527,8 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
           opts?.onSaved?.()
         },
         onError: (error) => {
-          inFlight.current = false
+          if (leftRef.current) return
+          inFlight.current = null
           // 로컬 편집분을 버리지 않는다 — 다시 dirty로 돌리고 다음 주기에 재시도.
           dirtyRef.current = true
           setErrorMessage(errMsg(error, '문서를 저장하지 못했습니다'))
@@ -530,6 +539,10 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
           maxTimer.current = window.setTimeout(() => saveNow(opts), RETRY_MS)
         },
       })
+      // 콜백은 응답 뒤(비동기)에만 불리므로 호출 직후 기록해도 순서가 뒤집히지 않는다.
+      inFlight.current = { payload: patchBody(patch), promise, clearOnSuccess: clearsUnsaved }
+      // 화면 안의 실패는 위 `onError`가 처리한다 — 처리 안 된 거절 경고만 막는다.
+      promise.catch(() => {})
     },
     [buildPatch, clearTimers, saveBlocked, updateDocument, commitLiveSnapshot, loadedDocId],
   )
@@ -589,14 +602,17 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
   // 이 함정이 없었다 — 표면을 2개로 쪼개면서 새로 생긴 조건이다.
   const buildPatchRef = useRef(buildPatch)
   buildPatchRef.current = buildPatch
-  // stage-78 §2 G — `mutate`가 아니라 `mutateAsync`: 호출별 콜백은 구독자가 사라진 뒤라 불리지
+  // stage-78 §2 G · stage-79 §2 A — 약속으로 판정한다: 호출별 콜백은 구독자가 사라진 뒤라 불리지
   // 않지만(TanStack `hasListeners`), 약속은 구독자 없이도 거절된다 → 실패를 잡아 보존 + 토스트.
   const mutateAsyncRef = useRef(updateDocument.mutateAsync)
   mutateAsyncRef.current = updateDocument.mutateAsync
   const saveBlockedRef = useRef(saveBlocked)
   saveBlockedRef.current = saveBlocked
-  useLayoutEffect(
-    () => () => {
+  useLayoutEffect(() => {
+    // StrictMode(dev) 합성 언마운트 뒤 재마운트에서 저장 콜백을 되살린다.
+    leftRef.current = false
+    return () => {
+      leftRef.current = true
       clearTimers()
       // 검토 경미 B — `cancelRetryTimer`는 `clearTimers()`가 건드리지 않으므로(자동저장이
       // 진행 중인 [취소] 재시도를 지워버리지 않게) 진짜 이탈인 여기서만 명시적으로 정리한다.
@@ -610,28 +626,34 @@ function DocBlockEditorSurface({ doc, loadedDocId, content, explanation, convert
       // 않은 동안은 지우지 않는다**(경미 3 — StrictMode(dev) 합성 언마운트 방어. 노트 표면과
       // 동일 사유 — `NoteEditPage.tsx` 참조).
       if (!recoveryPendingRef.current) clearDocBlockSnapshot(loadedDocId)
+      let last: LastSave | null = null
       // 마지막 저장에도 같은 가드를 건다(D-1) — 문서가 어긋난 채로는 흘려보내지 않는다.
-      if (!dirtyRef.current || saveBlockedRef.current()) return
-      const patch = buildPatchRef.current()
-      // 본문 쌍이 비어 있으면(핸들이 이미 떨어진 예상 밖 상황) **부분 저장을 하지 않는다** —
-      // content 키가 아예 없는 부분 PATCH는 서버 강등(§4.29 ④)을 부르지는 않지만(강등 조건 =
-      // content 동반 · 블록 미동반), 제목·보기만 저장되고 본문 편집분은 소리 없이 빠지는
-      // "성공처럼 보이는 절반짜리 저장"이 된다. 어느 쪽도 쓰지 않는 편이 안전하다.
-      if (patch.content_blocks === undefined) {
-        console.warn('[editor2] 편집 표면 핸들이 사라져 마지막 저장을 건너뜁니다(부분 저장 방지).')
-        return
+      if (dirtyRef.current && !saveBlockedRef.current()) {
+        // 내용은 지금 만든다(편집기가 사라진다) — 보내는 때는 `settleLeaveSaves`가 정한다.
+        const patch = buildPatchRef.current()
+        // 본문 쌍이 비어 있으면(핸들이 이미 떨어진 예상 밖 상황) **부분 저장을 하지 않는다** —
+        // content 키가 아예 없는 부분 PATCH는 서버 강등(§4.29 ④)을 부르지는 않지만(강등 조건 =
+        // content 동반 · 블록 미동반), 제목·보기만 저장되고 본문 편집분은 소리 없이 빠지는
+        // "성공처럼 보이는 절반짜리 저장"이 된다. 어느 쪽도 쓰지 않는 편이 안전하다.
+        if (patch.content_blocks === undefined) {
+          console.warn('[editor2] 편집 표면 핸들이 사라져 마지막 저장을 건너뜁니다(부분 저장 방지).')
+        } else {
+          last = {
+            payload: patchBody(patch),
+            send: () => mutateAsyncRef.current(patch),
+            clearOnSuccess: revivedRef.current,
+          }
+        }
       }
-      // 실패 시 보낸 PATCH 본문을 보존 + 실패 토스트(§2 G). StrictMode(dev) 합성 언마운트는 마운트
-      // 직후라 `dirtyRef`가 아직 false — 위 가드에서 돌아가 이 줄에 오지 않는다(거짓 보존 0).
-      void sendUnmountSave('doc', loadedDocId, patchBody(patch), () => mutateAsyncRef.current(patch), {
-        notify: toast.error,
-        clearOnSuccess: revivedRef.current,
-      })
-    },
+      // 실패 시 보낸 PATCH 본문을 보존 + 실패 토스트(stage-78 §2 G). 진행 중인 저장이 있으면 그 결과도
+      // 이어받는다(stage-79 §2 A — 4경우). 위에서 마지막 저장을 건너뛰었어도 진행 중 저장은 올바른
+      // 문서로 이미 나간 것이라 그대로 이어받는다. StrictMode(dev) 합성 언마운트는 마운트 직후라 남은
+      // 편집도 진행 중 저장도 없다(거짓 보존 0).
+      void settleLeaveSaves('doc', loadedDocId, inFlight.current, last, toast.error)
+    }
     // 언마운트 1회만.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  )
+  }, [])
 
   const openPreview = () => {
     const body = contentRef.current?.build()

@@ -30,7 +30,7 @@ export interface HomeLayout {
 
 // 위젯 레지스트리 11종 — 설계 §5.1(S9: daily_start, S10: streak 추가). 순서 = 기본 레이아웃 순서.
 // daily_start는 continue보다 위(첫 번째), streak는 heatmap 바로 위 — 기존 저장 레이아웃엔
-// 전방 호환 규칙(누락 id 보충)으로 자동 등장.
+// 전방 호환 규칙(누락 id 보충 — 기본 순서상 제자리)으로 자동 등장.
 export const WIDGET_REGISTRY: { id: WidgetId; title: string }[] = [
   { id: 'daily_start', title: '오늘 공부 시작' },
   { id: 'continue', title: '이어하기' },
@@ -68,7 +68,7 @@ function normalizeColumns(value: unknown): ColumnsSetting {
 
 // 저장된 home.layout(임의 문자열)을 안전하게 정규화한다.
 // - 파싱 실패·규격 이탈 → 기본 레이아웃(콘솔 경고만)
-// - 알 수 없는 id는 무시, 누락 id는 기본값(표시·마지막 순서)으로 보충 (전방 호환, §4.10)
+// - 알 수 없는 id는 무시, 누락 id는 표시로 기본 순서상 제자리에 보충 (전방 호환, §4.10)
 export function parseHomeLayout(raw: unknown): HomeLayout {
   if (raw == null) return defaultLayout()
 
@@ -106,9 +106,24 @@ export function parseHomeLayout(raw: unknown): HomeLayout {
   parsed.sort((a, b) => a.order - b.order)
   const widgets: WidgetLayout[] = parsed.map(({ id, visible, col }) => ({ id, visible, col }))
 
-  // 누락 id는 표시·마지막 순서로 보충
-  for (const reg of WIDGET_REGISTRY) {
-    if (!seen.has(reg.id)) widgets.push({ id: reg.id, visible: true, col: 0 })
+  // 누락 id는 표시로 보충하되 기본 순서상 제자리에 넣는다(stage-79 FB-65) — 레지스트리 순서대로 돌며
+  // 앞선 레지스트리 위젯 중 이미 들어 있는 가장 가까운 것 바로 뒤, 없으면 맨 앞.
+  // 열: 저장된 보이는 위젯의 col이 전부 같으면(없으면 0) 그 값, 다르면 바로 앞 위젯의 col·맨 앞이면 0.
+  const visibleCols = new Set(widgets.filter((w) => w.visible).map((w) => w.col))
+  const uniformCol = visibleCols.size === 1 ? [...visibleCols][0] : visibleCols.size === 0 ? 0 : null
+  for (let i = 0; i < WIDGET_REGISTRY.length; i++) {
+    const reg = WIDGET_REGISTRY[i]
+    if (seen.has(reg.id)) continue
+    let at = 0
+    for (let j = i - 1; j >= 0; j--) {
+      const pos = widgets.findIndex((w) => w.id === WIDGET_REGISTRY[j].id)
+      if (pos >= 0) {
+        at = pos + 1
+        break
+      }
+    }
+    const col = uniformCol ?? (at > 0 ? widgets[at - 1].col : 0)
+    widgets.splice(at, 0, { id: reg.id, visible: true, col })
   }
 
   return { columns: normalizeColumns(source.columns), widgets }

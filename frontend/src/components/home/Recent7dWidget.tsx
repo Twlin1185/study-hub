@@ -16,7 +16,7 @@ export default function Recent7dWidget() {
         </Card>
         <Card padding="sm" className="flex-1 text-center">
           <p className="text-lg font-semibold text-primary">
-            {data.recent.accuracy_7d != null ? `${Math.round(data.recent.accuracy_7d * 100)}%` : '-'}
+            {`${Math.round(data.recent.accuracy_7d * 100)}%`}
           </p>
           <p className="text-xs text-muted">정답률</p>
         </Card>
