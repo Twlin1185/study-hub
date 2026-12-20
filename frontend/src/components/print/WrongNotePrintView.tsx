@@ -44,7 +44,8 @@ export default function WrongNotePrintView({ categoryId, dateFrom, dateTo, inclu
   if (notesQuery.isLoading) return <p className="text-sm text-muted">불러오는 중…</p>
   if (notesQuery.isError) return <p className="text-sm text-wrong">오답노트를 불러오지 못했습니다.</p>
   if (filtered.length === 0) return <p className="text-sm text-muted">조건에 맞는 오답노트가 없습니다.</p>
-  if (batchQuery.isLoading) return <p className="text-sm text-muted">인쇄 내용을 준비하는 중…</p>
+  // `isPending` — 오프라인 일시정지(로딩도 오류도 아님)를 "휴지통 문서"로 잘못 적지 않는다(0건은 위에서 반환).
+  if (batchQuery.isPending) return <p className="text-sm text-muted">인쇄 내용을 준비하는 중…</p>
 
   const bodyFailed = batchQuery.isError && batchQuery.data == null
 

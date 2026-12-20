@@ -100,7 +100,7 @@ const without = (...drop) => REG.filter((id) => !drop.includes(id))
   r = parseHomeLayout(saved(without('daily_start', 'streak').map((id) => w(id, 1))))
   ok('ⓑ 전부 같은 1 → 삽입분도 1', r.widgets.every((x) => x.col === 1))
 
-  // 섞인 열: continue 0 · today_review 2 · 나머지 1 — streak은 dday의 열을 따른다
+  // 섞인 열: continue 0 · dday 2 · 나머지 1 — streak은 dday의 열을 따른다
   const mixed = without('daily_start', 'streak').map((id) => w(id, id === 'continue' ? 0 : id === 'dday' ? 2 : 1))
   r = parseHomeLayout(saved(mixed))
   ok('ⓑ 섞인 열 → 앞 위젯(dday)의 열 2', r.widgets.find((x) => x.id === 'streak').col === 2)
