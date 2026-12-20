@@ -270,7 +270,7 @@
     "widgets": [ { "id": "continue", "visible": true, "order": 0, "col": 0 } ] }
   ```
   - `columns`: `'auto' | 1 | 2 | 3`. `widgets[].id`: §5.1 위젯 레지스트리 9종. `col`: 다열일 때 열 배정(0부터, 생략 시 0).
-  - 전방 호환: 서버는 값을 검증 없이 문자열로 저장(키-값 원칙 유지). 프론트가 파싱 시 **알 수 없는 id 무시, 누락 id는 기본값(표시·마지막 순서)으로 보충**, 키 부재 = 기본 레이아웃.
+  - 전방 호환: 서버는 값을 검증 없이 문자열로 저장(키-값 원칙 유지). 프론트가 파싱 시 **알 수 없는 id 무시, 누락 id는 표시 상태로 기본 순서상 제자리에 보충**, 키 부재 = 기본 레이아웃. **← `[S79]`(FB-65 — 편성 2026-12-20 · Design v2.04 · 착수 전 · 종전 "마지막 순서" 번복: 새 카드가 홈 맨 아래로 밀림)**: 자리 = 앞선 레지스트리 위젯 중 이미 들어 있는 가장 가까운 것 바로 뒤 · 없으면 맨 앞. `col` = 저장된 보이는 위젯의 `col`이 전부 같으면 그 값(없으면 0 — 자동 분배 유지) · 섞여 있으면 바로 앞 위젯의 `col` · 맨 앞이면 0. 저장값 자동 재기록 0(편집 [완료] 때만). DDL 0 · API 0.
   - 서버 저장이므로 홈 레이아웃은 **전 기기 공통**. (기기별 선호인 사이드바 접힘·테마는 localStorage — §5 도입부·§6.)
 
 
@@ -505,7 +505,7 @@ backend/services/fetchers/
   `diagnose()`(설치·로그인/키 진단 — TTL 60초 캐시 관례 유지) · `invoke()`(변환 호출 — 프롬프트는 `prompts/convert.md` **벤더 중립 단일본** 공유, `_fetch_directives` 등 지시 생성기 재사용) · `classify()`(실패 원문 → `error_info` 조각 — 원문은 로그 전용) · `available()`(폴백 후보 자격 — CLI형: 설치+로그인, API형: 키 등록).
 - **상태 저장 키의 일반화**: 헬스(`_ENGINE_HEALTH`)·진단 캐시·한도 기억(`llm.last_limit.engine`)은 전부 **엔진 id를 키**로 쓴다.
 - **legacy 별칭 매핑(마이그레이션 없는 하위 호환)**: `'cli'→'claude-cli'` · `'api'→'claude-api'`. **읽기 시에만** 적용 — 대상은 settings `llm.priority`·`llm.last_limit.engine`, 그리고 요청 파라미터 `engine`(아래 ③). **쓰기는 항상 신 id**(설정 화면 저장·한도 기억 갱신 시 자연스럽게 신 형식으로 수렴 — 일괄 변환 스크립트·Alembic 불요).
-- **`llm.priority` 규격 개정**: 신 규격 = **엔진 id 배열**(순서 = 시도 순서, 예 `["claude-cli","codex-cli","claude-api"]`). legacy 스칼라는 읽기 시 매핑 — `'cli'→["claude-cli","claude-api"]` · `'api'→["claude-api","claude-cli"]`(현행 이항 폴백 동작과 동치). 배열에 없는 등록 엔진은 **레지스트리 등록 순서대로 목록 끝에 보충**(`home.layout` 누락 id 보충과 같은 전방 호환 원칙 — codex-cli가 나중에 추가돼도 기존 설정이 깨지지 않는다). 알 수 없는 id는 무시.
+- **`llm.priority` 규격 개정**: 신 규격 = **엔진 id 배열**(순서 = 시도 순서, 예 `["claude-cli","codex-cli","claude-api"]`). legacy 스칼라는 읽기 시 매핑 — `'cli'→["claude-cli","claude-api"]` · `'api'→["claude-api","claude-cli"]`(현행 이항 폴백 동작과 동치). 배열에 없는 등록 엔진은 **레지스트리 등록 순서대로 목록 끝에 보충**(`home.layout`처럼 누락 id를 보충하는 전방 호환 원칙 · **자리는 다르다** — 여기는 목록 끝, `home.layout`은 기본 순서상 제자리(§4.10 `[S79]`) — codex-cli가 나중에 추가돼도 기존 설정이 깨지지 않는다). 알 수 없는 id는 무시.
 
 **② `GET /api/llm/status` 응답 확장 — 엔진 배열로 교체**
 
