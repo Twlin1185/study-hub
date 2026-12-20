@@ -26,9 +26,9 @@ export default function CategoryAccuracyBar({ items }: CategoryAccuracyBarProps)
           datasets: [
             {
               label: '정답률',
-              data: withAttempts.map((it) => Math.round((it.accuracy ?? 0) * 100)),
+              data: withAttempts.map((it) => Math.round(it.accuracy * 100)),
               backgroundColor: withAttempts.map((it) =>
-                (it.accuracy ?? 0) < LOW_THRESHOLD ? colors.wrong : colors.accent,
+                it.accuracy < LOW_THRESHOLD ? colors.wrong : colors.accent,
               ),
               borderRadius: 4,
             },

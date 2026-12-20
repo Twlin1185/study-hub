@@ -181,7 +181,10 @@ export default function DocumentDetailPage() {
       </PageContainer>
     )
   }
-  if (docQuery.isError || !doc) {
+  // stage-79 §2 B — 받은 문서가 있으면 재조회 실패(연결 끊김·5xx)에도 화면을 유지한다. 404(행 자체가
+  // 없음)만 종전대로 전체 대체. 첫 조회 실패(doc 없음)도 종전 그대로.
+  const refetchNotFound = docQuery.error instanceof ApiError && docQuery.error.status === 404
+  if (!doc || (docQuery.isError && refetchNotFound)) {
     return (
       <div>
         <h1 className="ui-sr-only">문서</h1>
@@ -232,6 +235,12 @@ export default function DocumentDetailPage() {
       <Button variant="ghost" size="sm" iconLeft="arrow-left" className="mb-3" onClick={() => navigate(-1)}>
         뒤로
       </Button>
+
+      {docQuery.isError && (
+        <p role="status" className="mb-3 text-sm text-wrong">
+          {errMsg(docQuery.error, '문서를 불러오지 못했습니다.')} 마지막으로 불러온 내용을 보여 주고 있습니다.
+        </p>
+      )}
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -545,7 +554,7 @@ export default function DocumentDetailPage() {
           <h2 className="mb-2 text-sm font-semibold text-primary">
             풀이 이력
             {doc.stats.attempts > 0 &&
-              ` (${doc.stats.attempts}회, 정답률 ${doc.stats.accuracy != null ? Math.round(doc.stats.accuracy * 100) : '-'}%)`}
+              ` (${doc.stats.attempts}회, 정답률 ${Math.round(doc.stats.accuracy * 100)}%)`}
           </h2>
           <MiniHistoryChart recent={doc.stats.recent} />
         </div>
@@ -573,13 +582,13 @@ export default function DocumentDetailPage() {
               </div>
               <div>
                 <dd className="text-sm font-semibold text-primary">
-                  {doc.stats.srs.ease_factor != null ? doc.stats.srs.ease_factor.toFixed(2) : '-'}
+                  {doc.stats.srs.ease_factor.toFixed(2)}
                 </dd>
                 <dt className="text-xs text-muted">난이도 계수 (EF)</dt>
               </div>
               <div>
                 <dd className="text-sm font-semibold text-primary">
-                  {doc.stats.srs.interval_days != null ? `${doc.stats.srs.interval_days}일` : '-'}
+                  {`${doc.stats.srs.interval_days}일`}
                 </dd>
                 <dt className="text-xs text-muted">복습 간격</dt>
               </div>

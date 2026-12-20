@@ -27,7 +27,7 @@ export interface ExamSubjectMeta {
 
 export type ExamSessionStatus = 'idle' | 'active' | 'finished'
 
-const DEFAULT_CUT: ExamCut = { subject_min: 40, pass_avg: 60 }
+export const DEFAULT_CUT: Required<ExamCut> = { subject_min: 40, pass_avg: 60 }
 
 interface ExamSessionState {
   status: ExamSessionStatus

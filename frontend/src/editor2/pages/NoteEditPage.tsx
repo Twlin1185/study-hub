@@ -57,8 +57,10 @@ import {
   clearUnsaved,
   isBlockDocumentLike,
   readUnsaved,
-  sendUnmountSave,
+  settleLeaveSaves,
   sidecarsEqual,
+  type InFlightSave,
+  type LastSave,
   type UnsavedEntry,
 } from '../lib/unsavedEdits'
 import UnsavedEditsBanner from '../lib/UnsavedEditsBanner'
@@ -277,7 +279,10 @@ function EditableNote({
   // 검토 경미 4 — [취소]가 IME 조합 중이라 재시도로 미룬 타이머. 추적하지 않으면 언마운트
   // 뒤에도 살아남아 죽은 편집기에 replaceBlocks·PATCH를 쏘는 경로가 열린다.
   const cancelRetryTimer = useRef<number | null>(null)
-  const inFlight = useRef(false)
+  // 진행 중 저장의 기록(stage-79 §2 A) — 떠날 때 이 약속을 이어받아 실패를 잡는다.
+  const inFlight = useRef<InFlightSave | null>(null)
+  // 화면을 떠났는가 — 뒤늦은 저장 콜백이 죽은 편집기에 재시도 타이머를 걸지 않게 한다.
+  const leftRef = useRef(false)
   // 검토 경미 3 — React StrictMode(dev) 이중 마운트 방어. 마운트 이펙트가 크래시 복구를
   // 감지해 다이얼로그를 띄운 직후 dev 전용 합성 언마운트가 스냅샷을 지우면(그리고 곧바로
   // 재마운트가 "부재"로 오판해 현재분으로 체크포인트를 덮어쓰면) "원본으로 되돌리기"가
@@ -404,15 +409,18 @@ function EditableNote({
       const body = buildBody()
       setProjection(body.content)
       dirtyRef.current = false
-      inFlight.current = true
       setState('saving')
       // 지우는 때 ② — [되살리기] 뒤에 보낸 저장인지(보낼 때 캡처).
       const clearsUnsaved = revivedRef.current
-      updateNote.mutate(
-        { id: note.id, title: titleRef.current, ...body },
+      const payload = { title: titleRef.current, ...body }
+      // `mutateAsync` — 호출별 콜백은 `mutate`와 같고(같은 observer 메서드), 약속은 화면이 사라진 뒤에도
+      // 결과를 알려 준다(stage-79 §2 A). 떠난 뒤의 콜백은 바로 끝낸다 — 결과는 이탈 정리가 이어받는다.
+      const promise = updateNote.mutateAsync(
+        { id: note.id, ...payload },
         {
           onSuccess: () => {
-            inFlight.current = false
+            if (leftRef.current) return
+            inFlight.current = null
             setSavedAt(new Date())
             setErrorMessage(null)
             setState(dirtyRef.current ? 'dirty' : 'clean')
@@ -437,7 +445,8 @@ function EditableNote({
             }
           },
           onError: (error) => {
-            inFlight.current = false
+            if (leftRef.current) return
+            inFlight.current = null
             // 로컬 편집분을 버리지 않는다 — 다시 dirty로 돌리고 다음 주기에 재시도한다.
             dirtyRef.current = true
             setErrorMessage(errMsg(error, '노트를 저장하지 못했습니다'))
@@ -449,6 +458,10 @@ function EditableNote({
           },
         },
       )
+      // 콜백은 응답 뒤(비동기)에만 불리므로 호출 직후 기록해도 순서가 뒤집히지 않는다.
+      inFlight.current = { payload, promise, clearOnSuccess: clearsUnsaved }
+      // 화면 안의 실패는 위 `onError`가 처리한다 — 처리 안 된 거절 경고만 막는다.
+      promise.catch(() => {})
     },
     [buildBody, clearTimers, note.id, updateNote, commitLiveSnapshot],
   )
@@ -502,8 +515,12 @@ function EditableNote({
   }, [])
 
   // 화면을 떠날 때 남은 편집분을 흘려보내지 않는다(타이머가 죽기 전에 마지막 저장).
-  useEffect(
-    () => () => {
+  // 진행 중인 저장이 있으면 그 결과도 이어받는다(stage-79 §2 A — `settleLeaveSaves` 4경우).
+  useEffect(() => {
+    // StrictMode(dev) 합성 언마운트 뒤 재마운트에서 저장 콜백을 되살린다.
+    leftRef.current = false
+    return () => {
+      leftRef.current = true
       clearTimers()
       // 검토 경미 B — `cancelRetryTimer`는 `clearTimers()`가 건드리지 않으므로(자동저장이 진행
       // 중인 [취소] 재시도를 지워버리지 않게) 진짜 이탈인 여기서만 명시적으로 정리한다.
@@ -511,22 +528,23 @@ function EditableNote({
         window.clearTimeout(cancelRetryTimer.current)
         cancelRetryTimer.current = null
       }
+      let last: LastSave | null = null
       if (dirtyRef.current) {
+        // 내용은 지금 만든다(편집기가 사라진다) — 보내는 때는 `settleLeaveSaves`가 정한다.
         syncTableAlignIntoSidecar(editor, sidecarRef.current)
         const doc = fromBlockNoteBlocks(asAdapterBlocks(editor.document), sidecarRef.current)
         const payload = { title: titleRef.current, content_blocks: doc, content: blocksToMarkdown(doc) }
-        // stage-78 §2 G — `mutate`의 호출별 콜백은 이미 언마운트된 화면이라 불리지 않는다(구독자 0).
-        // `mutateAsync`의 약속은 구독자 없이도 거절되므로 실패를 잡아 보존 + 실패 토스트.
-        // StrictMode(dev) 합성 언마운트는 마운트 직후라 `dirtyRef`가 아직 false — 이 분기에 오지 않는다
-        // (거짓 보존 0). 보존 실패든 성공이든 아래 스냅샷 삭제 순서는 종전 그대로다.
-        void sendUnmountSave(
-          'note',
-          note.id,
+        last = {
           payload,
-          () => updateNote.mutateAsync({ id: note.id, ...payload }),
-          { notify: toast.error, clearOnSuccess: revivedRef.current },
-        )
+          send: () => updateNote.mutateAsync({ id: note.id, ...payload }),
+          clearOnSuccess: revivedRef.current,
+        }
       }
+      // stage-78 §2 G — 호출별 콜백은 이미 언마운트된 화면이라 불리지 않는다(구독자 0).
+      // `mutateAsync`의 약속은 구독자 없이도 거절되므로 실패를 잡아 보존 + 실패 토스트.
+      // StrictMode(dev) 합성 언마운트는 마운트 직후라 남은 편집도 진행 중 저장도 없다(거짓 보존 0).
+      // 보존 실패든 성공이든 아래 스냅샷 삭제 순서는 종전 그대로다.
+      void settleLeaveSaves('note', note.id, inFlight.current, last, toast.error)
       // 규약 E — 명시 버튼 없는 정상 이탈(목록 이동 등)도 "유지 확정"으로 간주해 스냅샷을
       // 지운다(자동 저장이 이미 서버에 반영했다). 지우지 않으면 다음 진입에서 거짓 복구
       // 다이얼로그가 뜬다(DoD 4·5 — 거짓 다이얼로그 0). **단, 크래시 복구 결정이 아직 나지
@@ -535,11 +553,10 @@ function EditableNote({
       // no-op이 된다. 결정이 안 난 이탈(진짜든 합성이든)은 "아직 미해결"이라 보존이 맞다 —
       // 다음 진입에 같은 다이얼로그가 다시 뜨는 것은 거짓이 아니라 정확한 재고지다.
       if (!recoveryPendingRef.current) clearNoteSnapshot(note.id)
-    },
+    }
     // 언마운트 1회만 — 의존성으로 재실행되면 매 렌더 저장이 돈다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  )
+  }, [])
 
   const openPreview = () => {
     syncTableAlignIntoSidecar(editor, sidecarRef.current)
@@ -551,6 +568,10 @@ function EditableNote({
     deleteNote.mutate(note.id, {
       onSuccess: () => {
         dirtyRef.current = false
+        // 지운 노트의 저장 실패를 "보관했습니다"로 알리지 않는다(stage-79 §2 A-8).
+        inFlight.current = null
+        // 화면이 실제로 사라지기 전에 그 저장이 실패해도 `onError`가 다시 dirty로 만들지 않게 한다.
+        leftRef.current = true
         navigate('/notes')
       },
     })

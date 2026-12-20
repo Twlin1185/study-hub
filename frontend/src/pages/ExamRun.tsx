@@ -11,7 +11,7 @@ import ProgressBar from '../components/ProgressBar'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Modal from '../components/Modal'
 import ReportErrorButton from '../components/ReportErrorButton'
-import { useExamSessionStore } from '../stores/examSession'
+import { DEFAULT_CUT, useExamSessionStore } from '../stores/examSession'
 import type { ExamFlatItem } from '../stores/examSession'
 import { useSubmitExam, useExamHistory } from '../api/exam'
 import { useSubmitAppliedExam } from '../api/appliedExam'
@@ -469,7 +469,7 @@ export default function ExamRunPage() {
 
 function SubjectScoreBar({ subject, cut }: { subject: ExamSubjectReport; cut: ExamCut }) {
   const pct = Math.max(0, Math.min(100, subject.score))
-  const cutPct = Math.max(0, Math.min(100, cut.subject_min ?? 40))
+  const cutPct = Math.max(0, Math.min(100, cut.subject_min ?? DEFAULT_CUT.subject_min))
   return (
     <div className="rounded-lg border border-border bg-surface p-3">
       <div className="mb-1.5 flex items-center justify-between gap-2 text-sm">
@@ -491,7 +491,7 @@ function SubjectScoreBar({ subject, cut }: { subject: ExamSubjectReport; cut: Ex
         <div
           className="absolute top-0 h-2 w-0.5 bg-warning"
           style={{ left: `${cutPct}%` }}
-          title={`과락 기준 ${cut.subject_min}점`}
+          title={`과락 기준 ${cut.subject_min ?? DEFAULT_CUT.subject_min}점`}
         />
       </div>
     </div>

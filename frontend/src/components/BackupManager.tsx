@@ -7,8 +7,7 @@ import type { BackupItem } from '../api/types'
 import Modal from './Modal'
 import { errMsg } from '../utils/errMsg'
 
-function formatSize(bytes: number | null | undefined): string {
-  if (bytes == null) return ''
+function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)}KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)}MB`
 }
@@ -87,7 +86,7 @@ export default function BackupManager() {
             <span className="min-w-0 flex-1 text-primary">
               <span className="mr-2">{b.created_at}</span>
               <span className="text-xs text-muted">{b.filename}</span>
-              {b.size_bytes != null && <span className="ml-2 text-xs text-muted">{formatSize(b.size_bytes)}</span>}
+              <span className="ml-2 text-xs text-muted">{formatSize(b.size_bytes)}</span>
             </span>
             <button
               type="button"
